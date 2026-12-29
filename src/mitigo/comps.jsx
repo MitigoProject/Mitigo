@@ -105,9 +105,9 @@ export const Modal = ({ title, children, onClose }) => (
     </div>
   </div>
 )
-export const Chart = ({ series, labels, height = 150 }) => {
+export const Chart = ({ series, labels, height = 150, width = 300 }) => {
   // series: [{name, color, values[], dashed?, area?}] — smoothed line chart like the reference
-  const W = 300, H = height, PAD = 10
+  const W = width, H = height, PAD = 10
   const all = series.flatMap(s => s.values)
   const max = Math.max(1, ...all)
   const stepX = (W - 20) / Math.max(1, labels.length - 1)
@@ -143,7 +143,7 @@ export const Chart = ({ series, labels, height = 150 }) => {
       <circle cx={px} cy={py} r="4" fill="var(--bg)" stroke="var(--lime)" strokeWidth="2" />
       <rect x={Math.min(px + 6, W - 74)} y={Math.max(2, py - 22)} width="72" height="18" rx="5" fill="var(--bg)" stroke="var(--line2)" />
       <text className="tip" x={Math.min(px + 12, W - 68)} y={Math.max(14, py - 9)}>{series[0].values[peakIdx]} reported</text>
-      {labels.map((l, i) => <text key={i} x={10 + i * stepX} y={H - 5}>{l}</text>)}
+      {labels.map((l, i) => <text key={i} x={10 + i * stepX} y={H - 5} textAnchor={i && i === labels.length - 1 ? 'end' : undefined}>{l}</text>)}
     </svg>
   )
 }
