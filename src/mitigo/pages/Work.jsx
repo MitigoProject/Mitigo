@@ -102,6 +102,13 @@ export function Assets({ param }) {
   const proj = ctx.projectOf(pid)
   if (!proj) return <NotFound />
   if (!ctx.can('view', pid)) return <Denied />
+  return <AssetsView key={param || ''} param={param} />
+}
+
+function AssetsView({ param }) {
+  const ctx = useApp()
+  const pid = param || ctx.projects[0]?.id
+  const proj = ctx.projectOf(pid)
   const assets = ctx.assetsIn(pid)
   const [selId, setSelId] = useState(null)
   const [form, setForm] = useState(null)
@@ -189,6 +196,13 @@ export function Reports({ param }) {
   const proj = ctx.projectOf(pid)
   if (!proj) return <NotFound />
   if (!ctx.can('view', pid)) return <Denied />
+  return <ReportsView key={param || ''} param={param} />
+}
+
+function ReportsView({ param }) {
+  const ctx = useApp()
+  const pid = param || ctx.projects[0]?.id
+  const proj = ctx.projectOf(pid)
   const [sev, setSev] = useState('All severities')
   const [status, setStatus] = useState('All statuses')
   const [asset, setAsset] = useState('All assets')
@@ -269,6 +283,14 @@ export function Editor({ param }) {
   const proj = ctx.projectOf(pid)
   if (!proj) return <NotFound />
   if (editing && !ctx.can('edit_report', editing.projectId)) return <Denied />
+  return <EditorView key={param || ''} param={param} />
+}
+
+function EditorView({ param }) {
+  const ctx = useApp()
+  const editing = param && !ctx.projectOf(param) ? ctx.reportByRef(param) : null
+  const [pid, setPid] = useState(editing?.projectId || (ctx.projectOf(param) ? param : ctx.projects[0]?.id))
+  const proj = ctx.projectOf(pid)
   const [f, setF] = useState(() => editing ? {
     title: editing.title, assetId: editing.assetId, endpoint: editing.endpoint, type: editing.type,
     cwe: editing.cwe, owasp: editing.owasp, cve: editing.cve, refs: editing.refs, tags: editing.tags,
@@ -374,6 +396,13 @@ export function Report({ param }) {
   if (!r) return <NotFound />
   const pid = r.projectId
   if (!ctx.can('view', pid)) return <Denied />
+  return <ReportView key={param || ''} param={param} />
+}
+
+function ReportView({ param }) {
+  const ctx = useApp()
+  const r = ctx.reportByRef(param)
+  const pid = r.projectId
   const rules = ctx.rulesFor(pid)
   const [msg, setMsg] = useState('')
   const [fixNotes, setFixNotes] = useState(r.fix?.notes || '')

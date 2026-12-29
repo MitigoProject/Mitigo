@@ -2,18 +2,19 @@ import { SecurityCard, AccountsCard } from '../account.jsx'
 import React, { useState } from 'react'
 import { useApp, PERMS, PERM_LABELS } from '../store.jsx'
 import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, ChkOne, download, Empty, Modal, Avatar } from '../comps.jsx'
-import { fileToB64, api } from '../api.js'
+import { fileToB64 } from '../api.js'
+import { Denied, NotFound } from './Work.jsx'
 
 export function Members({ param }) {
   const ctx = useApp()
   const pid = param || ctx.projects[0]?.id
   const proj = ctx.projectOf(pid)
-  if (!proj) return <NotFound />
-  if (!ctx.can('manage_members', pid)) return <Denied />
   const [email, setEmail] = useState('')
   const [role, setRole] = useState('Developer')
   const [rn, setRn] = useState('')
   const [rp, setRp] = useState(['view'])
+  if (!proj) return <NotFound />
+  if (!ctx.can('manage_members', pid)) return <Denied />
   const members = ctx.projectMembers(pid)
   const customRoles = ctx.roles[pid] || []
   const pending = ctx.invites.filter(i => i.projectId === pid && i.status === 'pending')
@@ -77,9 +78,9 @@ export function Members({ param }) {
 export function Rules({ param }) {
   const ctx = useApp()
   const pid = param || ctx.projects[0]?.id
+  const [rules, setRules] = useState(() => structuredClone(ctx.rulesFor(pid)))
   if (!ctx.projectOf(pid)) return <NotFound />
   if (!ctx.can('edit_rules', pid)) return <Denied />
-  const [rules, setRules] = useState(() => structuredClone(ctx.rulesFor(pid)))
   const set = (k) => (v) => setRules(o => ({ ...o, [k]: v }))
   const setSla = (s) => (v) => setRules(o => ({ ...o, sla: { ...o.sla, [s]: Number(v) || 0 } }))
   return (
@@ -156,12 +157,12 @@ export function Export({ param }) {
   const ctx = useApp()
   const pid = param || ctx.projects[0]?.id
   const proj = ctx.projectOf(pid)
-  if (!proj) return <NotFound />
-  if (!ctx.can('export', pid)) return <Denied />
   const [which, setWhich] = useState('All')
   const [summary, setSummary] = useState('')
   const [scope, setScope] = useState('')
   const [methodology, setMethodology] = useState('')
+  if (!proj) return <NotFound />
+  if (!ctx.can('export', pid)) return <Denied />
   let rs = ctx.reportsIn(pid)
   if (which === 'Open only') rs = rs.filter(r => !['Closed', 'Risk Accepted', 'Duplicate', 'False Positive'].includes(r.status))
   if (which === 'Closed only') rs = rs.filter(r => r.status === 'Closed')
@@ -203,9 +204,9 @@ ${rs.map(r => `<tr><td>${r.refId}</td><td>${r.title}</td><td>${r.severity}</td><
 export function Audit({ param }) {
   const ctx = useApp()
   const pid = param || ctx.projects[0]?.id
+  const [q, setQ] = useState('')
   if (!ctx.projectOf(pid)) return <NotFound />
   if (!ctx.can('view', pid)) return <Denied />
-  const [q, setQ] = useState('')
   let entries = ctx.audit.filter(a => a.projectId === pid)
   if (q) {
     const s = q.toLowerCase()
