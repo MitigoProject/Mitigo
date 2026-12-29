@@ -1,9 +1,10 @@
 import { SecurityCard, AccountsCard } from '../account.jsx'
 import React, { useState } from 'react'
 import { useApp, PERMS, PERM_LABELS } from '../store.jsx'
-import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, ChkOne, download, Empty, Modal, Avatar } from '../comps.jsx'
+import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, ChkOne, download, Empty, Modal, Avatar, refCell } from '../comps.jsx'
 import { fileToB64 } from '../api.js'
 import { Denied, NotFound } from './Work.jsx'
+import { DownloadBar } from '../download.jsx'
 
 export function Members({ param }) {
   const ctx = useApp()
@@ -138,14 +139,14 @@ export function Queue({ param }) {
         <Card title="Revalidation requests" className="wide">
           {revalQ.length === 0 ? <p className="m">Queue is clear — nothing waiting for retest.</p> :
             <Table cols={['Report', 'Title', 'Requested by', 'Reason', 'Waiting']}
-              rows={revalQ.map(r => [r.refId, r.title, ctx.userByName(r.reval?.by || r.assigneeId).name, r.reval?.reason || '—', <TimeAgo key="t" iso={r.reval?.at || r.history.at(-1)?.at} />])}
-              onRow={(x) => ctx.nav('report/' + x[0])} />}
+              rows={revalQ.map(r => [refCell(r), r.title, ctx.userByName(r.reval?.by || r.assigneeId).name, r.reval?.reason || '—', <TimeAgo key="t" iso={r.reval?.at || r.history.at(-1)?.at} />])}
+              onRow={(x) => ctx.nav('report/' + x[0].props['data-id'])} />}
         </Card>
         <Card title="Closure approvals" className="wide">
           {closureQ.length === 0 ? <p className="m">No closure requests waiting.</p> :
             <Table cols={['Report', 'Title', 'Requested by', 'Waiting']}
-              rows={closureQ.map(r => [r.refId, r.title, ctx.userByName(r.assigneeId).name, <TimeAgo key="t" iso={r.history.at(-1)?.at} />])}
-              onRow={(x) => ctx.nav('report/' + x[0])} />}
+              rows={closureQ.map(r => [refCell(r), r.title, ctx.userByName(r.assigneeId).name, <TimeAgo key="t" iso={r.history.at(-1)?.at} />])}
+              onRow={(x) => ctx.nav('report/' + x[0].props['data-id'])} />}
         </Card>
       </Grid>
     </>
@@ -161,31 +162,21 @@ export function Export({ param }) {
   const [summary, setSummary] = useState('')
   const [scope, setScope] = useState('')
   const [methodology, setMethodology] = useState('')
+  const [scopeAll, setScopeAll] = useState(false)
   if (!proj) return <NotFound />
   if (!ctx.can('export', pid)) return <Denied />
   let rs = ctx.reportsIn(pid)
   if (which === 'Open only') rs = rs.filter(r => !['Closed', 'Risk Accepted', 'Duplicate', 'False Positive'].includes(r.status))
   if (which === 'Closed only') rs = rs.filter(r => r.status === 'Closed')
-  const csvRows = () => [['ref', 'title', 'severity', 'status', 'asset', 'assignee'].join(',')].concat(
-    rs.map(r => [r.refId, '"' + r.title.replaceAll('"', '""') + '"', r.severity, r.status, ctx.assetName(r.assetId), ctx.userByName(r.assigneeId || 'u0').name].join(','))
-  ).join('\n')
-  const docHtml = () => `<!doctype html><html><head><meta charset="utf-8"><title>${proj.name} pentest report</title>
-<style>body{font:13px/1.6 -apple-system,Segoe UI,sans-serif;color:#111}h1{font-size:24px}h2{margin-top:20px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;font-size:12px}th{background:#eee}</style></head>
-<body><h1>${proj.name} pentest report</h1><p>${summary}</p><h2>Scope</h2><p>${scope}</p><h2>Methodology</h2><p>${methodology}</p>
-<h2>Findings (${rs.length})</h2><table><tr><th>ID</th><th>Title</th><th>Severity</th><th>Status</th><th>Asset</th></tr>
-${rs.map(r => `<tr><td>${r.refId}</td><td>${r.title}</td><td>${r.severity}</td><td>${r.status}</td><td>${ctx.assetName(r.assetId)}</td></tr>`).join('')}</table></body></html>`
+  const exportable = ctx.projects.filter(p => ctx.can('export', p.id)).map(p => p.id)
   return (
     <>
       <Head title="Project report" actions={
-        <>
-          <Btn kind="pri" onClick={() => window.print()}>Download PDF</Btn>
-          <Btn onClick={() => download(proj.name.toLowerCase().replace(/\s+/g, '-') + '-pentest-report.doc', docHtml(), 'application/vnd.ms-word')}>DOCX</Btn>
-          <Btn onClick={() => { download(proj.name.toLowerCase().replace(/\s+/g, '-') + '-findings.csv', csvRows(), 'text/csv'); ctx.say('CSV downloaded') }}>CSV</Btn>
-          <Btn onClick={() => { download(proj.name.toLowerCase().replace(/\s+/g, '-') + '-findings.json', JSON.stringify(rs, null, 2), 'application/json'); ctx.say('JSON downloaded') }}>JSON</Btn>
-        </>
+        <DownloadBar projectIds={scopeAll ? exportable : [pid]} filter={which} texts={{ summary, scope, methodology }} />
       } />
       <Grid>
         <Card title="Build">
+          <Sel label="Projects" value={scopeAll ? 'all' : 'one'} onChange={v => setScopeAll(v === 'all')} options={['one|This project', 'all|All my projects']} />
           <Sel label="Findings" value={which} onChange={setWhich} options={['All', 'Open only', 'Closed only']} />
           <TA label="Executive summary" value={summary} onChange={setSummary} />
           <TA label="Scope" value={scope} onChange={setScope} />
@@ -194,7 +185,7 @@ ${rs.map(r => `<tr><td>${r.refId}</td><td>${r.title}</td><td>${r.severity}</td><
         <Card title="Preview">
           <h2 style={{ marginBottom: 6 }}>{proj.name} pentest report</h2>
           <p className="m" style={{ marginBottom: 10 }}>Summary, scope, methodology, findings ({rs.length})</p>
-          <Table cols={['ID', 'Title', 'Severity', 'Status']} rows={rs.map(r => [r.refId, r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />])} />
+          <Table cols={['ID', 'Title', 'Severity', 'Status']} rows={rs.map(r => [refCell(r), r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />])} />
         </Card>
       </Grid>
     </>
@@ -246,7 +237,7 @@ export function Notifications() {
                 if (n) {
                   ctx.markRead(n.id)
                   const rep = ctx.reports.find(r => r.id === n.reportId)
-                  if (rep) ctx.nav('report/' + rep.refId)
+                  if (rep) ctx.nav('report/' + rep.id)
                 }
               }} />}
         </Card>
@@ -345,13 +336,13 @@ export function Settings() {
           <List items={[
             'Sign-in: Google, Microsoft or an emailed code — no passwords',
             'Data: Lovable Cloud database, credential notes encrypted with AES-256-GCM',
-            'Live updates: the app refreshes every 15 seconds while open',
+            'Live updates: chat, status changes and notifications appear at once',
             'All permissions and workflow rules enforced server-side'
           ]} />
         </Card>
         <Card title="Danger zone">
           <div className="row">
-            <Btn onClick={() => { download('mitigo-my-data.json', JSON.stringify(ctx.data, null, 2), 'application/json'); ctx.say('Your data exported as JSON') }}>Export my data</Btn>
+            <Btn onClick={() => { download('mitigo-my-data.json', JSON.stringify(ctx.data, (key, value) => key === 'creds' || key === 'token' ? undefined : value, 2), 'application/json'); ctx.say('Your data exported as JSON') }}>Export my data</Btn>
             <Btn onClick={() => ctx.signOut()}>Sign out</Btn>
           </div>
         </Card>
@@ -386,8 +377,8 @@ export function Search() {
       <Grid>
         <Card title="Reports" className="wide">
           {rs.length ? <Table cols={['ID', 'Title', 'Severity', 'Status']}
-            rows={rs.map(r => [r.refId, r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />])}
-            onRow={(x) => ctx.nav('report/' + x[0])} /> : <p className="m">No reports match.</p>}
+            rows={rs.map(r => [refCell(r), r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />])}
+            onRow={(x) => ctx.nav('report/' + x[0].props['data-id'])} /> : <p className="m">No reports match.</p>}
         </Card>
         <Card title="Assets and members">
           <List items={[...assets.map(a => a.name), ...members.map(m => `${m.name}, ${m.jobRole}`)]} />

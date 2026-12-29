@@ -20,11 +20,14 @@ export const api = {
   patch: (u, body) => send('PATCH', u, body || {}),
   del: (u, body) => send('DELETE', u, body || {})
 }
-export const downloadFile = async (file) => {
+export const fetchFile = async (file) => {
   const r = await fetch(`/api/files/${file.id}`, { headers: await authHeaders() })
-  if (!r.ok) throw new Error('Download failed')
+  if (!r.ok) throw new Error(`Could not download ${file.name}`)
+  return r.blob()
+}
+export const downloadFile = async (file) => {
   const a = document.createElement('a')
-  a.href = URL.createObjectURL(await r.blob())
+  a.href = URL.createObjectURL(await fetchFile(file))
   a.download = file.name
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 3000)

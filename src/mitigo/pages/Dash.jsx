@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import { useApp, slaDaysLeft, SEVS } from '../store.jsx'
-import { Card, Grid, Btn, Head, Table, SevPill, StPill, Chart, Heat, List, heatBuckets, download } from '../comps.jsx'
+import { Card, Grid, Btn, Head, Table, SevPill, StPill, Chart, Heat, List, heatBuckets, download, refCell } from '../comps.jsx'
 
 const inPeriod = (r, period) => {
   const age = Date.now() - new Date(r.createdAt).getTime()
@@ -64,7 +64,7 @@ export function Dashboard() {
 
   const recent = [...ctx.reports].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 6)
   const tableRow = (r) => [
-    r.refId, r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />,
+    refCell(r), r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />,
     ctx.userByName(r.assigneeId || 'u0').name, slaLabel(r)
   ]
   const slaLabel = (r) => {
@@ -117,11 +117,11 @@ export function Dashboard() {
           {slaRows.length === 0
             ? <p className="m">Nothing assigned to you and no SLA breaches. Enjoy the calm.</p>
             : <Table cols={['ID', 'Title', 'Severity', 'Status', 'Assignee', 'SLA']} rows={slaRows.map(([r]) => tableRow(r))}
-              onRow={(r) => ctx.nav('report/' + r[0])} />}
+              onRow={(r) => ctx.nav('report/' + r[0].props['data-id'])} />}
         </Card>
         <Card title="Recent notifications">
           {ctx.notifications.filter(n => n.userId === ctx.user.id).slice(0, 4).map(n => (
-            <p className="folder" key={n.id} style={{ cursor: 'pointer' }} onClick={() => { if (n.reportId) { const rep = ctx.reports.find(x => x.id === n.reportId); if (rep) ctx.nav('report/' + rep.refId) } }}>
+            <p className="folder" key={n.id} style={{ cursor: 'pointer' }} onClick={() => { if (n.reportId) { const rep = ctx.reports.find(x => x.id === n.reportId); if (rep) ctx.nav('report/' + rep.id) } }}>
               {!n.read && <span style={{ color: 'var(--lime)', marginRight: 8 }}>●</span>}{n.text} <span className="m" style={{ fontSize: 12 }}>· {new Date(n.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
             </p>
           ))}

@@ -1,0 +1,172 @@
+# Mitigo guide
+
+Sign-in methods, leaving Lovable, hosting elsewhere, downloads and adding features.
+
+## 1. How the app is put together
+
+| Part | Where |
+| --- | --- |
+| Screens | `src/mitigo/pages/` |
+| Web addresses (one file per page) | `src/routes/` |
+| App state and button actions | `src/mitigo/store.jsx` |
+| Server: permissions and workflow rules | `src/mitigo/api.server.js` |
+| Sign-in screen and callback | `src/mitigo/auth-ui.jsx` |
+| Downloads | `src/mitigo/export.js`, `src/mitigo/download.jsx` |
+| CVSS calculator | `src/mitigo/cvss.js`, `src/mitigo/cvss-calculator.jsx` |
+| Database setup (SQL) | `drizzle/migrations/` |
+| Look (colours, font) | `src/styles.css` |
+
+It is a TanStack Start (React) app. The database, sign-in and live updates use Lovable Cloud, which is built on Supabase. Pages need a host that can run server code; a static-file host is not enough.
+
+## 2. Adding sign-in methods while staying on Lovable
+
+| Method | State | What it needs |
+| --- | --- | --- |
+| Google, Microsoft | On | Nothing. You can add your own app credentials for your own branding. |
+| Email code | On | Nothing. |
+| Apple | Off | An Apple Developer account (Services ID, key file, Key ID, Team ID). |
+| Sign in with Lovable | Off | Nothing. |
+| Email and password | Not used | A "forgot password" flow and a `/reset-password` page. |
+| Phone (SMS code) | Off | An SMS provider account. |
+| Company single sign-on (SAML / OIDC) | Off | Details from the company's identity provider. |
+| GitHub | Not available on Lovable Cloud | Only possible after moving to your own Supabase (section 3). |
+
+Settings are under **More → Users → Settings → Sign in methods**.
+
+The easiest route is to ask in the Lovable chat, for example: "Add Sign in with Apple to the sign-in screen."
+
+To do it by hand:
+
+- **Apple or Lovable button:** add an entry to `PROVIDERS` in `src/mitigo/auth-ui.jsx`, for example `{ id: 'apple', identity: 'apple', name: 'Apple' }`, and give `Mark` its logo. The call `lovable.auth.signInWithOAuth(provider.id, ...)` stays the same. Apple and Lovable have their own official logo and button rules.
+- **Password:** use `supabase.auth.signUp` and `supabase.auth.signInWithPassword`. Add the reset page before offering it.
+- **Phone:** use `supabase.auth.signInWithOtp({ phone })`, then `supabase.auth.verifyOtp({ phone, token, type: 'sms' })`.
+
+No database change is needed for a new method: a profile is created on first sign-in whatever the method.
+
+Note: the Google and Microsoft marks are white, as you asked. Google's brand rules ask for the four-colour "G", which matters if you apply for Google's verification with your own credentials.
+
+## 3. Leaving Lovable
+
+Keep the Lovable version running until the new one works.
+
+**These steps have not been tried on this app. Treat them as a plan for a developer and test on a temporary address first.**
+
+### 3.1 Get the code
+
+Connect Git sync (GitHub, GitLab, Bitbucket or Azure DevOps), or download the code as a ZIP (paid plans).
+
+### 3.2 Create your own database
+
+Create a project at supabase.com, then pick one:
+
+- **Start empty:** run every file in `drizzle/migrations/` in number order in the SQL editor.
+- **Bring your data:** in Lovable go to **More → Database → Manage → Settings → Export project data → Export data → Export → Start export**, download it from **More → Storage**, and restore it with `pg_restore` (PostgreSQL 16 or newer). It includes user accounts. Attachments are stored inside the database, so they come too. Then check that the live-update triggers and the policy from `0001_live_updates_doorbell.sql` exist, and run the missing parts if not.
+
+### 3.3 The encryption key (do this early)
+
+Asset login notes are encrypted with a secret called `MITIGO_ENCRYPTION_KEY`. Lovable generated it and **never shows it**, so you cannot copy it to a new host.
+
+Before you store real login notes, replace it in your project's secrets with your own long random text and keep a safe copy. Any note saved under the old key must then be typed in again.
+
+### 3.4 Settings on the new host
+
+| Name | What it is | Secret? |
+| --- | --- | --- |
+| `VITE_SUPABASE_URL`, `SUPABASE_URL` | Your project address | No |
+| `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PUBLISHABLE_KEY` | Public key | No |
+| `SUPABASE_SERVICE_ROLE_KEY` | Full database access | **Yes, server only** |
+| `MITIGO_ENCRYPTION_KEY` | Your key from 3.3 | **Yes, server only** |
+
+Never put a secret in a name starting with `VITE_`; those are sent to the browser. The `.env` file in the code holds the old public values; replace them.
+
+### 3.5 Sign-in on your own Supabase
+
+1. In **Authentication → URL Configuration**, set the Site URL to your new address and allow `https://YOUR-ADDRESS/auth/callback`.
+2. **Google:** create an OAuth client in Google Cloud Console. **Microsoft:** register an app in Microsoft Entra. **GitHub:** create an OAuth app in GitHub developer settings. For each, the callback address is `https://YOUR-PROJECT-REF.supabase.co/auth/v1/callback`; paste the client ID and secret into Supabase under **Authentication → Providers**.
+3. **Email code:** set up your own email sending service (SMTP). The built-in one only delivers to your team and is heavily limited ([docs](https://supabase.com/docs/guides/auth/auth-smtp)). Put `{{ .Token }}` in the "Magic link or OTP" and "Confirm sign up" email templates so people receive a code ([docs](https://supabase.com/docs/guides/auth/auth-email-templates)).
+
+### 3.6 Code changes
+
+1. In `src/mitigo/auth-ui.jsx`, remove the `lovable` import and replace the sign-in call:
+
+```js
+const { error } = await supabase.auth.signInWithOAuth({
+  provider: provider.identity,            // 'google', 'azure', 'github'
+  options: {
+    redirectTo: `${window.location.origin}/auth/callback`,
+    ...(provider.identity === 'azure' ? { scopes: 'email' } : {})
+  }
+})
+if (error) onError(describe(error.message))
+if (!error) return                        // the browser is leaving the page
+```
+
+   For GitHub, add `{ id: 'github', identity: 'github', name: 'GitHub' }` to `PROVIDERS` with a logo in `Mark`.
+
+2. In `src/integrations/supabase/client.ts`, remove `brokeredPreviewStorage` (the default browser storage is used), then delete `previewAuthStorage.ts` and the folder `src/integrations/lovable/`.
+3. Delete `src/lib/lovable-error-reporting.ts` and the two places that use it in `src/routes/__root.tsx`.
+4. Replace `vite.config.ts`:
+
+```ts
+import { defineConfig } from "vite";
+import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import viteReact from "@vitejs/plugin-react";
+import tsconfigPaths from "vite-tsconfig-paths";
+import { nitro } from "nitro/vite";
+
+export default defineConfig({
+  plugins: [tsconfigPaths(), tanstackStart({ server: { entry: "server" } }), nitro(), viteReact()],
+});
+```
+
+5. Remove the Lovable packages: `npm remove @lovable.dev/cloud-auth-js @lovable.dev/vite-tanstack-config`
+6. Run `npm install`, `npm run build` and `npm test`.
+
+### 3.7 Choose a host
+
+| Host | How |
+| --- | --- |
+| Vercel | Import the repository and add the settings from 3.4 ([guide](https://vercel.com/docs/frameworks/full-stack/tanstack-start)). |
+| Netlify | Import the repository and add the settings ([guide](https://docs.netlify.com/build/frameworks/framework-setup-guides/tanstack-start/)). |
+| Cloudflare Workers | See the [TanStack hosting guide](https://tanstack.com/start/latest/docs/framework/react/guide/hosting). |
+| Your own server (AWS, Azure, Google Cloud, any VPS) | `NITRO_PRESET=node-server npm run build`, then `node .output/server/index.mjs`, behind HTTPS. |
+
+### 3.8 Check before switching
+
+- Sign in with every method, sign out, and sign out everywhere.
+- Create a project and a finding, attach a file, chat from two browsers.
+- Open an old asset and check its login note reads correctly.
+- Download a report.
+
+Lovable's own migration guide: <https://docs.lovable.dev/tips-tricks/external-deployment-hosting>
+
+## 4. Downloads
+
+| Where | What you get |
+| --- | --- |
+| A finding's page | That finding with comments, history and attachment list |
+| Project report page | One project or all your projects, filtered by All / Open / Closed, with your summary, scope and methodology |
+| Projects page | All your projects |
+
+Formats: PDF, Excel, Word, CSV (findings table), JSON, XML, web page, Markdown, and a ZIP containing all of these plus the attached files.
+
+- Project downloads include assets, members and the audit log.
+- Project downloads need the **Export** permission in that project.
+- Asset login notes are never included.
+- PDF uses a Latin, Greek and Cyrillic font. For other scripts, use Word, Excel or the web page.
+
+To add a format, add a function to `BUILDERS` in `src/mitigo/export.js` and a line to `FORMATS` in `src/mitigo/download.jsx`.
+
+## 5. Adding other features
+
+Describe the feature in the Lovable chat, including who may use it. To build it by hand:
+
+1. **Database:** add a new SQL migration. Turn on row level security and give the browser no access, like the other tables.
+2. **Server:** add an `on('POST', '/api/...')` handler in `src/mitigo/api.server.js`. Check the caller's permission with `need(...)`.
+3. **Action:** add it to `actions` in `src/mitigo/store.jsx`.
+4. **Screen:** add a component in `src/mitigo/pages/`; for a new page, add a file in `src/routes/`.
+5. **Test:** add a test in `src/test/` and run `npm test`.
+
+### Waiting: email invites
+
+Sending invite emails needs a web domain you own. Buy one (Lovable **Project Settings → Domains** on paid plans, or any registrar), set it up under **More → Emails**, then ask for email invites. Until then, copy the invite link from the Members page.

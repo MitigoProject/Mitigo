@@ -8,6 +8,13 @@
       "when": 1798563226900,
       "tag": "0000_migration",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798564407018,
+      "tag": "0001_live_updates_doorbell",
+      "breakpoints": true
     }
   ]
 }

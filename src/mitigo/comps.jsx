@@ -65,6 +65,7 @@ export const ChkOne = ({ label, checked, onChange }) => (
     {label}
   </label>
 )
+export const refCell = (r) => <span key="id" data-id={r.id}>{r.refId}</span>
 export const SevPill = ({ sev }) => <span className={`p ${SEVS.includes(sev) ? sev : ''}`}>{sev}</span>
 export const StPill = ({ status }) => <span className={`p st-${status.replace(/ /g, '')}`}>{status}</span>
 export const Table = ({ cols, rows, onRow }) => (

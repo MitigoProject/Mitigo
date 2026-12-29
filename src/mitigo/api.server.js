@@ -222,6 +222,12 @@ on('POST', '/api/projects/:pid/roles', async ({ user, params: { pid }, body }) =
   return { ok: true }
 })
 
+on('GET', '/api/projects/:pid/audit', async ({ user, params: { pid } }) => {
+  await need('view', pid, user.id, 'Not a member of this project')
+  const rows = await all(() => T('audit').select('*').eq('project_id', pid).order('created_at', { ascending: false }).order('id'))
+  return { audit: rows.map(a => ({ at: a.created_at, who: a.who, action: a.action, item: a.item })) }
+})
+
 // ---------- assets ----------
 on('POST', '/api/projects/:pid/assets', async ({ user, params: { pid }, body: b }) => {
   await need('manage_assets', pid, user.id, 'Your role cannot manage assets')

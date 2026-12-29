@@ -32,3 +32,5 @@ use the editor.
 ## Architecture
 
 - All app data goes through `/api/$` → `src/mitigo/api.server.js` (verifies the access token, checks project permissions, uses the service role); tables give the browser no access except `profiles` — keeps every permission and workflow rule in one place.
+- Report files are generated in the browser from already-loaded state (`src/mitigo/export.js`) — no server rendering, and the builders load only on demand.
+- Live updates are data-free broadcasts from database triggers to each user's private topic; the client refetches — tables stay closed to the browser.

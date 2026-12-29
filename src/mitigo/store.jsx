@@ -95,13 +95,30 @@ export default function StoreProvider({ children }) {
     return () => sub.subscription.unsubscribe()
   }, [])
 
-  // Live updates: refresh while the tab is visible.
+  // Live updates: the database rings this user's private channel; a slow poll covers everything else.
   useEffect(() => {
     if (!user?.id) return
-    const tick = () => { if (document.visibilityState === 'visible') refetch().catch(() => {}) }
-    const timer = setInterval(tick, 15000)
+    let debounce
+    const refresh = () => {
+      clearTimeout(debounce)
+      debounce = setTimeout(() => refetch().catch(() => {}), 250)
+    }
+    const tick = () => { if (document.visibilityState === 'visible') refresh() }
+    let joined = false
+    const channel = supabase.channel(`user:${user.id}`, { config: { private: true } })
+      .on('broadcast', { event: 'refresh' }, refresh)
+      .subscribe(status => {
+        if (status !== 'SUBSCRIBED') return
+        if (joined) refresh() // reconnected: signals sent meanwhile were missed
+        joined = true
+      })
+    const timer = setInterval(tick, 60000)
     document.addEventListener('visibilitychange', tick)
-    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick) }
+    return () => {
+      clearTimeout(debounce); clearInterval(timer)
+      document.removeEventListener('visibilitychange', tick)
+      supabase.removeChannel(channel)
+    }
   }, [user?.id])
 
   const changePeriod = (p) => { setPeriod(p); localStorage.setItem('mitigo-period', p) }
@@ -138,7 +155,8 @@ export default function StoreProvider({ children }) {
   }
   const can = (perm, pid, userId = user?.id) => rolePermsFor(pid, userId).includes(perm)
   const reportsIn = (pid) => (data?.reports || []).filter(r => r.projectId === pid)
-  const reportByRef = (refId) => (data?.reports || []).find(r => r.refId === refId)
+  // Numbers like MTG-0001 repeat across projects, so links and requests use the finding's own id.
+  const reportByRef = (key) => (data?.reports || []).find(r => r.id === key) || (data?.reports || []).find(r => r.refId === key)
   const assetsIn = (pid) => (data?.assets || []).filter(a => a.projectId === pid)
   const rulesFor = (pid) => (data?.rules && data.rules[pid]) || defaultRules
   const unread = (data?.notifications || []).filter(n => n.userId === user?.id && !n.read).length
@@ -208,38 +226,38 @@ export default function StoreProvider({ children }) {
       return run(async a => {
         const out = await a.post(`/api/projects/${pid}/reports`, { ...data_, draft: asDraft })
         for (const f of data_.pendingFiles || []) {
-          try { await a.post(`/api/reports/${out.refId}/files`, f) } catch (e) { say('File failed: ' + e.message, true) }
+          try { await a.post(`/api/reports/${out.id}/files`, f) } catch (e) { say('File failed: ' + e.message, true) }
         }
         return out
       }, asDraft ? 'Draft saved' : 'Report submitted')
-        .then(out => { if (out?.refId) nav('report/' + out.refId) })
+        .then(out => { if (out?.id) nav('report/' + out.id) })
     },
     updateReport(r, patch) {
       return run(async a => {
-        const out = await a.patch(`/api/reports/${r.refId}`, patch)
+        const out = await a.patch(`/api/reports/${r.id}`, patch)
         for (const f of patch.pendingFiles || []) {
-          try { await a.post(`/api/reports/${r.refId}/files`, f) } catch (e) { say('File failed: ' + e.message, true) }
+          try { await a.post(`/api/reports/${r.id}/files`, f) } catch (e) { say('File failed: ' + e.message, true) }
         }
         return out
       }, 'Report saved')
     },
-    addComment(r, text) { return run(a => a.post(`/api/reports/${r.refId}/comments`, { text }), 'Message sent') },
+    addComment(r, text) { return run(a => a.post(`/api/reports/${r.id}/comments`, { text }), 'Message sent') },
     uploadFile(r, file) {
       return run(async a => {
         const dataUrl = await fileToB64(file)
-        return a.post(`/api/reports/${r.refId}/files`, { name: file.name, mime: file.type || 'application/octet-stream', b64: dataUrl.split(',')[1] || '' })
+        return a.post(`/api/reports/${r.id}/files`, { name: file.name, mime: file.type || 'application/octet-stream', b64: dataUrl.split(',')[1] || '' })
       }, 'File uploaded')
     },
     deleteFile(r, fileId) { return run(a => a.del(`/api/files/${fileId}`), 'File deleted') },
-    markFixed(r, { commit, notes }) { return run(a => a.post(`/api/reports/${r.refId}/fix`, { commit, notes }), 'Marked fixed — awaiting retest') },
-    applyClosure(r) { return run(a => a.post(`/api/reports/${r.refId}/closure`), 'Closure requested') },
-    requestRevalidation(r, payload) { return run(a => a.post(`/api/reports/${r.refId}/revalidation`, payload), 'Revalidation requested — added to the retest queue') },
-    revalResult(r, passed, evidence) { return run(a => a.post(`/api/reports/${r.refId}/reval-result`, { passed, evidence }), passed ? 'Revalidation passed — ready for closure' : 'Finding reopened with notes') },
-    approveClosure(r) { return run(a => a.post(`/api/reports/${r.refId}/approve`), 'Finding closed') },
-    rejectClosure(r, reason) { return run(a => a.post(`/api/reports/${r.refId}/reject`, { reason }), 'Closure rejected — moved back to In Progress') },
-    sideAction(r, action, reason) { return run(a => a.post(`/api/reports/${r.refId}/side`, { action, reason }), 'Status set to ' + action) },
-    assign(r, userId) { return run(a => a.post(`/api/reports/${r.refId}/assign`, { userId }), 'Assignee updated') },
-    setSeverity(r, severity) { return run(a => a.post(`/api/reports/${r.refId}/severity`, { severity }), 'Severity updated') },
+    markFixed(r, { commit, notes }) { return run(a => a.post(`/api/reports/${r.id}/fix`, { commit, notes }), 'Marked fixed — awaiting retest') },
+    applyClosure(r) { return run(a => a.post(`/api/reports/${r.id}/closure`), 'Closure requested') },
+    requestRevalidation(r, payload) { return run(a => a.post(`/api/reports/${r.id}/revalidation`, payload), 'Revalidation requested — added to the retest queue') },
+    revalResult(r, passed, evidence) { return run(a => a.post(`/api/reports/${r.id}/reval-result`, { passed, evidence }), passed ? 'Revalidation passed — ready for closure' : 'Finding reopened with notes') },
+    approveClosure(r) { return run(a => a.post(`/api/reports/${r.id}/approve`), 'Finding closed') },
+    rejectClosure(r, reason) { return run(a => a.post(`/api/reports/${r.id}/reject`, { reason }), 'Closure rejected — moved back to In Progress') },
+    sideAction(r, action, reason) { return run(a => a.post(`/api/reports/${r.id}/side`, { action, reason }), 'Status set to ' + action) },
+    assign(r, userId) { return run(a => a.post(`/api/reports/${r.id}/assign`, { userId }), 'Assignee updated') },
+    setSeverity(r, severity) { return run(a => a.post(`/api/reports/${r.id}/severity`, { severity }), 'Severity updated') },
     saveRules(pid, rules) { return run(a => a.patch(`/api/projects/${pid}/rules`, rules), 'Rules saved — the server enforces them') },
 
     markAllRead() { return run(a => a.post('/api/notifications/read-all'), 'All notifications read') },

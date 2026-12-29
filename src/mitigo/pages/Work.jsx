@@ -1,7 +1,9 @@
 import { downloadFile } from '../api.js'
+import { DownloadBar } from '../download.jsx'
+import { CvssCalculator } from '../cvss-calculator.jsx'
 import React, { useMemo, useState } from 'react'
 import { useApp, slaDaysLeft, SEVS, FLOW } from '../store.jsx'
-import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, download, Empty } from '../comps.jsx'
+import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, download, Empty, refCell } from '../comps.jsx'
 import { fileToB64 } from '../api.js'
 
 const REPORT_TEMPLATES = {
@@ -21,9 +23,10 @@ export function Projects() {
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
   const [busy, setBusy] = useState(false)
+  const exportable = ctx.projects.filter(p => ctx.can('export', p.id)).map(p => p.id)
   return (
     <>
-      <Head title="Projects" />
+      <Head title="Projects" actions={exportable.length > 0 && <><span className="m">All projects:</span><DownloadBar projectIds={exportable} /></>} />
       {ctx.projects.length === 0
         ? <Empty title="No projects yet" note="Create your first project — you become its Project Manager. Or open an invite link you received." />
         : <Grid>
@@ -85,11 +88,11 @@ export function Overview({ param }) {
           {reports.length === 0 ? <p className="m">No findings yet — file the first report.</p> :
             <Table cols={['ID', 'Title', 'Severity', 'Status', 'Assignee', 'SLA']}
               rows={[...reports].sort((a, b) => b.seq - a.seq).slice(0, 8).map(r => [
-                r.refId, r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />,
+                refCell(r), r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />,
                 ctx.userByName(r.assigneeId || 'u0').name,
                 slaDaysLeft(r, ctx.rulesFor(pid)).overdue ? <span key="o" style={{ color: 'var(--red)' }}>Overdue</span> : slaDaysLeft(r, ctx.rulesFor(pid)).left + ' days'
               ])}
-              onRow={(row) => ctx.nav('report/' + row[0])} />}
+              onRow={(row) => ctx.nav('report/' + row[0].props['data-id'])} />}
         </Card>
       </Grid>
     </>
@@ -180,8 +183,8 @@ function AssetsView({ param }) {
               </p>
               {reportsFor.length === 0 ? <p className="m">No reports for this asset yet.</p> :
                 <Table cols={['ID', 'Title', 'Severity', 'Status', 'Assignee']} rows={reportsFor.map(r => [
-                  r.refId, r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />, ctx.userByName(r.assigneeId || 'u0').name
-                ])} onRow={(row) => ctx.nav('report/' + row[0])} />}
+                  refCell(r), r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />, ctx.userByName(r.assigneeId || 'u0').name
+                ])} onRow={(row) => ctx.nav('report/' + row[0].props['data-id'])} />}
             </>
           )}
         </Card>
@@ -212,7 +215,7 @@ function ReportsView({ param }) {
   if (asset !== 'All assets') rs = rs.filter(r => ctx.assetName(r.assetId) === asset)
   rs = [...rs].sort((a, b) => b.seq - a.seq)
   const row = (r) => [
-    r.refId, r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />,
+    refCell(r), r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />,
     ctx.userByName(r.assigneeId || 'u0').name,
     slaDaysLeft(r, ctx.rulesFor(pid)).overdue && !['Closed', 'Risk Accepted'].includes(r.status)
       ? <span key="o" style={{ color: 'var(--red)' }}>Overdue</span>
@@ -236,7 +239,7 @@ function ReportsView({ param }) {
             <Sel label="Asset" value={asset} onChange={setAsset} options={['All assets', ...ctx.assetsIn(pid).map(a => a.name)]} />
           </div>
           {rs.length === 0 ? <p className="m">No findings match these filters.</p> :
-            <Table cols={['ID', 'Title', 'Severity', 'Status', 'Assignee', 'SLA']} rows={rs.map(row)} onRow={(r) => ctx.nav('report/' + r[0])} />}
+            <Table cols={['ID', 'Title', 'Severity', 'Status', 'Assignee', 'SLA']} rows={rs.map(row)} onRow={(r) => ctx.nav('report/' + r[0].props['data-id'])} />}
         </Card>
       </Grid>
     </>
@@ -260,7 +263,7 @@ export function Kanban({ param }) {
             <div className="card kcol" key={col}>
               <h2>{col} <span className="sub">{items.length}</span></h2>
               {items.map(r => (
-                <div className="kitem" key={r.id} onClick={() => ctx.nav('report/' + r.refId)}>
+                <div className="kitem" key={r.id} onClick={() => ctx.nav('report/' + r.id)}>
                   <span className="m" style={{ fontSize: 12 }}>{r.refId}</span>
                   <span>{r.title}</span>
                   <span><SevPill sev={r.severity} /></span>
@@ -355,6 +358,8 @@ function EditorView({ param }) {
         <Card title="Scoring and ownership">
           <Sel label="CVSS version" value={f.cvssVersion} onChange={set('cvssVersion')} options={['4.0', '3.1']} />
           <F label="CVSS vector" value={f.cvssVector} onChange={set('cvssVector')} />
+          <CvssCalculator version={f.cvssVersion} vector={f.cvssVector}
+            onChange={({ vector, score, severity }) => setF(o => ({ ...o, cvssVector: vector, ...(score === undefined ? { cvss: '' } : { cvss: score.toFixed(1), severity }) }))} />
           <div className="row" style={{ margin: '0 0 12px' }}>
             <Btn onClick={cvssAuto}>Set CVSS from severity</Btn>
             {f.cve && <a href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(f.cve)}`} target="_blank" rel="noreferrer"><Btn>Open on NVD ↗</Btn></a>}
@@ -424,8 +429,8 @@ function ReportView({ param }) {
     <>
       <Head title={r.refId + ' ' + r.title} actions={
         <>
-          <Btn go={'editor/' + r.refId} disabled={!canEdit}>Edit</Btn>
-          <Btn onClick={() => window.print()}>Export PDF</Btn>
+          <Btn go={'editor/' + r.id} disabled={!canEdit}>Edit</Btn>
+          <DownloadBar projectIds={[pid]} reportId={r.id} />
         </>
       } />
       <div className="step">
