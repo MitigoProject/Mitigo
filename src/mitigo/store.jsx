@@ -1,0 +1,274 @@
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter, useRouterState } from '@tanstack/react-router'
+import { supabase } from '@/integrations/supabase/client'
+import { api, fileToB64 } from './api.js'
+
+const C = createContext(null)
+export const useApp = () => useContext(C)
+
+export const PERMS = ['view', 'create_report', 'edit_report', 'assign', 'comment', 'change_status', 'approve_closure', 'manage_assets', 'manage_members', 'edit_rules', 'export']
+export const PERM_LABELS = { view: 'View', create_report: 'Create report', edit_report: 'Edit report', assign: 'Assign', comment: 'Comment', change_status: 'Change status', approve_closure: 'Approve closure', manage_assets: 'Manage assets', manage_members: 'Manage members', edit_rules: 'Edit rules', export: 'Export' }
+export const ROLE_PERMS = {
+  'Owner': [...PERMS],
+  'Project Manager': [...PERMS],
+  'Pentester': ['view', 'create_report', 'edit_report', 'assign', 'comment', 'change_status', 'export'],
+  'Developer': ['view', 'comment', 'change_status'],
+  'Viewer': ['view']
+}
+export const FLOW = ['Draft', 'Reported', 'Triaged', 'Assigned', 'In Progress', 'Fixed', 'Revalidation Requested', 'Closure Requested', 'Closed']
+export const SEVS = ['Critical', 'High', 'Medium', 'Low', 'Info']
+const CLOSED_SET = ['Closed', 'Risk Accepted', 'Duplicate', 'False Positive']
+
+const defaultRules = { sla: { Critical: 3, High: 7, Medium: 30, Low: 90, Info: 0 }, required: [] }
+export const fmtAgo = (iso) => {
+  const diff = Date.now() - new Date(iso).getTime()
+  const mins = Math.round(diff / 6e4), hrs = Math.round(mins / 60), days = Math.round(hrs / 24)
+  if (mins < 1) return 'just now'
+  if (mins < 60) return mins + ' min'
+  if (hrs < 24) return hrs + ' hour' + (hrs > 1 ? 's' : '')
+  if (days < 30) return days + ' day' + (days > 1 ? 's' : '')
+  return Math.round(days / 30) + ' month' + (days >= 60 ? 's' : '') + ' ago'
+}
+export const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+export const slaDaysLeft = (r, rules) => {
+  const sla = (rules && rules.sla && rules.sla[r.severity]) || 30
+  const due = new Date(new Date(r.createdAt || r.created_at).getTime() + sla * 864e5)
+  const left = Math.ceil((due.getTime() - Date.now()) / 864e5)
+  return { sla, left, overdue: left < 0 && !CLOSED_SET.includes(r.status) }
+}
+
+export default function StoreProvider({ children }) {
+  const router = useRouter()
+  const pathname = useRouterState({ select: s => s.location.pathname })
+  const route = useMemo(() => {
+    const [page, param] = pathname.replace(/^\/+/, '').split('/')
+    return { page: page || 'landing', param: param ? decodeURIComponent(param) : '' }
+  }, [pathname])
+  const [user, setUser] = useState(null)
+  const [data, setData] = useState(null)
+  const [ready, setReady] = useState(false)
+  const [bootError, setBootError] = useState('')
+  const [period, setPeriod] = useState('Month')
+  const [theme, setThemeState] = useState('Dark')
+  const [toast, setToast] = useState(null)
+  const toastTimer = useRef(null)
+  const userIdRef = useRef(null)
+  const searchRef = useRef('')
+
+  const refetch = async () => {
+    const st = await api.get('/api/state')
+    if (userIdRef.current) setData(st)
+    return st
+  }
+  const clear = () => { userIdRef.current = null; setUser(null); setData(null) }
+  const boot = async () => {
+    setBootError('')
+    try {
+      const { data: s } = await supabase.auth.getSession()
+      if (!s.session) { clear(); setReady(true); return }
+      userIdRef.current = s.session.user.id
+      const me = await api.get('/api/me')
+      const st = await api.get('/api/state')
+      setData(st)
+      setUser(me.user)
+      if (me.user.theme && !localStorage.getItem('mitigo-theme')) setThemeState(me.user.theme)
+    } catch (e) {
+      clear()
+      setBootError(e.message || 'Could not load your account')
+    }
+    setReady(true)
+  }
+
+  useEffect(() => {
+    setPeriod(localStorage.getItem('mitigo-period') || 'Month')
+    setThemeState(localStorage.getItem('mitigo-theme') || 'Dark')
+    boot()
+    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') { clear(); return }
+      // Deferred: calling auth methods inside this callback can deadlock.
+      if (event === 'SIGNED_IN' && session && session.user.id !== userIdRef.current) {
+        userIdRef.current = session.user.id
+        setReady(false)
+        setTimeout(boot, 0)
+      }
+    })
+    return () => sub.subscription.unsubscribe()
+  }, [])
+
+  // Live updates: refresh while the tab is visible.
+  useEffect(() => {
+    if (!user?.id) return
+    const tick = () => { if (document.visibilityState === 'visible') refetch().catch(() => {}) }
+    const timer = setInterval(tick, 15000)
+    document.addEventListener('visibilitychange', tick)
+    return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick) }
+  }, [user?.id])
+
+  const changePeriod = (p) => { setPeriod(p); localStorage.setItem('mitigo-period', p) }
+
+  const nav = (to) => { router.navigate({ to: to === 'landing' ? '/' : '/' + to }) }
+  const say = (msg, err = false) => {
+    clearTimeout(toastTimer.current)
+    setToast({ msg, err })
+    toastTimer.current = setTimeout(() => setToast(null), 3200)
+  }
+  const run = async (fn, okMsg) => {
+    try {
+      const out = await fn(api)
+      await refetch()
+      if (okMsg) say(okMsg)
+      return out
+    } catch (e) {
+      say(e.message || 'Something went wrong', true)
+      return null
+    }
+  }
+
+  // ---------- selectors ----------
+  const users = data?.users || {}
+  const userByName = (id) => users[id] || { id, name: 'Unknown', email: '' }
+  const projectOf = (pid) => data?.projects.find(p => p.id === pid)
+  const memberOf = (pid, userId = user?.id) => data?.members.find(m => m.projectId === pid && m.userId === userId && m.status === 'active')
+  const rolePermsFor = (pid, userId = user?.id) => {
+    if (!pid || !userId || !data) return []
+    const m = memberOf(pid, userId)
+    if (!m) return []
+    if (m.role === 'custom') return (data.roles[pid] || []).find(r => r.name === m.customRole)?.perms || []
+    return ROLE_PERMS[m.role] || []
+  }
+  const can = (perm, pid, userId = user?.id) => rolePermsFor(pid, userId).includes(perm)
+  const reportsIn = (pid) => (data?.reports || []).filter(r => r.projectId === pid)
+  const reportByRef = (refId) => (data?.reports || []).find(r => r.refId === refId)
+  const assetsIn = (pid) => (data?.assets || []).filter(a => a.projectId === pid)
+  const rulesFor = (pid) => (data?.rules && data.rules[pid]) || defaultRules
+  const unread = (data?.notifications || []).filter(n => n.userId === user?.id && !n.read).length
+  const assetName = (aid) => data?.assets.find(x => x.id === aid)?.name || '—'
+  const projectMembers = (pid) => (data?.members || []).filter(m => m.projectId === pid && m.status === 'active')
+
+  // ---------- actions (all server-backed) ----------
+  const actions = {
+    signOut() {
+      return supabase.auth.signOut().then(({ error }) => {
+        if (error) return say(error.message, true)
+        clear(); nav('login')
+      })
+    },
+    signOutEverywhere() {
+      return api.post('/api/auth/signout-everywhere')
+        .then(async () => { await supabase.auth.signOut({ scope: 'local' }); clear(); nav('login'); say('Signed out everywhere') })
+        .catch(e => say(e.message, true))
+    },
+    completeOnboarding(profile) {
+      return run(a => a.patch('/api/me', { ...profile, onboarded: true }), 'Profile saved')
+        .then(out => { if (out?.user) { setUser(out.user); nav('dashboard') } })
+    },
+    updateProfile(patch) {
+      return run(a => a.patch('/api/me', patch), 'Profile saved')
+        .then(out => { if (out?.user) setUser(out.user) })
+    },
+    setTheme(theme) {
+      setThemeState(theme)
+        localStorage.setItem('mitigo-theme', theme)
+      api.patch('/api/me', { theme }).catch(() => {})
+    },
+    setPrefs(patch) { return run(a => a.patch('/api/me', { prefs: { ...user.prefs, ...patch } }), 'Preferences saved') },
+
+    createProject({ name, description }) {
+      return run(a => a.post('/api/projects', { name, description }), 'Project created — you are its Project Manager')
+        .then(out => { if (out?.id) nav('overview/' + out.id) })
+    },
+    openProject(pid) { nav('overview/' + pid) },
+
+    inviteMember(pid, email, role) { return run(a => a.post(`/api/projects/${pid}/invite`, { email, role }), 'Invite created — copy the link or the invitee can sign in with that email') },
+    copyInviteLink(pid, email) {
+      const inv = (data?.invites || []).find(i => i.projectId === pid && i.email === email && i.status === 'pending')
+      const link = `${location.origin}/invite/${inv ? inv.token : 'invalid'}`
+      navigator.clipboard?.writeText(link).then(() => say('Invite link copied'), () => say('Copy failed', true))
+    },
+    acceptInvite(token) {
+      return run(a => a.post('/api/invites/accept', { token }), 'Invite accepted — welcome aboard')
+        .then(out => { if (out?.projectId) nav('overview/' + out.projectId) })
+    },
+    declineInvite(id) { return run(a => a.post(`/api/invites/${id}/decline`), 'Invite declined').then(() => nav('landing')) },
+    changeRole(pid, memberId, role, customRole) { return run(a => a.patch(`/api/members/${memberId}`, { role, customRole }), 'Role updated') },
+    removeMember(pid, memberId) { return run(a => a.del(`/api/members/${memberId}`), 'Member removed — past activity kept') },
+    createCustomRole(pid, { name, perms }) { return run(a => a.post(`/api/projects/${pid}/roles`, { name, perms }), 'Custom role saved') },
+
+    saveAsset(pid, asset) {
+      const payload = {
+        parentId: asset.parentId || null, name: asset.name, type: asset.type, url: asset.url,
+        env: asset.env, ownerId: asset.ownerId || asset.owner || '', criticality: asset.criticality,
+        stack: asset.stack, scope: asset.scope, creds: asset.creds
+      }
+      return run(a => asset.id ? a.patch(`/api/assets/${asset.id}`, payload) : a.post(`/api/projects/${pid}/assets`, payload), 'Asset saved')
+    },
+    deleteAsset(pid, assetId) { return run(a => a.del(`/api/assets/${assetId}`), 'Folder and children deleted') },
+
+    createReport(pid, data_, asDraft) {
+      return run(async a => {
+        const out = await a.post(`/api/projects/${pid}/reports`, { ...data_, draft: asDraft })
+        for (const f of data_.pendingFiles || []) {
+          try { await a.post(`/api/reports/${out.refId}/files`, f) } catch (e) { say('File failed: ' + e.message, true) }
+        }
+        return out
+      }, asDraft ? 'Draft saved' : 'Report submitted')
+        .then(out => { if (out?.refId) nav('report/' + out.refId) })
+    },
+    updateReport(r, patch) {
+      return run(async a => {
+        const out = await a.patch(`/api/reports/${r.refId}`, patch)
+        for (const f of patch.pendingFiles || []) {
+          try { await a.post(`/api/reports/${r.refId}/files`, f) } catch (e) { say('File failed: ' + e.message, true) }
+        }
+        return out
+      }, 'Report saved')
+    },
+    addComment(r, text) { return run(a => a.post(`/api/reports/${r.refId}/comments`, { text }), 'Message sent') },
+    uploadFile(r, file) {
+      return run(async a => {
+        const dataUrl = await fileToB64(file)
+        return a.post(`/api/reports/${r.refId}/files`, { name: file.name, mime: file.type || 'application/octet-stream', b64: dataUrl.split(',')[1] || '' })
+      }, 'File uploaded')
+    },
+    deleteFile(r, fileId) { return run(a => a.del(`/api/files/${fileId}`), 'File deleted') },
+    markFixed(r, { commit, notes }) { return run(a => a.post(`/api/reports/${r.refId}/fix`, { commit, notes }), 'Marked fixed — awaiting retest') },
+    applyClosure(r) { return run(a => a.post(`/api/reports/${r.refId}/closure`), 'Closure requested') },
+    requestRevalidation(r, payload) { return run(a => a.post(`/api/reports/${r.refId}/revalidation`, payload), 'Revalidation requested — added to the retest queue') },
+    revalResult(r, passed, evidence) { return run(a => a.post(`/api/reports/${r.refId}/reval-result`, { passed, evidence }), passed ? 'Revalidation passed — ready for closure' : 'Finding reopened with notes') },
+    approveClosure(r) { return run(a => a.post(`/api/reports/${r.refId}/approve`), 'Finding closed') },
+    rejectClosure(r, reason) { return run(a => a.post(`/api/reports/${r.refId}/reject`, { reason }), 'Closure rejected — moved back to In Progress') },
+    sideAction(r, action, reason) { return run(a => a.post(`/api/reports/${r.refId}/side`, { action, reason }), 'Status set to ' + action) },
+    assign(r, userId) { return run(a => a.post(`/api/reports/${r.refId}/assign`, { userId }), 'Assignee updated') },
+    setSeverity(r, severity) { return run(a => a.post(`/api/reports/${r.refId}/severity`, { severity }), 'Severity updated') },
+    saveRules(pid, rules) { return run(a => a.patch(`/api/projects/${pid}/rules`, rules), 'Rules saved — the server enforces them') },
+
+    markAllRead() { return run(a => a.post('/api/notifications/read-all'), 'All notifications read') },
+    markRead(id) { return api.post(`/api/notifications/${id}/read`).then(refetch).catch(() => {}) },
+
+    createApiKey(pid, name) {
+      return run(async a => {
+        const out = await a.post(`/api/projects/${pid}/keys`, { name })
+        return out.token
+      }).then(tok => { if (tok) say('Key created — copy it now, shown once'); return tok })
+    },
+    revokeApiKey(id) { return run(a => a.del(`/api/keys/${id}`), 'Key revoked') },
+    addWebhook(url, pid) { return run(a => a.post('/api/webhooks', { url, projectId: pid }), 'Webhook added') },
+    removeWebhook(id) { return run(a => a.del(`/api/webhooks/${id}`), 'Webhook removed') }
+  }
+
+  const value = useMemo(() => ({
+    user, data, ready, bootError, retry: () => { setReady(false); boot() }, route, period, theme, toast,
+    nav, say, setPeriod: changePeriod, refetch,
+    get searchQ() { return searchRef.current },
+    set searchQ(v) { searchRef.current = v },
+    projects: data?.projects || [], reports: data?.reports || [], assets: data?.assets || [],
+    members: data?.members || [], invites: data?.invites || [], audit: data?.audit || [], roles: data?.roles || {},
+    notifications: data?.notifications || [], apiKeys: (data?.apiKeys || []).map(k => ({ ...k, createdAt: k.created_at })),
+    webhooks: data?.webhooks || [],
+    users, userByName, projectOf, memberOf, rolePermsFor, can,
+    reportsIn, reportByRef, assetsIn, rulesFor, unread, assetName, projectMembers,
+    ...actions
+  }), [user, data, ready, bootError, route, period, theme, toast])
+
+  return <C.Provider value={value}>{children}</C.Provider>
+}

@@ -1,0 +1,523 @@
+import { downloadFile } from '../api.js'
+import React, { useMemo, useState } from 'react'
+import { useApp, slaDaysLeft, SEVS, FLOW } from '../store.jsx'
+import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, download, Empty } from '../comps.jsx'
+import { fileToB64 } from '../api.js'
+
+const REPORT_TEMPLATES = {
+  Blank: {},
+  'SQL injection': { type: 'Injection', cwe: 'CWE-89', owasp: 'A03:2021 Injection', description: 'User input is concatenated into a SQL query.', impact: 'Authentication bypass and data extraction.', steps: '1. \n2. \n3. ', poc: "POST /x HTTP/1.1\nparam=' OR 1=1--", remediation: 'Use parameterised queries.' },
+  XSS: { type: 'Cross-site scripting', cwe: 'CWE-79', owasp: 'A03:2021 Injection', description: 'Reflected input is rendered without encoding.', impact: 'Session theft in victim browser.', steps: '1. \n2. ', poc: '<img src=x onerror=alert(1)>', remediation: 'Contextual output encoding + CSP.' },
+  IDOR: { type: 'Broken access control', cwe: 'CWE-639', owasp: 'A01:2021 Broken Access Control', description: 'Object references are not ownership-checked.', impact: 'Cross-tenant data access.', steps: '1. \n2. ', poc: 'GET /resource/{id} returns other tenant data', remediation: 'Enforce per-user authorization on every object read.' }
+}
+
+function FileLink({ file }) {
+  const ctx = useApp()
+  return <a href="#" onClick={e => { e.preventDefault(); downloadFile(file).catch(err => ctx.say(err.message, true)) }}>{file.name}</a>
+}
+
+export function Projects() {
+  const ctx = useApp()
+  const [name, setName] = useState('')
+  const [desc, setDesc] = useState('')
+  const [busy, setBusy] = useState(false)
+  return (
+    <>
+      <Head title="Projects" />
+      {ctx.projects.length === 0
+        ? <Empty title="No projects yet" note="Create your first project — you become its Project Manager. Or open an invite link you received." />
+        : <Grid>
+          {ctx.projects.map(p => {
+            const open = ctx.reportsIn(p.id).filter(r => !['Closed', 'Risk Accepted', 'Duplicate', 'False Positive', 'Draft'].includes(r.status)).length
+            const members = ctx.projectMembers(p.id).length
+            return (
+              <Card key={p.id} title={p.name}>
+                <p className="m">{members} members, {open} open findings</p>
+                <p className="m" style={{ margin: '6px 0 12px', fontSize: 12.5 }}>{p.description || 'No description.'}</p>
+                <Btn kind="pri" onClick={() => ctx.openProject(p.id)}>Open</Btn>
+              </Card>
+            )
+          })}
+        </Grid>}
+      <Card title="Create project">
+        <F label="Name" value={name} onChange={setName} />
+        <TA label="Description" value={desc} onChange={setDesc} />
+        <Btn kind="pri" disabled={busy} onClick={async () => { setBusy(true); await ctx.createProject({ name, description: desc }); setBusy(false); setName(''); setDesc('') }}>
+          Create project
+        </Btn>
+      </Card>
+    </>
+  )
+}
+
+export function Overview({ param }) {
+  const ctx = useApp()
+  const pid = param || ctx.projects[0]?.id
+  const proj = ctx.projectOf(pid)
+  if (!proj) return <NotFound />
+  if (!ctx.can('view', pid)) return <Denied />
+  const reports = ctx.reportsIn(pid)
+  const open = reports.filter(r => !['Closed', 'Risk Accepted', 'Duplicate', 'False Positive'].includes(r.status))
+  const onSla = open.filter(r => !slaDaysLeft(r, ctx.rulesFor(pid)).overdue).length
+  const health = open.length ? Math.round((onSla / open.length) * 100) : 100
+  const members = ctx.projectMembers(pid)
+  return (
+    <>
+      <Head title={proj.name} actions={
+        <>
+          <Btn onClick={() => ctx.nav('assets/' + pid)}>Assets</Btn>
+          <Btn onClick={() => ctx.nav('members/' + pid)}>Members</Btn>
+          <Btn onClick={() => ctx.nav('rules/' + pid)}>Rules</Btn>
+          <Btn onClick={() => ctx.nav('audit/' + pid)}>Audit log</Btn>
+          <Btn onClick={() => ctx.nav('reports/' + pid)}>Reports</Btn>
+        </>
+      } />
+      <Grid>
+        <Card title="Open findings"><div className="big">{open.length}</div></Card>
+        <Card title="SLA health">
+          <div className="big">{health}%</div>
+          <p className="m">{open.length - onSla} overdue</p>
+        </Card>
+        <Card title="Members and assets">
+          <p>{members.length} members, {ctx.assetsIn(pid).length} assets</p>
+        </Card>
+        <Card title="Latest findings" className="wide">
+          {reports.length === 0 ? <p className="m">No findings yet — file the first report.</p> :
+            <Table cols={['ID', 'Title', 'Severity', 'Status', 'Assignee', 'SLA']}
+              rows={[...reports].sort((a, b) => b.seq - a.seq).slice(0, 8).map(r => [
+                r.refId, r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />,
+                ctx.userByName(r.assigneeId || 'u0').name,
+                slaDaysLeft(r, ctx.rulesFor(pid)).overdue ? <span key="o" style={{ color: 'var(--red)' }}>Overdue</span> : slaDaysLeft(r, ctx.rulesFor(pid)).left + ' days'
+              ])}
+              onRow={(row) => ctx.nav('report/' + row[0])} />}
+        </Card>
+      </Grid>
+    </>
+  )
+}
+
+export function Assets({ param }) {
+  const ctx = useApp()
+  const pid = param || ctx.projects[0]?.id
+  const proj = ctx.projectOf(pid)
+  if (!proj) return <NotFound />
+  if (!ctx.can('view', pid)) return <Denied />
+  const assets = ctx.assetsIn(pid)
+  const [selId, setSelId] = useState(null)
+  const [form, setForm] = useState(null)
+  const [openFolders, setOpenFolders] = useState({})
+
+  const sel = assets.find(a => a.id === selId) || null
+  const blankForm = { id: null, name: 'New folder', type: 'Other', parentId: null, env: 'Production', criticality: 'Medium', url: '', ownerId: '', stack: '', scope: '', creds: '' }
+  React.useEffect(() => {
+    setForm(sel ? { id: sel.id, name: sel.name, type: sel.type, parentId: sel.parentId, env: sel.env, criticality: sel.criticality, url: sel.url, ownerId: sel.ownerId || '', stack: sel.stack || '', scope: sel.scope || '', creds: sel.creds || '' } : null)
+  }, [selId])
+
+  const tree = assets.filter(a => !a.parentId)
+  const reportsFor = sel ? ctx.reports.filter(r => r.assetId === sel.id) : []
+  const counts = sel ? SEVS.map(s => reportsFor.filter(r => r.severity === s && r.status !== 'Closed').length) : []
+  const set = (k) => (v) => setForm(f => ({ ...f, [k]: v }))
+  const canManage = ctx.can('manage_assets', pid)
+
+  return (
+    <>
+      <Head title={proj.name + ' assets'} actions={
+        <>
+          <Btn disabled={!canManage} onClick={() => { setSelId('new'); setForm({ ...blankForm }) }}>New folder</Btn>
+          <Btn onClick={() => ctx.nav('members/' + pid)}>Members</Btn>
+          <Btn onClick={() => ctx.nav('rules/' + pid)}>Project rules</Btn>
+        </>
+      } />
+      <Grid>
+        <Card title="Folders">
+          <div className="tree">
+            {tree.map(t => (
+              <React.Fragment key={t.id}>
+                <p><span className="tw" onClick={() => setOpenFolders(o => ({ ...o, [t.id]: !o[t.id] }))}>{openFolders[t.id] === false ? '▸' : '▾'}</span> <b onClick={() => setSelId(t.id)} style={{ cursor: 'pointer' }}>{t.name}</b></p>
+                {openFolders[t.id] !== false && assets.filter(a => a.parentId === t.id).map(c => (
+                  <p key={c.id} style={{ paddingLeft: 22 }}>
+                    <span className="m">·</span> <span style={{ cursor: 'pointer', color: selId === c.id ? 'var(--lime)' : undefined }} onClick={() => setSelId(c.id)}>{c.name}</span>
+                    <span className="m" style={{ fontSize: 12 }}> {c.type}</span>
+                  </p>
+                ))}
+              </React.Fragment>
+            ))}
+            {tree.length === 0 && <p className="m">No folders yet — create your first asset folder.</p>}
+          </div>
+        </Card>
+        <Card title={sel ? 'Asset information: ' + sel.name : selId === 'new' ? 'New asset folder' : 'Asset information'}>
+          {!form ? <p className="m">Select an asset on the left.</p> : (
+            <>
+              <F label="Name" value={form.name} onChange={set('name')} />
+              <Sel label="Type" value={form.type} onChange={set('type')} options={['API', 'Web app', 'Mobile', 'Network', 'Cloud', 'Other']} />
+              <F label="URL or IP" value={form.url || ''} onChange={set('url')} />
+              <Sel label="Environment" value={form.env} onChange={set('env')} options={['Production', 'Staging']} />
+              <Sel label="Criticality" value={form.criticality} onChange={set('criticality')} options={['Critical', 'High', 'Medium', 'Low']} />
+              <Sel label="Owner" value={form.ownerId || ''} onChange={set('ownerId')}
+                options={['', ...ctx.projectMembers(pid).map(m => m.userId + '|' + ctx.userByName(m.userId).name)]} />
+              <F label="Tech stack" value={form.stack || ''} onChange={set('stack')} />
+              <TA label="Scope notes" value={form.scope || ''} onChange={set('scope')} />
+              <TA label="Credentials notes (encrypted at rest with AES-256-GCM)" value={form.creds || ''} onChange={set('creds')} />
+              <div className="row" style={{ marginTop: 12 }}>
+                <Btn kind="pri" disabled={!canManage} onClick={async () => { await ctx.saveAsset(pid, form); setSelId(null) }}>Save asset</Btn>
+                {sel && <Btn className="danger" disabled={!canManage} onClick={() => { if (confirm('Delete folder and its children?')) { ctx.deleteAsset(pid, sel.id); setSelId(null) } }}>Delete</Btn>}
+              </div>
+            </>
+          )}
+        </Card>
+        <Card title="Reports for this asset" className="wide">
+          {!sel ? <p className="m">Pick an asset to see its findings.</p> : (
+            <>
+              <p className="m" style={{ marginBottom: 8 }}>
+                Open by severity: {SEVS.map((s, i) => `${s} ${counts[i]}`).join(' · ')}
+              </p>
+              {reportsFor.length === 0 ? <p className="m">No reports for this asset yet.</p> :
+                <Table cols={['ID', 'Title', 'Severity', 'Status', 'Assignee']} rows={reportsFor.map(r => [
+                  r.refId, r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />, ctx.userByName(r.assigneeId || 'u0').name
+                ])} onRow={(row) => ctx.nav('report/' + row[0])} />}
+            </>
+          )}
+        </Card>
+      </Grid>
+    </>
+  )
+}
+
+export function Reports({ param }) {
+  const ctx = useApp()
+  const pid = param || ctx.projects[0]?.id
+  const proj = ctx.projectOf(pid)
+  if (!proj) return <NotFound />
+  if (!ctx.can('view', pid)) return <Denied />
+  const [sev, setSev] = useState('All severities')
+  const [status, setStatus] = useState('All statuses')
+  const [asset, setAsset] = useState('All assets')
+  let rs = ctx.reportsIn(pid)
+  if (sev !== 'All severities') rs = rs.filter(r => r.severity === sev)
+  if (status !== 'All statuses') rs = rs.filter(r => r.status === status)
+  if (asset !== 'All assets') rs = rs.filter(r => ctx.assetName(r.assetId) === asset)
+  rs = [...rs].sort((a, b) => b.seq - a.seq)
+  const row = (r) => [
+    r.refId, r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />,
+    ctx.userByName(r.assigneeId || 'u0').name,
+    slaDaysLeft(r, ctx.rulesFor(pid)).overdue && !['Closed', 'Risk Accepted'].includes(r.status)
+      ? <span key="o" style={{ color: 'var(--red)' }}>Overdue</span>
+      : slaDaysLeft(r, ctx.rulesFor(pid)).left + ' days'
+  ]
+  return (
+    <>
+      <Head title="Reports" actions={
+        <>
+          <Btn kind="pri" onClick={() => ctx.nav('editor/' + pid)}>New report</Btn>
+          <Btn onClick={() => ctx.nav('kanban/' + pid)}>Kanban view</Btn>
+          <Btn onClick={() => ctx.nav('export/' + pid)}>Project report</Btn>
+          <Btn onClick={() => ctx.nav('audit/' + pid)}>Audit log</Btn>
+        </>
+      } />
+      <Grid>
+        <Card className="wide">
+          <div className="row" style={{ marginBottom: 10 }}>
+            <Sel label="Severity" value={sev} onChange={setSev} options={['All severities', ...SEVS]} />
+            <Sel label="Status" value={status} onChange={setStatus} options={['All statuses', ...FLOW, 'Reopened', 'Risk Accepted', 'Duplicate', 'False Positive']} />
+            <Sel label="Asset" value={asset} onChange={setAsset} options={['All assets', ...ctx.assetsIn(pid).map(a => a.name)]} />
+          </div>
+          {rs.length === 0 ? <p className="m">No findings match these filters.</p> :
+            <Table cols={['ID', 'Title', 'Severity', 'Status', 'Assignee', 'SLA']} rows={rs.map(row)} onRow={(r) => ctx.nav('report/' + r[0])} />}
+        </Card>
+      </Grid>
+    </>
+  )
+}
+
+export function Kanban({ param }) {
+  const ctx = useApp()
+  const pid = param || ctx.projects[0]?.id
+  if (!ctx.projectOf(pid)) return <NotFound />
+  if (!ctx.can('view', pid)) return <Denied />
+  const columns = ['Reported', 'Triaged', 'In Progress', 'Fixed', 'Closure Requested', 'Closed']
+  const rs = ctx.reportsIn(pid)
+  return (
+    <>
+      <Head title="Board" actions={<Btn onClick={() => ctx.nav('reports/' + pid)}>Table view</Btn>} />
+      <div className="kan">
+        {columns.map(col => {
+          const items = rs.filter(r => r.status === col)
+          return (
+            <div className="card kcol" key={col}>
+              <h2>{col} <span className="sub">{items.length}</span></h2>
+              {items.map(r => (
+                <div className="kitem" key={r.id} onClick={() => ctx.nav('report/' + r.refId)}>
+                  <span className="m" style={{ fontSize: 12 }}>{r.refId}</span>
+                  <span>{r.title}</span>
+                  <span><SevPill sev={r.severity} /></span>
+                </div>
+              ))}
+              {items.length === 0 && <p className="m" style={{ fontSize: 12.5 }}>Nothing here.</p>}
+            </div>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+export function Editor({ param }) {
+  const ctx = useApp()
+  const editing = param && !ctx.projectOf(param) ? ctx.reportByRef(param) : null
+  const [pid, setPid] = useState(editing?.projectId || (ctx.projectOf(param) ? param : ctx.projects[0]?.id))
+  if (!ctx.projects.length) return <Empty title="No project yet" note="Create a project before filing reports." cta="Create project" go="projects" />
+  const proj = ctx.projectOf(pid)
+  if (!proj) return <NotFound />
+  if (editing && !ctx.can('edit_report', editing.projectId)) return <Denied />
+  const [f, setF] = useState(() => editing ? {
+    title: editing.title, assetId: editing.assetId, endpoint: editing.endpoint, type: editing.type,
+    cwe: editing.cwe, owasp: editing.owasp, cve: editing.cve, refs: editing.refs, tags: editing.tags,
+    cvssVersion: editing.cvssVersion || '3.1', cvssVector: editing.cvssVector || '', cvss: editing.cvss,
+    severity: editing.severity, assigneeId: editing.assigneeId || '',
+    discoveryDate: (editing.discoveryDate || '').slice(0, 10), dueDate: (editing.dueDate || '').slice(0, 10),
+    description: editing.description, impact: editing.impact, steps: editing.steps, poc: editing.poc,
+    remediation: editing.remediation, pendingFiles: [], template: 'Blank'
+  } : {
+    title: '', assetId: ctx.assetsIn(pid)[0]?.id || '', endpoint: '', type: '', cwe: '', owasp: '', cve: '',
+    refs: '', tags: '', cvssVersion: '4.0', cvssVector: '', cvss: '', severity: 'Medium', assigneeId: '',
+    discoveryDate: new Date().toISOString().slice(0, 10), dueDate: '',
+    description: '', impact: '', steps: '', poc: '', remediation: '', pendingFiles: [], template: 'Blank'
+  })
+  const [busy, setBusy] = useState(false)
+  const set = (k) => (v) => setF(old => ({ ...old, [k]: v }))
+  const applyTemplate = (t) => setF(old => ({ ...old, template: t, ...(REPORT_TEMPLATES[t] || {}) }))
+  const cvssAuto = () => {
+    const base = { Critical: '9.8', High: '8.0', Medium: '6.0', Low: '3.5', Info: '0.0' }[f.severity]
+    setF(o => ({ ...o, cvss: base, cvssVector: o.cvssVersion === '4.0'
+      ? `CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:${o.severity === 'Critical' ? 'H' : 'L'}/VI:${o.severity === 'Critical' ? 'H' : 'L'}/VA:N/SC:N/SI:N/SA:N`
+      : `AV:N/AC:L/PR:N/UI:N/S:U/C:${o.severity === 'Critical' ? 'H' : 'L'}/I:${o.severity === 'Critical' ? 'H' : 'L'}/A:N` }))
+    ctx.say('CVSS set from severity — adjust the vector if needed')
+  }
+  const onFiles = async (e) => {
+    const list = []
+    for (const file of [...e.target.files].slice(0, 10)) {
+      if (file.size > 2 * 1024 * 1024) { ctx.say(file.name + ' is over 2 MB', true); continue }
+      const dataUrl = await fileToB64(file)
+      list.push({ name: file.name, mime: file.type || 'application/octet-stream', b64: dataUrl.split(',')[1] || '' })
+    }
+    setF(o => ({ ...o, pendingFiles: [...o.pendingFiles, ...list] }))
+  }
+  const submit = async (draft) => {
+    setBusy(true)
+    if (editing) await ctx.updateReport(editing, f)
+    else await ctx.createReport(pid, f, draft)
+    setBusy(false)
+  }
+  return (
+    <>
+      <Head title={editing ? 'Edit ' + editing.refId : 'New vulnerability report'} actions={
+        <>
+          <Btn disabled={busy} onClick={() => submit(true)}>{busy ? 'Saving…' : 'Save draft'}</Btn>
+          <Btn kind="pri" disabled={busy} onClick={() => submit(false)}>{busy ? 'Submitting…' : 'Submit report'}</Btn>
+        </>
+      } />
+      <Grid>
+        <Card title="Details">
+          {!editing && ctx.projects.length > 1 && <Sel label="Project" value={pid} onChange={setPid} options={ctx.projects.map(p => p.id + '|' + p.name)} />}
+          <F label="Title" value={f.title} onChange={set('title')} />
+          <Sel label="Asset" value={f.assetId} onChange={set('assetId')}
+            options={['', ...ctx.assetsIn(pid).map(a => a.id + '|' + a.name)]} />
+          <F label="Affected endpoint or component" value={f.endpoint} onChange={set('endpoint')} />
+          <F label="Vulnerability type" value={f.type} onChange={set('type')} />
+          <F label="CWE" value={f.cwe} onChange={set('cwe')} />
+          <F label="OWASP category" value={f.owasp} onChange={set('owasp')} />
+          <F label="CVE (optional)" value={f.cve} onChange={set('cve')} />
+          <F label="References" value={f.refs} onChange={set('refs')} />
+          <F label="Tags" value={f.tags} onChange={set('tags')} />
+        </Card>
+        <Card title="Scoring and ownership">
+          <Sel label="CVSS version" value={f.cvssVersion} onChange={set('cvssVersion')} options={['4.0', '3.1']} />
+          <F label="CVSS vector" value={f.cvssVector} onChange={set('cvssVector')} />
+          <div className="row" style={{ margin: '0 0 12px' }}>
+            <Btn onClick={cvssAuto}>Set CVSS from severity</Btn>
+            {f.cve && <a href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(f.cve)}`} target="_blank" rel="noreferrer"><Btn>Open on NVD ↗</Btn></a>}
+          </div>
+          <F label="CVSS score" value={f.cvss} onChange={set('cvss')} />
+          <Sel label="Severity" value={f.severity} onChange={set('severity')} options={SEVS} />
+          <Sel label="Assignee" value={f.assigneeId} onChange={set('assigneeId')}
+            options={['', ...ctx.projectMembers(pid).map(m => m.userId + '|' + ctx.userByName(m.userId).name)]} />
+          <F label="Discovery date" type="date" value={f.discoveryDate} onChange={set('discoveryDate')} />
+          <F label="Due date" type="date" value={f.dueDate} onChange={set('dueDate')} />
+          <Sel label="Template" value={f.template} onChange={applyTemplate} options={Object.keys(REPORT_TEMPLATES)} />
+        </Card>
+        <Card title="Full report" className="wide">
+          <TA label="Description" value={f.description} onChange={set('description')} />
+          <TA label="Impact" value={f.impact} onChange={set('impact')} />
+          <TA label="Steps to reproduce" value={f.steps} onChange={set('steps')} />
+          <TA label="Proof of concept (HTTP request and response)" value={f.poc} onChange={set('poc')} />
+          <TA label="Remediation" value={f.remediation} onChange={set('remediation')} />
+          <label className="cb">Screenshots, video, files (max 2 MB each, 10 per report)
+            <input type="file" multiple onChange={onFiles} />
+          </label>
+          {!!f.pendingFiles.length && (
+            <p className="m" style={{ fontSize: 12.5 }}>Ready to upload: {f.pendingFiles.map(x => x.name).join(', ')}</p>
+          )}
+          {!!editing?.files?.length && (
+            <p className="m" style={{ fontSize: 12.5 }}>
+              Stored: {editing.files.map(x => <FileLink key={x.id} file={x} />).reduce((a, b, i) => [a, ' · ', b])}
+            </p>
+          )}
+        </Card>
+      </Grid>
+    </>
+  )
+}
+
+export function Report({ param }) {
+  const ctx = useApp()
+  const r = ctx.reportByRef(param)
+  if (!r) return <NotFound />
+  const pid = r.projectId
+  if (!ctx.can('view', pid)) return <Denied />
+  const rules = ctx.rulesFor(pid)
+  const [msg, setMsg] = useState('')
+  const [fixNotes, setFixNotes] = useState(r.fix?.notes || '')
+  const [commit, setCommit] = useState(r.fix?.commit || '')
+  const [reval, setReval] = useState({ reason: 'Fix is deployed', note: '', build: '' })
+  const [closureReason, setClosureReason] = useState('')
+  const [showReject, setShowReject] = useState(false)
+
+  const sla = slaDaysLeft(r, rules)
+  const canEdit = ctx.can('edit_report', pid)
+  const canFix = ctx.can('change_status', pid)
+  const isRetester = ['Pentester', 'Project Manager', 'Owner'].includes(ctx.memberOf(pid)?.role)
+  const canApprove = ctx.can('approve_closure', pid)
+
+  const onAttach = async (e) => {
+    for (const file of [...e.target.files]) await ctx.uploadFile(r, file)
+  }
+  return (
+    <>
+      <Head title={r.refId + ' ' + r.title} actions={
+        <>
+          <Btn go={'editor/' + r.refId} disabled={!canEdit}>Edit</Btn>
+          <Btn onClick={() => window.print()}>Export PDF</Btn>
+        </>
+      } />
+      <div className="step">
+        {FLOW.map(s => <span key={s} className={`p ${r.status === s ? 'on' : ''}`}>{s}</span>)}
+        {!FLOW.includes(r.status) && <span className="p on">{r.status}</span>}
+      </div>
+      <Grid>
+        <Card title="Finding">
+          <p style={{ marginBottom: 8 }}>
+            <SevPill sev={r.severity} /> <span className="m">CVSS {r.cvss || '—'} ({r.cvssVersion}), {r.cwe || '—'}, {ctx.assetName(r.assetId)}</span>
+          </p>
+          {r.endpoint && <p className="m" style={{ fontSize: 12.5 }}>Endpoint: {r.endpoint}</p>}
+          {r.type && <p className="m" style={{ fontSize: 12.5 }}>Type: {r.type}{r.owasp ? ' · ' + r.owasp : ''}{r.cve ? ' · ' + r.cve : ''}</p>}
+          <p style={{ margin: '10px 0' }}>{r.description}</p>
+          {r.poc && <pre>{r.poc}</pre>}
+          {r.impact && <><p className="m">Impact</p><p>{r.impact}</p></>}
+          {r.steps && <><p className="m">Steps to reproduce</p><pre>{r.steps}</pre></>}
+          {r.remediation && <><p className="m">Remediation</p><p>{r.remediation}</p></>}
+          {r.refs && <p className="m" style={{ marginTop: 8 }}>Refs: {r.refs}</p>}
+          {r.tags && <p className="m" style={{ fontSize: 12 }}>Tags: {r.tags}</p>}
+          <p className="m" style={{ fontSize: 12.5, marginTop: 10 }}>
+            Reported by {ctx.userByName(r.reporterId).name} · Assigned {ctx.userByName(r.assigneeId || 'u0').name} · Discovered {r.discoveryDate ? new Date(r.discoveryDate).toLocaleDateString('en-GB') : '—'}
+          </p>
+          <p className="m" style={{ fontSize: 12.5 }}>SLA: {sla.sla} days — {sla.overdue ? <span style={{ color: 'var(--red)' }}>overdue</span> : sla.left + ' days left'}</p>
+          {!!r.files?.length && (
+            <p className="m" style={{ fontSize: 12.5, marginTop: 6 }}>
+              Files: {r.files.map(f => <FileLink key={f.id} file={f} />).reduce((a, b, i) => [a, ' · ', b])}
+            </p>
+          )}
+          <div className="row" style={{ marginTop: 10 }}>
+            <Sel label="Severity" value={r.severity} onChange={v => ctx.setSeverity(r, v)} options={SEVS} />
+            <Sel label="Assignee" value={r.assigneeId || ''} onChange={v => ctx.assign(r, v)}
+              options={['', ...ctx.projectMembers(pid).map(m => m.userId + '|' + ctx.userByName(m.userId).name)]} />
+          </div>
+        </Card>
+
+        <Card title="Developer chat">
+          <div style={{ maxHeight: 260, overflowY: 'auto', marginBottom: 10 }}>
+            {r.comments.length === 0 && <p className="m">No messages yet. Mention someone with @name.</p>}
+            {r.comments.map(c => (
+              <div className={'msg' + (c.who === ctx.user.id ? ' me' : '')} key={c.id}>
+                <div className="who">{ctx.userByName(c.who).name} · {new Date(c.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</div>
+                {c.text}
+              </div>
+            ))}
+          </div>
+          <TA label="Message" value={msg} onChange={setMsg} placeholder="@Ravi please check the PoC." />
+          <div className="row">
+            <Btn kind="pri" onClick={() => { ctx.addComment(r, msg); setMsg('') }}>Send</Btn>
+            <label className="cb" style={{ color: 'var(--txt)' }}>
+              <input type="file" style={{ display: 'none' }} onChange={onAttach} />Attach
+            </label>
+          </div>
+        </Card>
+
+        <Card title="Fix and apply for closure">
+          <F label="Commit or PR link" value={commit} onChange={setCommit} placeholder="https://github.com/acme/repo/pull/482" />
+          <TA label="Fix notes" value={fixNotes} onChange={setFixNotes} />
+          <div className="row">
+            <Btn kind="pri" disabled={!canFix} onClick={() => ctx.markFixed(r, { commit, notes: fixNotes })}>Mark fixed</Btn>
+            <Btn disabled={!canFix} onClick={() => ctx.applyClosure(r)}>Apply for closure</Btn>
+          </div>
+          {r.fix && <p className="m" style={{ marginTop: 10, fontSize: 12.5 }}>Fix recorded {new Date(r.fix.at).toLocaleDateString('en-GB')} · {r.fix.commit}</p>}
+        </Card>
+
+        <Card title="Ask for revalidation">
+          <Sel label="Reason" value={reval.reason} onChange={v => setReval(o => ({ ...o, reason: v }))}
+            options={['Fix is deployed', 'Cannot reproduce', 'Severity looks wrong', 'Closed issue needs another check']} />
+          <TA label="What should the pentester check?" value={reval.note} onChange={v => setReval(o => ({ ...o, note: v }))} />
+          <F label="Build or environment" value={reval.build} onChange={v => setReval(o => ({ ...o, build: v }))} placeholder="release 3.1.4 / staging" />
+          <Btn kind="pri" disabled={!ctx.can('comment', pid)} onClick={() => ctx.requestRevalidation(r, reval)}>Request revalidation</Btn>
+          <p className="m" style={{ marginTop: 8, fontSize: 12 }}>
+            Rules: revalidation by {rules.revalWho}, {rules.revalCooldownDays} day cooldown — enforced by the server.
+          </p>
+        </Card>
+
+        <Card title="Retest and approval">
+          <div className="row" style={{ marginBottom: 12 }}>
+            <Btn kind="pri" disabled={!isRetester || !['Revalidation Requested', 'Fixed'].includes(r.status)} onClick={() => ctx.revalResult(r, true, closureReason)}>Revalidation passed</Btn>
+            <Btn disabled={!isRetester || !['Revalidation Requested'].includes(r.status)} onClick={() => ctx.revalResult(r, false, closureReason)}>Revalidation failed</Btn>
+          </div>
+          <TA label="Retest evidence or reason" value={closureReason} onChange={setClosureReason} />
+          <div className="row">
+            <Btn kind="pri" disabled={!canApprove || r.status !== 'Closure Requested'} onClick={() => ctx.approveClosure(r)}>Approve closure</Btn>
+            <Btn className="danger" disabled={!canApprove || r.status !== 'Closure Requested'} onClick={() => setShowReject(true)}>Reject</Btn>
+            <Btn disabled={!canApprove} onClick={() => ctx.sideAction(r, 'Reopened', closureReason)}>Reopen</Btn>
+            <Btn disabled={!canApprove} onClick={() => ctx.sideAction(r, 'Risk Accepted', closureReason)}>Accept risk</Btn>
+            <Btn disabled={!canApprove} onClick={() => ctx.sideAction(r, 'Duplicate', '')}>Duplicate</Btn>
+            <Btn disabled={!canApprove} onClick={() => ctx.sideAction(r, 'False Positive', closureReason)}>False positive</Btn>
+          </div>
+          {showReject && (
+            <>
+              <TA label="Reason for rejecting closure" value={closureReason} onChange={setClosureReason} />
+              <Btn className="danger" onClick={() => { ctx.rejectClosure(r, closureReason); setShowReject(false); setClosureReason('') }}>Confirm rejection</Btn>
+            </>
+          )}
+        </Card>
+
+        <Card title="Audit timeline" className="wide">
+          <div className="timeline">
+            {[...r.history].reverse().map((h, i) => (
+              <div className="tl" key={i}>
+                <b>{h.status}</b> — {ctx.userByName(h.who).name}, {new Date(h.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+              </div>
+            ))}
+            {r.fix && <div className="tl"><b>Fix</b> — {ctx.userByName(r.fix.by).name}: {r.fix.notes} ({r.fix.commit})</div>}
+            {r.reval && <div className="tl"><b>Revalidation ({r.reval.reason})</b> — {ctx.userByName(r.reval.by).name}: {r.reval.note} [{r.reval.status}]</div>}
+          </div>
+        </Card>
+      </Grid>
+    </>
+  )
+}
+
+export function Denied() {
+  const ctx = useApp()
+  return (
+    <Empty title="Access denied" note="Your role cannot open this page. Ask the Project Manager for access." cta="Go to dashboard" go="dashboard" />
+  )
+}
+export function NotFound() {
+  const ctx = useApp()
+  return <Empty title="Page not found" note="This page does not exist or was removed." cta="Go to dashboard" go="dashboard" />
+}

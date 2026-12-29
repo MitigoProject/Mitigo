@@ -10,33 +10,359 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as AppRouteImport } from './routes/_app'
+import { Route as LoginRouteImport } from './routes/login'
+import { Route as AppAnalyticsRouteImport } from './routes/_app.analytics'
+import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
+import { Route as AppDeniedRouteImport } from './routes/_app.denied'
+import { Route as AppEmptyRouteImport } from './routes/_app.empty'
+import { Route as AppNotificationsRouteImport } from './routes/_app.notifications'
+import { Route as AppOnboardingRouteImport } from './routes/_app.onboarding'
+import { Route as AppProfileRouteImport } from './routes/_app.profile'
+import { Route as AppProjectsRouteImport } from './routes/_app.projects'
+import { Route as AppSearchRouteImport } from './routes/_app.search'
+import { Route as AppSettingsRouteImport } from './routes/_app.settings'
+import { Route as ApiSplatRouteImport } from './routes/api/$'
+import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
+import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as AppAssetsChar123IdChar125RouteImport } from './routes/_app.assets.{-$id}'
+import { Route as AppAuditChar123IdChar125RouteImport } from './routes/_app.audit.{-$id}'
+import { Route as AppEditorChar123IdChar125RouteImport } from './routes/_app.editor.{-$id}'
+import { Route as AppExportChar123IdChar125RouteImport } from './routes/_app.export.{-$id}'
+import { Route as AppKanbanChar123IdChar125RouteImport } from './routes/_app.kanban.{-$id}'
+import { Route as AppMembersChar123IdChar125RouteImport } from './routes/_app.members.{-$id}'
+import { Route as AppOverviewChar123IdChar125RouteImport } from './routes/_app.overview.{-$id}'
+import { Route as AppQueueChar123IdChar125RouteImport } from './routes/_app.queue.{-$id}'
+import { Route as AppReportRefRouteImport } from './routes/_app.report.$ref'
+import { Route as AppReportsChar123IdChar125RouteImport } from './routes/_app.reports.{-$id}'
+import { Route as AppRulesChar123IdChar125RouteImport } from './routes/_app.rules.{-$id}'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AppRoute = AppRouteImport.update({
+  id: '/_app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LoginRoute = LoginRouteImport.update({
+  id: '/login',
+  path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
+  id: '/analytics',
+  path: '/analytics',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDashboardRoute = AppDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppDeniedRoute = AppDeniedRouteImport.update({
+  id: '/denied',
+  path: '/denied',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppEmptyRoute = AppEmptyRouteImport.update({
+  id: '/empty',
+  path: '/empty',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppNotificationsRoute = AppNotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOnboardingRoute = AppOnboardingRouteImport.update({
+  id: '/onboarding',
+  path: '/onboarding',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProfileRoute = AppProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppProjectsRoute = AppProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSearchRoute = AppSearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppSettingsRoute = AppSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const ApiSplatRoute = ApiSplatRouteImport.update({
+  id: '/api/$',
+  path: '/api/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const InviteTokenRoute = InviteTokenRouteImport.update({
+  id: '/invite/$token',
+  path: '/invite/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppAssetsChar123IdChar125Route =
+  AppAssetsChar123IdChar125RouteImport.update({
+    id: '/assets/{-$id}',
+    path: '/assets/{-$id}',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppAuditChar123IdChar125Route =
+  AppAuditChar123IdChar125RouteImport.update({
+    id: '/audit/{-$id}',
+    path: '/audit/{-$id}',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppEditorChar123IdChar125Route =
+  AppEditorChar123IdChar125RouteImport.update({
+    id: '/editor/{-$id}',
+    path: '/editor/{-$id}',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppExportChar123IdChar125Route =
+  AppExportChar123IdChar125RouteImport.update({
+    id: '/export/{-$id}',
+    path: '/export/{-$id}',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppKanbanChar123IdChar125Route =
+  AppKanbanChar123IdChar125RouteImport.update({
+    id: '/kanban/{-$id}',
+    path: '/kanban/{-$id}',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppMembersChar123IdChar125Route =
+  AppMembersChar123IdChar125RouteImport.update({
+    id: '/members/{-$id}',
+    path: '/members/{-$id}',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppOverviewChar123IdChar125Route =
+  AppOverviewChar123IdChar125RouteImport.update({
+    id: '/overview/{-$id}',
+    path: '/overview/{-$id}',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppQueueChar123IdChar125Route =
+  AppQueueChar123IdChar125RouteImport.update({
+    id: '/queue/{-$id}',
+    path: '/queue/{-$id}',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppReportRefRoute = AppReportRefRouteImport.update({
+  id: '/report/$ref',
+  path: '/report/$ref',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppReportsChar123IdChar125Route =
+  AppReportsChar123IdChar125RouteImport.update({
+    id: '/reports/{-$id}',
+    path: '/reports/{-$id}',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppRulesChar123IdChar125Route =
+  AppRulesChar123IdChar125RouteImport.update({
+    id: '/rules/{-$id}',
+    path: '/rules/{-$id}',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/analytics': typeof AppAnalyticsRoute
+  '/dashboard': typeof AppDashboardRoute
+  '/denied': typeof AppDeniedRoute
+  '/empty': typeof AppEmptyRoute
+  '/notifications': typeof AppNotificationsRoute
+  '/onboarding': typeof AppOnboardingRoute
+  '/profile': typeof AppProfileRoute
+  '/projects': typeof AppProjectsRoute
+  '/search': typeof AppSearchRoute
+  '/settings': typeof AppSettingsRoute
+  '/api/$': typeof ApiSplatRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/invite/$token': typeof InviteTokenRoute
+  '/assets/{-$id}': typeof AppAssetsChar123IdChar125Route
+  '/audit/{-$id}': typeof AppAuditChar123IdChar125Route
+  '/editor/{-$id}': typeof AppEditorChar123IdChar125Route
+  '/export/{-$id}': typeof AppExportChar123IdChar125Route
+  '/kanban/{-$id}': typeof AppKanbanChar123IdChar125Route
+  '/members/{-$id}': typeof AppMembersChar123IdChar125Route
+  '/overview/{-$id}': typeof AppOverviewChar123IdChar125Route
+  '/queue/{-$id}': typeof AppQueueChar123IdChar125Route
+  '/report/$ref': typeof AppReportRefRoute
+  '/reports/{-$id}': typeof AppReportsChar123IdChar125Route
+  '/rules/{-$id}': typeof AppRulesChar123IdChar125Route
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/login': typeof LoginRoute
+  '/analytics': typeof AppAnalyticsRoute
+  '/dashboard': typeof AppDashboardRoute
+  '/denied': typeof AppDeniedRoute
+  '/empty': typeof AppEmptyRoute
+  '/notifications': typeof AppNotificationsRoute
+  '/onboarding': typeof AppOnboardingRoute
+  '/profile': typeof AppProfileRoute
+  '/projects': typeof AppProjectsRoute
+  '/search': typeof AppSearchRoute
+  '/settings': typeof AppSettingsRoute
+  '/api/$': typeof ApiSplatRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/invite/$token': typeof InviteTokenRoute
+  '/assets/{-$id}': typeof AppAssetsChar123IdChar125Route
+  '/audit/{-$id}': typeof AppAuditChar123IdChar125Route
+  '/editor/{-$id}': typeof AppEditorChar123IdChar125Route
+  '/export/{-$id}': typeof AppExportChar123IdChar125Route
+  '/kanban/{-$id}': typeof AppKanbanChar123IdChar125Route
+  '/members/{-$id}': typeof AppMembersChar123IdChar125Route
+  '/overview/{-$id}': typeof AppOverviewChar123IdChar125Route
+  '/queue/{-$id}': typeof AppQueueChar123IdChar125Route
+  '/report/$ref': typeof AppReportRefRoute
+  '/reports/{-$id}': typeof AppReportsChar123IdChar125Route
+  '/rules/{-$id}': typeof AppRulesChar123IdChar125Route
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/_app': typeof AppRouteWithChildren
+  '/login': typeof LoginRoute
+  '/_app/analytics': typeof AppAnalyticsRoute
+  '/_app/dashboard': typeof AppDashboardRoute
+  '/_app/denied': typeof AppDeniedRoute
+  '/_app/empty': typeof AppEmptyRoute
+  '/_app/notifications': typeof AppNotificationsRoute
+  '/_app/onboarding': typeof AppOnboardingRoute
+  '/_app/profile': typeof AppProfileRoute
+  '/_app/projects': typeof AppProjectsRoute
+  '/_app/search': typeof AppSearchRoute
+  '/_app/settings': typeof AppSettingsRoute
+  '/api/$': typeof ApiSplatRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/invite/$token': typeof InviteTokenRoute
+  '/_app/assets/{-$id}': typeof AppAssetsChar123IdChar125Route
+  '/_app/audit/{-$id}': typeof AppAuditChar123IdChar125Route
+  '/_app/editor/{-$id}': typeof AppEditorChar123IdChar125Route
+  '/_app/export/{-$id}': typeof AppExportChar123IdChar125Route
+  '/_app/kanban/{-$id}': typeof AppKanbanChar123IdChar125Route
+  '/_app/members/{-$id}': typeof AppMembersChar123IdChar125Route
+  '/_app/overview/{-$id}': typeof AppOverviewChar123IdChar125Route
+  '/_app/queue/{-$id}': typeof AppQueueChar123IdChar125Route
+  '/_app/report/$ref': typeof AppReportRefRoute
+  '/_app/reports/{-$id}': typeof AppReportsChar123IdChar125Route
+  '/_app/rules/{-$id}': typeof AppRulesChar123IdChar125Route
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/login'
+    | '/analytics'
+    | '/dashboard'
+    | '/denied'
+    | '/empty'
+    | '/notifications'
+    | '/onboarding'
+    | '/profile'
+    | '/projects'
+    | '/search'
+    | '/settings'
+    | '/api/$'
+    | '/auth/callback'
+    | '/invite/$token'
+    | '/assets/{-$id}'
+    | '/audit/{-$id}'
+    | '/editor/{-$id}'
+    | '/export/{-$id}'
+    | '/kanban/{-$id}'
+    | '/members/{-$id}'
+    | '/overview/{-$id}'
+    | '/queue/{-$id}'
+    | '/report/$ref'
+    | '/reports/{-$id}'
+    | '/rules/{-$id}'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/login'
+    | '/analytics'
+    | '/dashboard'
+    | '/denied'
+    | '/empty'
+    | '/notifications'
+    | '/onboarding'
+    | '/profile'
+    | '/projects'
+    | '/search'
+    | '/settings'
+    | '/api/$'
+    | '/auth/callback'
+    | '/invite/$token'
+    | '/assets/{-$id}'
+    | '/audit/{-$id}'
+    | '/editor/{-$id}'
+    | '/export/{-$id}'
+    | '/kanban/{-$id}'
+    | '/members/{-$id}'
+    | '/overview/{-$id}'
+    | '/queue/{-$id}'
+    | '/report/$ref'
+    | '/reports/{-$id}'
+    | '/rules/{-$id}'
+  id:
+    | '__root__'
+    | '/'
+    | '/_app'
+    | '/login'
+    | '/_app/analytics'
+    | '/_app/dashboard'
+    | '/_app/denied'
+    | '/_app/empty'
+    | '/_app/notifications'
+    | '/_app/onboarding'
+    | '/_app/profile'
+    | '/_app/projects'
+    | '/_app/search'
+    | '/_app/settings'
+    | '/api/$'
+    | '/auth/callback'
+    | '/invite/$token'
+    | '/_app/assets/{-$id}'
+    | '/_app/audit/{-$id}'
+    | '/_app/editor/{-$id}'
+    | '/_app/export/{-$id}'
+    | '/_app/kanban/{-$id}'
+    | '/_app/members/{-$id}'
+    | '/_app/overview/{-$id}'
+    | '/_app/queue/{-$id}'
+    | '/_app/report/$ref'
+    | '/_app/reports/{-$id}'
+    | '/_app/rules/{-$id}'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AppRoute: typeof AppRouteWithChildren
+  LoginRoute: typeof LoginRoute
+  ApiSplatRoute: typeof ApiSplatRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
+  InviteTokenRoute: typeof InviteTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +374,248 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_app': {
+      id: '/_app'
+      path: ''
+      fullPath: '/'
+      preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/login': {
+      id: '/login'
+      path: '/login'
+      fullPath: '/login'
+      preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/analytics': {
+      id: '/_app/analytics'
+      path: '/analytics'
+      fullPath: '/analytics'
+      preLoaderRoute: typeof AppAnalyticsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/dashboard': {
+      id: '/_app/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AppDashboardRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/denied': {
+      id: '/_app/denied'
+      path: '/denied'
+      fullPath: '/denied'
+      preLoaderRoute: typeof AppDeniedRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/empty': {
+      id: '/_app/empty'
+      path: '/empty'
+      fullPath: '/empty'
+      preLoaderRoute: typeof AppEmptyRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/notifications': {
+      id: '/_app/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof AppNotificationsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/onboarding': {
+      id: '/_app/onboarding'
+      path: '/onboarding'
+      fullPath: '/onboarding'
+      preLoaderRoute: typeof AppOnboardingRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/profile': {
+      id: '/_app/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof AppProfileRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/projects': {
+      id: '/_app/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof AppProjectsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/search': {
+      id: '/_app/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof AppSearchRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/settings': {
+      id: '/_app/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/api/$': {
+      id: '/api/$'
+      path: '/api/$'
+      fullPath: '/api/$'
+      preLoaderRoute: typeof ApiSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/invite/$token': {
+      id: '/invite/$token'
+      path: '/invite/$token'
+      fullPath: '/invite/$token'
+      preLoaderRoute: typeof InviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/_app/assets/{-$id}': {
+      id: '/_app/assets/{-$id}'
+      path: '/assets/{-$id}'
+      fullPath: '/assets/{-$id}'
+      preLoaderRoute: typeof AppAssetsChar123IdChar125RouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/audit/{-$id}': {
+      id: '/_app/audit/{-$id}'
+      path: '/audit/{-$id}'
+      fullPath: '/audit/{-$id}'
+      preLoaderRoute: typeof AppAuditChar123IdChar125RouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/editor/{-$id}': {
+      id: '/_app/editor/{-$id}'
+      path: '/editor/{-$id}'
+      fullPath: '/editor/{-$id}'
+      preLoaderRoute: typeof AppEditorChar123IdChar125RouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/export/{-$id}': {
+      id: '/_app/export/{-$id}'
+      path: '/export/{-$id}'
+      fullPath: '/export/{-$id}'
+      preLoaderRoute: typeof AppExportChar123IdChar125RouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/kanban/{-$id}': {
+      id: '/_app/kanban/{-$id}'
+      path: '/kanban/{-$id}'
+      fullPath: '/kanban/{-$id}'
+      preLoaderRoute: typeof AppKanbanChar123IdChar125RouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/members/{-$id}': {
+      id: '/_app/members/{-$id}'
+      path: '/members/{-$id}'
+      fullPath: '/members/{-$id}'
+      preLoaderRoute: typeof AppMembersChar123IdChar125RouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/overview/{-$id}': {
+      id: '/_app/overview/{-$id}'
+      path: '/overview/{-$id}'
+      fullPath: '/overview/{-$id}'
+      preLoaderRoute: typeof AppOverviewChar123IdChar125RouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/queue/{-$id}': {
+      id: '/_app/queue/{-$id}'
+      path: '/queue/{-$id}'
+      fullPath: '/queue/{-$id}'
+      preLoaderRoute: typeof AppQueueChar123IdChar125RouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/report/$ref': {
+      id: '/_app/report/$ref'
+      path: '/report/$ref'
+      fullPath: '/report/$ref'
+      preLoaderRoute: typeof AppReportRefRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/reports/{-$id}': {
+      id: '/_app/reports/{-$id}'
+      path: '/reports/{-$id}'
+      fullPath: '/reports/{-$id}'
+      preLoaderRoute: typeof AppReportsChar123IdChar125RouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/rules/{-$id}': {
+      id: '/_app/rules/{-$id}'
+      path: '/rules/{-$id}'
+      fullPath: '/rules/{-$id}'
+      preLoaderRoute: typeof AppRulesChar123IdChar125RouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
+interface AppRouteChildren {
+  AppAnalyticsRoute: typeof AppAnalyticsRoute
+  AppDashboardRoute: typeof AppDashboardRoute
+  AppDeniedRoute: typeof AppDeniedRoute
+  AppEmptyRoute: typeof AppEmptyRoute
+  AppNotificationsRoute: typeof AppNotificationsRoute
+  AppOnboardingRoute: typeof AppOnboardingRoute
+  AppProfileRoute: typeof AppProfileRoute
+  AppProjectsRoute: typeof AppProjectsRoute
+  AppSearchRoute: typeof AppSearchRoute
+  AppSettingsRoute: typeof AppSettingsRoute
+  AppAssetsChar123IdChar125Route: typeof AppAssetsChar123IdChar125Route
+  AppAuditChar123IdChar125Route: typeof AppAuditChar123IdChar125Route
+  AppEditorChar123IdChar125Route: typeof AppEditorChar123IdChar125Route
+  AppExportChar123IdChar125Route: typeof AppExportChar123IdChar125Route
+  AppKanbanChar123IdChar125Route: typeof AppKanbanChar123IdChar125Route
+  AppMembersChar123IdChar125Route: typeof AppMembersChar123IdChar125Route
+  AppOverviewChar123IdChar125Route: typeof AppOverviewChar123IdChar125Route
+  AppQueueChar123IdChar125Route: typeof AppQueueChar123IdChar125Route
+  AppReportRefRoute: typeof AppReportRefRoute
+  AppReportsChar123IdChar125Route: typeof AppReportsChar123IdChar125Route
+  AppRulesChar123IdChar125Route: typeof AppRulesChar123IdChar125Route
+}
+
+const AppRouteChildren: AppRouteChildren = {
+  AppAnalyticsRoute: AppAnalyticsRoute,
+  AppDashboardRoute: AppDashboardRoute,
+  AppDeniedRoute: AppDeniedRoute,
+  AppEmptyRoute: AppEmptyRoute,
+  AppNotificationsRoute: AppNotificationsRoute,
+  AppOnboardingRoute: AppOnboardingRoute,
+  AppProfileRoute: AppProfileRoute,
+  AppProjectsRoute: AppProjectsRoute,
+  AppSearchRoute: AppSearchRoute,
+  AppSettingsRoute: AppSettingsRoute,
+  AppAssetsChar123IdChar125Route: AppAssetsChar123IdChar125Route,
+  AppAuditChar123IdChar125Route: AppAuditChar123IdChar125Route,
+  AppEditorChar123IdChar125Route: AppEditorChar123IdChar125Route,
+  AppExportChar123IdChar125Route: AppExportChar123IdChar125Route,
+  AppKanbanChar123IdChar125Route: AppKanbanChar123IdChar125Route,
+  AppMembersChar123IdChar125Route: AppMembersChar123IdChar125Route,
+  AppOverviewChar123IdChar125Route: AppOverviewChar123IdChar125Route,
+  AppQueueChar123IdChar125Route: AppQueueChar123IdChar125Route,
+  AppReportRefRoute: AppReportRefRoute,
+  AppReportsChar123IdChar125Route: AppReportsChar123IdChar125Route,
+  AppRulesChar123IdChar125Route: AppRulesChar123IdChar125Route,
+}
+
+const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AppRoute: AppRouteWithChildren,
+  LoginRoute: LoginRoute,
+  ApiSplatRoute: ApiSplatRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
+  InviteTokenRoute: InviteTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

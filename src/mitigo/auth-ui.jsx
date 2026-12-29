@@ -1,0 +1,177 @@
+import React, { useEffect, useState } from 'react'
+import { useRouter, useRouterState } from '@tanstack/react-router'
+import { supabase } from '@/integrations/supabase/client'
+import { lovable } from '@/integrations/lovable'
+import { useApp } from './store.jsx'
+import { Card, F } from './comps.jsx'
+
+export const safeNext = (n) =>
+  typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') && !n.includes('\\') && !/^\/(login|auth)(\/|\?|$)/.test(n) ? n : ''
+const NEXT_KEY = 'mitigo-next'
+export const rememberNext = (n) => { try { sessionStorage.setItem(NEXT_KEY, safeNext(n)) } catch {} }
+const storedNext = () => { try { return safeNext(sessionStorage.getItem(NEXT_KEY)) } catch { return '' } }
+
+export const Skeleton = ({ label = 'Loading…' }) => (
+  <div aria-busy="true" style={{ maxWidth: 560, margin: '12vh auto 0', display: 'grid', gap: 12 }}>
+    <span className="sr-only">{label}</span>
+    <div className="skel" style={{ height: 36, width: '50%' }} />
+    <div className="skel" style={{ height: 160 }} />
+  </div>
+)
+
+export const Retry = ({ title = 'Something went wrong', note, onRetry, cta = 'Try again' }) => (
+  <div style={{ maxWidth: 460, margin: '10vh auto 0' }}>
+    <Card title={title}>
+      <p className="m" role="alert" style={{ marginBottom: 14 }}>{note}</p>
+      <button className="pri" onClick={onRetry}>{cta}</button>
+    </Card>
+  </div>
+)
+
+const Mark = ({ id }) => (
+  <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    {id === 'google'
+      ? <path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z" />
+      : <path d="M2 2h9.5v9.5H2zM12.5 2H22v9.5h-9.5zM2 12.5h9.5V22H2zM12.5 12.5H22V22h-9.5z" />}
+  </svg>
+)
+export const PROVIDERS = [{ id: 'google', identity: 'google', name: 'Google' }, { id: 'microsoft', identity: 'azure', name: 'Microsoft' }]
+
+const describe = (msg = '') => {
+  const m = msg.toLowerCase()
+  if (m.includes('cancel') || m.includes('access_denied') || m.includes('denied')) return 'Sign-in was cancelled. You can try again.'
+  if (m.includes('popup')) return 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.'
+  if (m.includes('already') && (m.includes('registered') || m.includes('exists')))
+    return 'This email is already registered with another sign-in method. Use that method, or "Email me a code", then connect the provider in Settings.'
+  if (m.includes('cookie') || m.includes('storage')) return 'Your browser is blocking cookies or site storage. Allow them for this site and try again.'
+  return msg || 'Sign-in failed. Please try again.'
+}
+
+export function ProviderButton({ provider, onError, label }) {
+  const [busy, setBusy] = useState(false)
+  const click = async () => {
+    setBusy(true); onError('')
+    try {
+      const result = await lovable.auth.signInWithOAuth(provider.id, { redirect_uri: `${window.location.origin}/auth/callback` })
+      if (result.redirected) return
+      if (result.error) onError(describe(result.error.message))
+    } catch (e) {
+      onError(describe(e?.message))
+    }
+    setBusy(false)
+  }
+  return (
+    <button className="provider" disabled={busy} onClick={click}>
+      <Mark id={provider.id} />{busy ? 'Waiting…' : label || `Continue with ${provider.name}`}
+    </button>
+  )
+}
+
+export function LoginPage({ next }) {
+  const ctx = useApp()
+  const router = useRouter()
+  const [step, setStep] = useState('start')
+  const [email, setEmail] = useState('')
+  const [code, setCode] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [wait, setWait] = useState(0)
+
+  useEffect(() => { rememberNext(next) }, [next])
+  useEffect(() => {
+    if (!ctx.ready || !ctx.user) return
+    router.navigate({ to: ctx.user.onboarded ? safeNext(next) || '/dashboard' : '/onboarding', replace: true })
+  }, [ctx.ready, ctx.user])
+  useEffect(() => {
+    if (wait <= 0) return
+    const t = setTimeout(() => setWait(w => w - 1), 1000)
+    return () => clearTimeout(t)
+  }, [wait])
+
+  const sendCode = async (e) => {
+    e?.preventDefault()
+    if (busy || wait > 0) return
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setErr('Enter a valid email address')
+    setBusy(true); setErr('')
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/auth/callback` }
+    })
+    setBusy(false)
+    if (error) return setErr(error.status === 429 ? 'Too many requests. Wait a minute and try again.' : describe(error.message))
+    setStep('code'); setCode(''); setWait(60)
+  }
+  const verify = async (e) => {
+    e.preventDefault()
+    if (busy) return
+    setBusy(true); setErr('')
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' })
+    setBusy(false)
+    if (error) setErr('That code is wrong or has expired. Check the latest email or request a new code.')
+  }
+
+  if (ctx.bootError) return <Retry note={ctx.bootError} onRetry={ctx.retry} />
+  if (!ctx.ready || ctx.user) return <Skeleton label="Signing you in…" />
+  return (
+    <div style={{ maxWidth: 460, margin: '7vh auto 0' }}>
+      <div style={{ textAlign: 'center', marginBottom: 18 }}>
+        <span className="logo" style={{ justifyContent: 'center' }} onClick={() => ctx.nav('landing')}>Mitigo</span>
+      </div>
+      <Card title="Sign in to Mitigo">
+        {step === 'start' ? (
+          <>
+            <div style={{ display: 'grid', gap: 8, marginBottom: 16 }}>
+              {PROVIDERS.map(p => <ProviderButton key={p.id} provider={p} onError={setErr} />)}
+            </div>
+            <form onSubmit={sendCode}>
+              <F label="Email" type="email" value={email} onChange={setEmail} placeholder="you@company.com" />
+              <button className="pri" type="submit" disabled={busy} style={{ width: '100%' }}>{busy ? 'Sending…' : 'Email me a code'}</button>
+            </form>
+          </>
+        ) : (
+          <form onSubmit={verify}>
+            <p className="m" style={{ marginBottom: 12 }}>We emailed a code to <b style={{ color: 'var(--txt)' }}>{email}</b>.</p>
+            <label>
+              Code
+              <input inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} autoFocus
+                onChange={e => { setCode(e.target.value.replace(/\D/g, '')); setErr('') }} />
+            </label>
+            <div className="row">
+              <button className="pri" type="submit" disabled={busy || code.length < 6}>{busy ? 'Checking…' : 'Verify code'}</button>
+              <button type="button" disabled={wait > 0 || busy} onClick={sendCode}>{wait > 0 ? `Resend in ${wait}s` : 'Resend code'}</button>
+              <button type="button" onClick={() => { setStep('start'); setErr('') }}>Change email</button>
+            </div>
+          </form>
+        )}
+        {err && <p role="alert" style={{ color: 'var(--red)', fontSize: 13, marginTop: 12 }}>{err}</p>}
+      </Card>
+    </div>
+  )
+}
+
+export function CallbackPage() {
+  const ctx = useApp()
+  const router = useRouter()
+  const href = useRouterState({ select: s => s.location.href })
+  const [urlError] = useState(() => {
+    const q = new URLSearchParams(window.location.search)
+    const h = new URLSearchParams(window.location.hash.slice(1))
+    return q.get('error_description') || h.get('error_description') || q.get('error') || h.get('error') || ''
+  })
+  const [stuck, setStuck] = useState(false)
+
+  useEffect(() => {
+    if (urlError || !ctx.ready) return
+    if (ctx.user) {
+      router.navigate({ to: ctx.user.onboarded ? storedNext() || '/dashboard' : '/onboarding', replace: true })
+      return
+    }
+    const t = setTimeout(() => setStuck(true), 5000)
+    return () => clearTimeout(t)
+  }, [ctx.ready, ctx.user, urlError, href])
+
+  const back = () => router.navigate({ to: '/login', replace: true })
+  if (urlError) return <Retry title="Sign-in didn't finish" note={describe(urlError)} onRetry={back} cta="Back to sign in" />
+  if (ctx.bootError) return <Retry note={ctx.bootError} onRetry={ctx.retry} />
+  if (stuck && !ctx.user) return <Retry title="Sign-in didn't finish" note="No session was created. If your browser blocks cookies or site storage, allow them for this site and try again." onRetry={back} cta="Back to sign in" />
+  return <Skeleton label="Signing you in…" />
+}
