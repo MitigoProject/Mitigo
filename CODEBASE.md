@@ -202,7 +202,9 @@ app gate.
   preview environments.
 - `integrations/supabase/types.ts`: generated database types.
 - `integrations/lovable/index.ts`: Lovable platform helper (AI gateway
-  client); not used by Mitigo features. Safe to ignore when self-hosting.
+  client); not used by Mitigo. Google/Microsoft buttons in `auth-ui.jsx` use
+  Supabase's native `signInWithOAuth` providers (`google`, `azure`) with the
+  PKCE code exchanged in `CallbackPage`. Safe to ignore when self-hosting.
 - `lib/utils.ts`: `cn` class-name helper.
 - `lib/error-capture.ts`, `lib/error-page.ts`: global error capture and the
   fallback error page used by `server.ts`.
