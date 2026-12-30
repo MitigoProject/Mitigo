@@ -12,6 +12,7 @@
     "format": "prettier --write .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "go-live": "node scripts/go-live-check.mjs",
     "build:docker": "vite build --config vite.config.docker.ts && node scripts/obfuscate.mjs"
   },
   "overrides": {

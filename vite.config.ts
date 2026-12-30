@@ -17,7 +17,17 @@ export default defineConfig({
         client: { files: ["**/server/**"], specifiers: ["server-only"] },
       },
     }),
-    nitro({ preset: "cloudflare-module" }),
+    nitro({
+      preset: "cloudflare-module",
+      routeRules: {
+        "/**": {
+          headers: {
+            "x-content-type-options": "nosniff",
+            "x-frame-options": "SAMEORIGIN",
+          },
+        },
+      },
+    }),
     viteReact(),
   ],
   resolve: {

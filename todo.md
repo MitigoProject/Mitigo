@@ -139,6 +139,14 @@ In the Firebase console (project `mitigo-1bba9` or your own new project):
 
 ## 7. Go-live verification (do every box, in order)
 
+> **Automated (2026-12-30):** `npm run go-live -- https://yourdomain [--key mtg_... --project <id> --create-draft] [--token <jwt> --webhook-id <id>]`
+> (`scripts/go-live-check.mjs`) covers the HTTP-verifiable boxes: TLS reachability, mixed
+> content, pages/static files, security headers, public health/OpenAPI, unauthenticated
+> rejection, API-key 403 on `/api/state` + draft creation, webhook Test and backup Run
+> (opt-in flags). Manual boxes (OTP inbox/spam, Google/Microsoft sign-in, invite
+> acceptance, Firebase domain, mobile viewport) run from the runbook in `docs/GOLIVE.md`;
+> tick them on the live instance.
+
 - [ ] Visit `https://yourdomain` - padlock valid, no mixed content.
 - [ ] Create account with email OTP (mail arrives from your domain, check
   inbox **and** spam folder once).

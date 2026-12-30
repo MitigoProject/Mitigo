@@ -1,0 +1,14 @@
+Mitigo - vulnerability tracker
+Report, fix, retest, close.
+
+Maintainer: Alham Rizvi and contributors
+Repository: https://github.com/alham-rizvi/Mitigo
+Security reports: https://github.com/alham-rizvi/Mitigo/security/advisories/new
+
+Built with:
+  TanStack Start + React 19 + Vite
+  Supabase (Postgres, Auth, Realtime)
+  D3.js visualisations
+  CVSS scoring (@pandatix/js-cvss)
+
+Software: MIT licence (see LICENSE)

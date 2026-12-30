@@ -1,14 +1,9 @@
-User-agent: Googlebot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
-User-agent: Twitterbot
-Allow: /
-
-User-agent: facebookexternalhit
-Allow: /
-
+# Mitigo robots.txt
+# Public pages are indexable; API and tokenised share links are not.
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /share/
+Disallow: /invite/
+
+Sitemap: https://mitigo.example.com/sitemap.xml
