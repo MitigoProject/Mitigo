@@ -14,6 +14,7 @@ import { Route as AppRouteImport } from './routes/_app'
 import { Route as DocsRouteImport } from './routes/docs'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as PublicRouteImport } from './routes/public'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AppAnalyticsRouteImport } from './routes/_app.analytics'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
@@ -65,6 +66,11 @@ const LoginRoute = LoginRouteImport.update({
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PublicRoute = PublicRouteImport.update({
+  id: '/public',
+  path: '/public',
   getParentRoute: () => rootRouteImport,
 } as any)
 const TermsRoute = TermsRouteImport.update({
@@ -226,6 +232,7 @@ export interface FileRoutesByFullPath {
   '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
+  '/public': typeof PublicRoute
   '/terms': typeof TermsRoute
   '/analytics': typeof AppAnalyticsRoute
   '/dashboard': typeof AppDashboardRoute
@@ -260,6 +267,7 @@ export interface FileRoutesByTo {
   '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
+  '/public': typeof PublicRoute
   '/terms': typeof TermsRoute
   '/analytics': typeof AppAnalyticsRoute
   '/dashboard': typeof AppDashboardRoute
@@ -296,6 +304,7 @@ export interface FileRoutesById {
   '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
+  '/public': typeof PublicRoute
   '/terms': typeof TermsRoute
   '/_app/analytics': typeof AppAnalyticsRoute
   '/_app/dashboard': typeof AppDashboardRoute
@@ -332,6 +341,7 @@ export interface FileRouteTypes {
     | '/docs'
     | '/login'
     | '/privacy'
+    | '/public'
     | '/terms'
     | '/analytics'
     | '/dashboard'
@@ -366,6 +376,7 @@ export interface FileRouteTypes {
     | '/docs'
     | '/login'
     | '/privacy'
+    | '/public'
     | '/terms'
     | '/analytics'
     | '/dashboard'
@@ -401,6 +412,7 @@ export interface FileRouteTypes {
     | '/docs'
     | '/login'
     | '/privacy'
+    | '/public'
     | '/terms'
     | '/_app/analytics'
     | '/_app/dashboard'
@@ -437,6 +449,7 @@ export interface RootRouteChildren {
   DocsRoute: typeof DocsRoute
   LoginRoute: typeof LoginRoute
   PrivacyRoute: typeof PrivacyRoute
+  PublicRoute: typeof PublicRoute
   TermsRoute: typeof TermsRoute
   ApiSplatRoute: typeof ApiSplatRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
@@ -478,6 +491,13 @@ declare module '@tanstack/react-router' {
       path: '/privacy'
       fullPath: '/privacy'
       preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/public': {
+      id: '/public'
+      path: '/public'
+      fullPath: '/public'
+      preLoaderRoute: typeof PublicRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/terms': {
@@ -742,6 +762,7 @@ const rootRouteChildren: RootRouteChildren = {
   DocsRoute: DocsRoute,
   LoginRoute: LoginRoute,
   PrivacyRoute: PrivacyRoute,
+  PublicRoute: PublicRoute,
   TermsRoute: TermsRoute,
   ApiSplatRoute: ApiSplatRoute,
   AuthCallbackRoute: AuthCallbackRoute,

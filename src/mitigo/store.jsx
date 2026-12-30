@@ -5,6 +5,7 @@ import { api, fileToB64 } from './api.js'
 import { PERMS, PERM_LABELS, ROLE_PERMS, BUILTIN_ROLES, ROLE_DESCS } from './roles.js'
 import { addBusinessDays, businessDaysBetween } from './tracker-data.js'
 import { getGuestSession, createGuestSession, resumeGuestSession, clearGuestSession, eraseGuestData } from './guest.js'
+import { DEFAULT_ACCESS } from './access.js'
 
 const C = createContext(null)
 export const useApp = () => useContext(C)
@@ -26,7 +27,8 @@ const defaultRules = {
   businessDaysSla: false, requireAssigneeBeforeFix: false, preventSelfApprove: false,
   allowDrafts: true, notifyOnComment: true, severityFromCvss: false, staleFixedWarnDays: 0,
   customFields: [], templates: [],
-  admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' }
+  admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' },
+  access: { ...DEFAULT_ACCESS }
 }
 // Mirrors the user's display preferences into the page (density + date format).
 const applyPrefsEffects = (prefs) => {

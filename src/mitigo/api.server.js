@@ -1,12 +1,15 @@
 // Mitigo API - auth, permissions and workflow rules, all enforced here.
 // Tables are closed to the browser (RLS, no grants); only this server reads and writes them.
 import crypto from 'node:crypto'
+import dns from 'node:dns/promises'
 import { supabaseAdmin } from '@/integrations/supabase/client.server'
 import { PERMS, ROLE_PERMS, MANAGER_ROLES } from './roles.js'
 import { parseDetails, packDetails, sanitizeDetails } from './details.js'
 import { isCveId, normCveId, mapOsvVuln, mapNvdCve, findKev } from './connectors.js'
 import { severityOf } from './cvss.js'
 import { addBusinessDays } from './tracker-data.js'
+import { DEFAULT_ACCESS, VISIBILITY_LABELS, accessOf, canViewNonMember, normalizeAccess, publicReportSummary, sameAccess } from './access.js'
+import { outboundUrlProblem, ipIsBlocked, isIpLiteral } from './netguard.js'
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status } }
 const fail = (status, message) => { throw new HttpError(status, message) }
@@ -79,7 +82,10 @@ const defaultRules = () => ({
   staleFixedWarnDays: 0,            // remind when a Fixed finding waits this many days (0 = off)
   customFields: [],                 // [{ key, label, type, options, required }]
   templates: [],                    // [{ name, fields: { type, cwe, ... } }]
-  admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' }
+  admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' },
+  // Who can see this project beyond its members (see access.js). Changing
+  // these needs manage_settings, on top of the edit_rules this endpoint needs.
+  access: { ...DEFAULT_ACCESS }
 })
 
 const audit = (projectId, who, action, item) =>
@@ -179,8 +185,8 @@ async function ensureProfile(authUser) {
 
 // ---------- tiny router ----------
 const routes = []
-const on = (method, pattern, handler) =>
-  routes.push({ method, handler, regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$') })
+const on = (method, pattern, handler, opts = {}) =>
+  routes.push({ method, handler, public: !!opts.public, regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$') })
 
 on('POST', '/api/auth/signout-everywhere', async ({ token }) => {
   const { error } = await supabaseAdmin.auth.admin.signOut(token, 'global')
@@ -197,6 +203,7 @@ on('PATCH', '/api/me', async ({ user, body: b }) => {
   if (b.skills !== undefined) fields.skills = String(b.skills).slice(0, 200)
   if (b.theme !== undefined) fields.theme = String(b.theme).slice(0, 10)
   if (b.prefs !== undefined) {
+    if (JSON.stringify(b.prefs || {}).length > 100000) fail(400, 'Settings are too large to save')
     // Backup connections are managed only through /api/me/connections so their
     // secrets are always encrypted by the server and never round-trip in prefs.
     const prefs = { ...b.prefs }
@@ -270,6 +277,10 @@ on('POST', '/api/projects/:pid/invite', async ({ user, params: { pid }, body }) 
   await need('manage_members', pid, user.id, 'Your role cannot manage members')
   const email = String(body.email || '').toLowerCase().trim()
   const role = String(body.role || 'Developer')
+  // Inviting straight in as Owner would bypass the transfer-only ownership
+  // rule, so only a current Owner may do it.
+  if (role === 'Owner' && (await memberOf(pid, user.id))?.role !== 'Owner')
+    fail(403, 'Only the project Owner can invite someone as Owner - invite as another role, then transfer ownership')
   if (!EMAIL_OK(email)) fail(400, 'Enter a valid email')
   if (!(await roleExists(pid, role))) fail(400, 'Unknown role')
   const token = crypto.randomBytes(12).toString('base64url')
@@ -310,6 +321,11 @@ const memberForManager = async (id, userId) => {
   const m = await one(T('members').select('*').eq('id', id))
   if (!m) fail(404, 'Member not found')
   await need('manage_members', m.project_id, userId, 'Your role cannot manage members')
+  // An Owner's membership can only be changed by another Owner - otherwise a
+  // Project Manager could demote or remove the Owner (and promote themself).
+  const caller = await memberOf(m.project_id, userId)
+  if (m.role === 'Owner' && caller?.role !== 'Owner')
+    fail(403, 'Only the project Owner can change an Owner member - use Transfer ownership instead')
   return m
 }
 const hasOtherOwner = async (pid, excludeId) => {
@@ -318,6 +334,10 @@ const hasOtherOwner = async (pid, excludeId) => {
 }
 on('PATCH', '/api/members/:id', async ({ user, params, body }) => {
   const m = await memberForManager(params.id, user.id)
+  // Granting the Owner role is transfer-only: without this check any member
+  // manager could promote themself to Owner.
+  if (body.role === 'Owner' && (await memberOf(m.project_id, user.id))?.role !== 'Owner')
+    fail(403, 'Only the project Owner can grant the Owner role - use Transfer ownership instead')
   const fields = {}
   let action = ''
   if (body.status !== undefined) {
@@ -790,8 +810,21 @@ on('PATCH', '/api/projects/:pid/rules', async ({ user, params: { pid }, body: b 
       defaultAssigneeId: String(b.admin.defaultAssigneeId || '').slice(0, 64)
     }
   }
+  // Who can see this project beyond its members. Only applied when it actually
+  // changes (the settings form round-trips the whole rules object), and gated
+  // one level above edit_rules: sharing a project wider is a settings decision.
+  let accessChanged = false
+  if (b.access !== undefined) {
+    const wanted = normalizeAccess(b.access, cur.access)
+    if (!sameAccess(wanted, cur.access)) {
+      await need('manage_settings', pid, user.id, 'Only members who can change project settings may change who can see this project')
+      next.access = wanted
+      accessChanged = true
+    }
+  }
   await q(T('rules').upsert({ project_id: pid, data: next }, { onConflict: 'project_id' }))
   await audit(pid, user.id, 'Changed project rules', 'Rules')
+  if (accessChanged) await audit(pid, user.id, `Changed project access to ${VISIBILITY_LABELS[next.access.visibility]}`, 'Access')
   return { ok: true }
 })
 const WEBHOOK_EVENTS = ['status change', 'closure', 'report created', 'comment', 'sla breach']
@@ -809,6 +842,9 @@ async function fireWebhooks(pid, event, data) {
     for (const h of hooks) {
       const events = String(h.events || '').split(',').map(s => s.trim()).filter(Boolean)
       if (!events.includes(event) && !(event === 'closure' && events.includes('status change'))) continue
+      // Re-check at delivery time: a URL saved earlier must not become an SSRF
+      // vector later (DNS changes, records written before this guard existed).
+      try { await assertOutboundUrl(h.url) } catch { continue }
       void httpJson(h.url, { tool: 'mitigo', event, at: now(), projectId: pid, data }).catch(() => {})
     }
   } catch { /* webhooks are best-effort */ }
@@ -837,6 +873,7 @@ on('POST', '/api/webhooks', async ({ user, body }) => {
   const pid = String(body.projectId || '')
   await needAny(['manage_integrations', 'manage_members'], pid, user.id, 'Only managers can add webhooks')
   if ((await rulesFor(pid)).allowWebhooks === false) fail(403, 'Webhooks are disabled in this project\'s settings')
+  await assertOutboundUrl(url)
   const events = (Array.isArray(body.events) ? body.events.filter(e => WEBHOOK_EVENTS.includes(e)) : [])
   const id = uid('w')
   await q(T('webhooks').insert({ id, project_id: pid, url, events: (events.length ? events : ['status change', 'closure']).join(', '), created_by: user.id }))
@@ -856,10 +893,12 @@ on('POST', '/api/webhooks/:id/test', async ({ user, params }) => {
   if (h.created_by !== user.id && !(await canAny(['manage_integrations', 'manage_members'], h.project_id, user.id))) fail(403, 'Not allowed')
   const started = Date.now()
   try {
+    await assertOutboundUrl(h.url)
     const res = await httpJson(h.url, { tool: 'mitigo', event: 'ping', at: now(), projectId: h.project_id, data: { message: 'Mitigo webhook test from test button' } })
     return { ok: res.ok, status: res.status, latencyMs: Date.now() - started, message: res.ok ? `Delivered (HTTP ${res.status}) in ${Date.now() - started} ms` : `Endpoint answered HTTP ${res.status}` }
   } catch (e) {
-    return { ok: false, latencyMs: Date.now() - started, message: 'Could not reach the endpoint: ' + (e.name === 'AbortError' ? 'timed out after 10 s' : e.message) }
+    const msg = e instanceof HttpError ? e.message : 'Could not reach the endpoint: ' + (e.name === 'AbortError' ? 'timed out after 10 s' : e.message)
+    return { ok: false, latencyMs: Date.now() - started, message: msg }
   }
 })
 on('POST', '/api/notifications/read-all', async ({ user }) => {
@@ -876,16 +915,36 @@ on('POST', '/api/notifications/:id/read', async ({ user, params }) => {
 //   https  - PUT the backup JSON to any HTTPS endpoint (a VPS script, n8n, …)
 //   s3     - PUT to an S3-compatible bucket (AWS, MinIO on a VPS, R2, Backblaze)
 //   webdav - PUT to a WebDAV folder (Nextcloud, rclone serve, Apache mod_dav)
-const BLOCKED_HOSTS = ['169.254.169.254', '100.100.100.200', 'metadata.google.internal', 'metadata']
-const destHost = (c) => {
+// Outbound URL guard (SSRF): webhooks and backup destinations are fetched by
+// this server, so user-supplied URLs must never point at loopback, private,
+// link-local (cloud metadata) or reserved addresses. Static checks from
+// netguard.js plus a DNS resolution check (any resolved address blocked ->
+// reject). The DNS check is best-effort: runtimes without dns.lookup fall
+// back to the static checks, which still block every literal-IP form.
+// Residual risk: DNS rebinding between check and fetch - accepted, and the
+// check runs again at delivery/test time, not only when the URL is saved.
+async function assertOutboundUrl(rawUrl, { allowHttp = false } = {}) {
+  const problem = outboundUrlProblem(rawUrl, { allowHttp })
+  if (problem) fail(400, problem)
+  let host
+  try { host = new URL(String(rawUrl)).hostname } catch { fail(400, 'Enter a valid URL') }
+  host = host.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
+  if (isIpLiteral(host)) return // literal IPs were range-checked above
   try {
-    if (c.type === 's3') return c.endpoint ? new URL(c.endpoint).hostname : `s3.${c.region || 'auto'}.amazonaws.com`
-    return new URL(c.url).hostname
-  } catch { return '' }
+    const addrs = await dns.lookup(host, { all: true, verbatim: true })
+    for (const a of addrs || []) if (ipIsBlocked(a.address)) fail(400, 'That host resolves to a private or reserved address, which is blocked')
+  } catch (e) {
+    if (e instanceof HttpError) throw e
+    if (['ENOTFOUND', 'EAI_AGAIN', 'ENODATA', 'ESERVFAIL'].includes(e?.code)) fail(400, 'That host does not resolve - check the URL')
+    // dns.lookup unavailable in this runtime: static checks already applied.
+  }
 }
-const assertDestAllowed = (c) => {
-  const h = destHost(c).toLowerCase()
-  if (BLOCKED_HOSTS.includes(h)) fail(400, 'That host is a cloud metadata endpoint and is blocked')
+const destUrl = (c) => c.type === 's3'
+  ? (c.endpoint || `https://s3.${c.region && c.region !== 'auto' ? c.region : 'us-east-1'}.amazonaws.com`)
+  : c.url
+const assertConnAllowed = async (c) => {
+  if (!destUrl(c)) fail(400, 'Enter the destination URL')
+  await assertOutboundUrl(destUrl(c), { allowHttp: c.type !== 'https' })
 }
 const fetchTimed = async (url, init, ms = 30000) => {
   const ctl = new AbortController()
@@ -900,7 +959,7 @@ const saveConns = async (userId, list) => {
   const p = await one(T('profiles').select('prefs').eq('id', userId))
   await q(T('profiles').update({ prefs: { ...(p?.prefs || {}), backupConnections: list } }).eq('id', userId))
 }
-const connInput = (b, existing) => {
+const connInput = async (b, existing) => {
   const type = String(b.type || existing?.type || 'https')
   if (!['https', 's3', 'webdav'].includes(type)) fail(400, 'Unknown destination type')
   const url = String(b.url ?? existing?.url ?? '').trim()
@@ -931,7 +990,7 @@ const connInput = (b, existing) => {
     lastRunAt: existing?.lastRunAt || null, lastStatus: existing?.lastStatus || '', lastError: existing?.lastError || '',
     lastTestAt: existing?.lastTestAt || null, createdAt: existing?.createdAt || now()
   }
-  assertDestAllowed(conn)
+  await assertConnAllowed(conn)
   return conn
 }
 const findConn = async (userId, id) => {
@@ -981,7 +1040,7 @@ const s3Sign = (conn, method, urlObj, bodyHash, extraHeaders) => {
 const s3Base = (conn) => (conn.endpoint || `https://s3.${conn.region && conn.region !== 'auto' ? conn.region : 'us-east-1'}.amazonaws.com`).replace(/\/+$/, '')
 const s3Url = (conn, key) => new URL(s3Base(conn) + '/' + conn.bucket + (key ? '/' + key.split('/').map(encodeURIComponent).join('/') : ''))
 const deliverBackup = async (conn, filename, text) => {
-  assertDestAllowed(conn)
+  await assertConnAllowed(conn)
   const secret = decrypt(conn.secretEnc)
   if (conn.type === 'https') {
     const headers = { 'Content-Type': 'application/json', 'X-Mitigo-Backup': '1' }
@@ -1010,7 +1069,7 @@ const deliverBackup = async (conn, filename, text) => {
   return res
 }
 const testConn = async (conn) => {
-  assertDestAllowed(conn)
+  await assertConnAllowed(conn)
   const secret = decrypt(conn.secretEnc)
   if (conn.type === 'https') {
     const headers = { 'Content-Type': 'application/json' }
@@ -1111,7 +1170,7 @@ const buildBackupPayload = async (user, profile, conn, pids) => {
 
 on('GET', '/api/me/connections', async ({ user }) => ({ connections: (await loadConns(user.id)).map(maskConnection) }))
 on('POST', '/api/me/connections', async ({ user, body }) => {
-  const conn = connInput(body, null)
+  const conn = await connInput(body, null)
   const list = await loadConns(user.id)
   list.push(conn)
   await saveConns(user.id, list)
@@ -1120,7 +1179,7 @@ on('POST', '/api/me/connections', async ({ user, body }) => {
 })
 on('PATCH', '/api/me/connections/:id', async ({ user, params, body }) => {
   const { list, conn } = await findConn(user.id, params.id)
-  const next = connInput(body, conn)
+  const next = await connInput(body, conn)
   await saveConns(user.id, list.map(c => c.id === conn.id ? next : c))
   return { ok: true, connection: maskConnection(next) }
 })
@@ -1204,6 +1263,69 @@ on('GET', '/api/connectors/latest', async ({ url }) => {
   return { items, total: data.totalResults ?? items.length, source: 'NVD', note: 'CVEs modified in the last 7 days (NVD, no API key).' }
 })
 
+// ---------- public project views (optional auth) ----------
+// Read-only, sanitized views for non-members, driven by each project's access
+// settings (rules.data.access, see access.js). Members keep using /api/state
+// for the full workspace; these endpoints never expose PoC, steps, comments,
+// files, asset credentials or member email addresses.
+on('GET', '/api/public/projects', async ({ user }) => {
+  const signedIn = !!user
+  const memberPids = new Set(signedIn
+    ? (await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active'))).map(m => m.project_id)
+    : [])
+  const projects = await q(T('projects').select('*').order('created_at', { ascending: false }))
+  const visible = []
+  for (const p of projects) {
+    if (memberPids.has(p.id)) continue
+    const access = accessOf(await rulesFor(p.id))
+    if (!canViewNonMember(access, { signedIn })) continue
+    visible.push({ p, access })
+  }
+  if (!visible.length) return { projects: [] }
+  const reps = await q(T('reports').select('project_id,status,severity').in('project_id', visible.map(v => v.p.id)))
+  const counts = {}
+  for (const r of reps) {
+    const c = counts[r.project_id] || (counts[r.project_id] = { total: 0, open: 0, closed: 0, bySeverity: {} })
+    c.total++
+    if (CLOSED_SET.includes(r.status)) c.closed++; else c.open++
+    c.bySeverity[r.severity] = (c.bySeverity[r.severity] || 0) + 1
+  }
+  return {
+    projects: visible.map(({ p, access }) => ({
+      id: p.id, name: p.name, description: p.description, prefix: p.prefix,
+      visibility: access.visibility, confidentiality: access.confidentiality, guestAccess: access.guestAccess,
+      createdAt: p.created_at, counts: counts[p.id] || { total: 0, open: 0, closed: 0, bySeverity: {} },
+    })),
+  }
+}, { public: true })
+
+on('GET', '/api/public/projects/:id', async ({ user, params }) => {
+  const p = await one(T('projects').select('*').eq('id', params.id))
+  if (!p) fail(404, 'Project not found')
+  const access = accessOf(await rulesFor(p.id))
+  const isMember = user ? !!(await memberOf(p.id, user.id)) : false
+  // Same 404 whether the project is private or missing: no existence oracle.
+  if (!isMember && !canViewNonMember(access, { signedIn: !!user })) fail(404, 'Project not found')
+  const [reps, members, assets, owner] = await Promise.all([
+    q(T('reports').select('ref_id,title,severity,status,type,cve,cvss,created_at,closed_at').eq('project_id', p.id).order('created_at', { ascending: false })),
+    q(T('members').select('user_id,role,custom_role').eq('project_id', p.id).eq('status', 'active')),
+    q(T('assets').select('name,type,env,criticality').eq('project_id', p.id).order('created_at')),
+    one(T('profiles').select('name').eq('id', p.owner_id)),
+  ])
+  const ids = [...new Set(members.map(m => m.user_id))]
+  const names = ids.length ? Object.fromEntries((await q(T('profiles').select('id,name').in('id', ids))).map(u => [u.id, u.name])) : {}
+  return {
+    project: {
+      id: p.id, name: p.name, description: p.description, prefix: p.prefix,
+      visibility: access.visibility, confidentiality: access.confidentiality, guestAccess: access.guestAccess,
+      ownerName: owner?.name || 'Unknown', createdAt: p.created_at,
+    },
+    reports: reps.map(r => publicReportSummary({ refId: r.ref_id, title: r.title, severity: r.severity, status: r.status, type: r.type, cve: r.cve, cvss: r.cvss, createdAt: r.created_at, closedAt: r.closed_at })),
+    members: members.map(m => ({ name: names[m.user_id] || 'Unknown', role: m.role === 'custom' ? m.custom_role : m.role })),
+    assets: assets.map(a => ({ name: a.name, type: a.type, env: a.env, criticality: a.criticality })),
+  }
+}, { public: true })
+
 // ---------- state ----------
 // Once per report per day, tell managers and the assignee about SLA breaches.
 async function escalate(reports, rules, members) {
@@ -1285,10 +1407,14 @@ on('GET', '/api/state', async ({ user, profile }) => {
   await escalate(reports, rules, members)
 
   const userIds = [...new Set(members.map(m => m.user_id).concat(user.id))]
-  const managePids = mine.filter(m => {
-    const perms = m.role === 'custom' ? customRoles.find(c => c.project_id === m.project_id && c.name === m.custom_role)?.perms || [] : ROLE_PERMS[m.role] || []
-    return perms.includes('manage_members') || perms.includes('manage_integrations')
-  }).map(m => m.project_id)
+  // Per-project permissions of the caller, reused below to keep sensitive
+  // fields (asset credential notes, webhook URLs) out of state responses for
+  // members whose role does not cover them.
+  const permsByPid = {}
+  for (const m of mine) permsByPid[m.project_id] = m.role === 'custom'
+    ? customRoles.find(c => c.project_id === m.project_id && c.name === m.custom_role)?.perms || []
+    : ROLE_PERMS[m.role] || []
+  const managePids = mine.filter(m => permsByPid[m.project_id].includes('manage_members') || permsByPid[m.project_id].includes('manage_integrations')).map(m => m.project_id)
 
   const [profiles, invites, myInvites, auditRows, notifications, apiKeys] = await Promise.all([
     q(T('profiles').select('*').in('id', userIds)),
@@ -1309,7 +1435,9 @@ on('GET', '/api/state', async ({ user, profile }) => {
     projects: projects.map(p => ({ id: p.id, name: p.name, description: p.description, prefix: p.prefix, ownerId: p.owner_id })),
     members: members.map(m => ({ id: m.id, projectId: m.project_id, userId: m.user_id, role: m.role, customRole: m.custom_role, status: m.status })),
     users,
-    assets: assets.map(a => ({ id: a.id, projectId: a.project_id, parentId: a.parent_id, name: a.name, type: a.type, url: a.url, env: a.env, ownerId: a.owner_id, criticality: a.criticality, stack: a.stack, scope: a.scope, creds: decrypt(a.creds) })),
+    // Credential notes decrypt only for members who can manage assets - other
+    // roles (auditors, clients, developers) never receive them in state.
+    assets: assets.map(a => ({ id: a.id, projectId: a.project_id, parentId: a.parent_id, name: a.name, type: a.type, url: a.url, env: a.env, ownerId: a.owner_id, criticality: a.criticality, stack: a.stack, scope: a.scope, creds: permsByPid[a.project_id]?.includes('manage_assets') ? decrypt(a.creds) : '' })),
     reports: reports.map(r => { const pd = parseDetails(r.description); return {
       id: r.id, refId: r.ref_id, seq: r.seq, projectId: r.project_id, title: r.title, assetId: r.asset_id,
       endpoint: r.endpoint, type: r.type, cwe: r.cwe, owasp: r.owasp, cve: r.cve, cvss: r.cvss,
@@ -1328,12 +1456,31 @@ on('GET', '/api/state', async ({ user, profile }) => {
     audit: auditRows.map(a => ({ id: a.id, at: a.created_at, who: a.who, action: a.action, item: a.item, projectId: a.project_id })),
     notifications: notifications.map(n => ({ id: n.id, userId: n.user_id, text: n.text, reportId: n.report_id, kind: n.kind, read: n.read, at: n.created_at })),
     apiKeys,
-    webhooks: webhooks.map(w => ({ id: w.id, url: w.url, events: w.events, projectId: w.project_id }))
+    // Webhook URLs only for members who manage members/integrations (same gate
+    // as invites and API keys above).
+    webhooks: webhooks.filter(w => managePids.includes(w.project_id)).map(w => ({ id: w.id, url: w.url, events: w.events, projectId: w.project_id }))
   }
 })
 
 // ---------- entry ----------
-const json = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'private, no-store' } })
+// Best-effort per-isolate rate limiting for abuse-prone endpoints (invite
+// token guessing, webhook/connection test amplification, connector scraping).
+// Per-isolate memory only, so it blunts bursts rather than guaranteeing quotas.
+const rateWindowMs = 60000
+const rateBuckets = new Map()
+const rateHit = (key, limit) => {
+  const nowMs = Date.now()
+  const arr = (rateBuckets.get(key) || []).filter(t => nowMs - t < rateWindowMs)
+  arr.push(nowMs)
+  rateBuckets.set(key, arr)
+  if (rateBuckets.size > 10000) for (const [k, v] of rateBuckets) if (!v.length || nowMs - v[v.length - 1] > rateWindowMs) rateBuckets.delete(k)
+  return arr.length > limit
+}
+
+const json = (body, status = 200) => Response.json(body, {
+  status,
+  headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' },
+})
 
 export async function handleApi(request) {
   try {
@@ -1344,23 +1491,31 @@ export async function handleApi(request) {
     if (!route) return json({ error: 'Not found' }, 404)
 
     const token = (request.headers.get('authorization') || '').replace(/^Bearer /, '')
-    if (!token) return json({ error: 'Sign in required' }, 401)
     // Two ways in: a user's session token, or a project API key (mtg_…).
     // getUser asks the auth server, so revoked sessions are refused.
     // An API key acts as its creator, but only inside its own project.
-    let authUser, keyProject = null, keyProfile = null
-    if (token.startsWith('mtg_')) {
+    // Public routes (route.public) treat missing/bad credentials as an
+    // anonymous visit instead of an error; their handlers re-check access
+    // against each project's settings before returning anything.
+    let authUser = null, keyProject = null, keyProfile = null, authFailed = null
+    if (!token) authFailed = json({ error: 'Sign in required' }, 401)
+    else if (token.startsWith('mtg_')) {
       const key = await one(T('api_keys').select('*').eq('token_hash', sha256(token)))
-      if (!key) return json({ error: 'Invalid API key' }, 401)
-      if ((await rulesFor(key.project_id)).allowApiKeys === false) return json({ error: 'API keys are disabled for this project' }, 403)
-      keyProfile = await one(T('profiles').select('*').eq('id', key.created_by))
-      if (!keyProfile) return json({ error: 'Invalid API key' }, 401)
-      authUser = { id: key.created_by, email: keyProfile.email }
-      keyProject = key.project_id
+      if (!key) authFailed = json({ error: 'Invalid API key' }, 401)
+      else if ((await rulesFor(key.project_id)).allowApiKeys === false) authFailed = json({ error: 'API keys are disabled for this project' }, 403)
+      else {
+        keyProfile = await one(T('profiles').select('*').eq('id', key.created_by))
+        if (!keyProfile) authFailed = json({ error: 'Invalid API key' }, 401)
+        else { authUser = { id: key.created_by, email: keyProfile.email }; keyProject = key.project_id }
+      }
     } else {
       const { data, error } = await supabaseAdmin.auth.getUser(token)
-      if (error || !data.user) return json({ error: 'Sign in required' }, 401)
-      authUser = data.user
+      if (error || !data.user) authFailed = json({ error: 'Sign in required' }, 401)
+      else authUser = data.user
+    }
+    if (authFailed) {
+      if (!route.public) return authFailed
+      authUser = null; keyProject = null; keyProfile = null
     }
 
     let body = {}
@@ -1369,7 +1524,16 @@ export async function handleApi(request) {
       if (text.length > 4_000_000) return json({ error: 'Request is too large' }, 413)
       try { body = JSON.parse(text || '{}') || {} } catch { return json({ error: 'Invalid request' }, 400) }
     }
-    const profile = keyProfile || (await ensureProfile(authUser))
+    const profile = keyProfile || (authUser ? await ensureProfile(authUser) : null)
+
+    const ip = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown'
+    const who = authUser?.id ? 'u:' + authUser.id : 'ip:' + ip
+    const limited =
+      (path === '/api/invites/accept' && rateHit('invite:' + ip, 10)) ||
+      (request.method === 'POST' && (path.endsWith('/test') || path.endsWith('/run')) && rateHit('test:' + who, 20)) ||
+      (path.startsWith('/api/connectors/') && rateHit('cve:' + ip, 120)) ||
+      (route.public && rateHit('pub:' + ip, 300))
+    if (limited) return json({ error: 'Too many requests - wait a minute and try again' }, 429)
     const params_ = Object.fromEntries(Object.entries(params.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)]))
 
     const projectOfRef = async (ref) =>

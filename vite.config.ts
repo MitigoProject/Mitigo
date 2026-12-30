@@ -13,6 +13,11 @@ export default defineConfig({
   vite: {
     // Dev/preview sandboxes serve through a generated hostname; allow it.
     server: { allowedHosts: true },
+    // @pandatix/js-cvss ships extensionless ESM imports (./cvss20) that
+    // Node's native SSR loader cannot resolve when the package is
+    // externalized. Bundling it for SSR (dev and build alike) fixes that;
+    // this is the opposite of ssr.external - more bundling, never less.
+    ssr: { noExternal: ['@pandatix/js-cvss'] },
   },
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).

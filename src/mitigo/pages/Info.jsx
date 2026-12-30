@@ -9,7 +9,7 @@ import { DocsGuide } from '../DocsGuide.jsx'
 
 export function Docs() {
   // GitBook-style guide: sidebar + search + on-page TOC + prev/next.
-  // Content lives in src/mitigo/docs-content-*.js (130 topics, 14 sections).
+  // Content lives in src/mitigo/docs-content-*.js (131 topics, 14 sections).
   return <DocsGuide />
 }
 
@@ -46,7 +46,7 @@ export function Privacy() {
         <P><b style={{ color: 'var(--txt)' }}>What we collect.</b> Account basics from your sign-in provider (name, email, avatar); your profile fields (role, organisation, timezone, skills); the tracker content you and your team create (findings, comments, attachments, members, rules, audit entries and notifications); encrypted backup-destination secrets; and preference settings. Exports and backups contain only what your role entitles you to see, minus secrets.</P>
         <P><b style={{ color: 'var(--txt)' }}>What we never collect.</b> Passwords (sign-in is handled by your provider or an emailed code). Asset credential notes are encrypted with AES-256-GCM and excluded from exports and backups. API keys are stored as hashes; backup secrets are encrypted at rest.</P>
         <P><b style={{ color: 'var(--txt)' }}>Why.</b> To operate the tracker: authenticate you, enforce project permissions and workflow rules, deliver notifications, and send backups only to destinations you configured. External CVE connectors are queried server-side with the CVE id you supply; no tracker content is sent to them.</P>
-        <P><b style={{ color: 'var(--txt)' }}>Processors & hosting.</b> The app runs on its hosting provider with a managed Postgres/auth backend (Supabase/Lovable Cloud by default). Live-update signals are data-free pings; content is fetched over authenticated API calls. Backups you configure go to your chosen VPS/S3/WebDAV destination under your control.</P>
+        <P><b style={{ color: 'var(--txt)' }}>Processors & hosting.</b> The app runs on its hosting provider with a managed Postgres/auth backend (Supabase by default). Live-update signals are data-free pings; content is fetched over authenticated API calls. Backups you configure go to your chosen VPS/S3/WebDAV destination under your control.</P>
         <P><b style={{ color: 'var(--txt)' }}>Retention.</b> Data is kept while your projects exist. Project owners can export everything at any time (including the full audit log). Retention guidance per project is stamped into exports to support your deletion schedules.</P>
         <P><b style={{ color: 'var(--txt)' }}>Your rights.</b> Access, correct or delete your personal data, and export your data (Settings → Export everything / Danger zone), subject to project rules and legal obligations. Quiet hours and notification toggles limit non-essential notifications.</P>
         <P><b style={{ color: 'var(--txt)' }}>Security.</b> Server-side permission checks on every request, encrypted credential notes, hashed API keys, blocklisted metadata endpoints for backups, and an append-only audit log per project.</P>

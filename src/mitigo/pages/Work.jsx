@@ -8,6 +8,7 @@ import { fileToB64 } from '../api.js'
 import { ReportLifecycle } from '../tracker-viz.jsx'
 import { Markdown, MarkdownField } from '../markdown.jsx'
 import { CveLookup } from '../connectors.jsx'
+import { CONFIDENTIALITY_LABELS, VISIBILITY_LABELS, accessOf } from '../access.js'
 
 export const REPORT_TEMPLATES = {
   Blank: {},
@@ -29,16 +30,21 @@ export function Projects() {
   const exportable = ctx.projects.filter(p => ctx.can('export', p.id)).map(p => p.id)
   return (
     <>
-      <Head title="Projects" actions={exportable.length > 0 && <><span className="m">All projects:</span><DownloadBar projectIds={exportable} /></>} />
+      <Head title="Projects" actions={<><a className="btnlink" href="/public">Public projects</a>{exportable.length > 0 && <><span className="m">All projects:</span><DownloadBar projectIds={exportable} /></>}</>} />
       {ctx.projects.length === 0
         ? <Empty title="No projects yet" note="Create your first project - you become its Project Manager. Or open an invite link you received." />
         : <Grid>
           {ctx.projects.map(p => {
             const open = ctx.reportsIn(p.id).filter(r => !['Closed', 'Risk Accepted', 'Duplicate', 'False Positive', 'Draft'].includes(r.status)).length
             const members = ctx.projectMembers(p.id).length
+            const acc = accessOf(ctx.rulesFor(p.id))
             return (
               <Card key={p.id} title={p.name}>
                 <p className="m">{members} members, {open} open findings</p>
+                <p style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '8px 0 2px' }}>
+                  <span className="p">{VISIBILITY_LABELS[acc.visibility]}</span>
+                  <span className="p">{CONFIDENTIALITY_LABELS[acc.confidentiality]}</span>
+                </p>
                 <p className="m" style={{ margin: '6px 0 12px', fontSize: 12.5 }}>{p.description || 'No description.'}</p>
                 <Btn kind="pri" onClick={() => ctx.openProject(p.id)}>Open</Btn>
               </Card>

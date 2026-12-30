@@ -499,6 +499,29 @@ Members and settings administration (so you can unarchive), exports, backups, au
 
 Finished engagements, superseded projects, legal-hold snapshots. Unarchiving is one save in Project settings - the archive flag lives in the same rules document as everything else.
 ` },
+      { slug: 'project-access', title: 'Project access & confidentiality', body: `
+Beyond members, every project decides **who else can see it** and **how sensitive it is**. Find both in Project settings, under Access & confidentiality.
+
+## Who can see this project
+
+- **Members only** (default): only people invited to the project. This is the classic behaviour, unchanged.
+- **Any signed-in user**: anyone with a Mitigo account can open a read-only summary. Handy for internal transparency across teams.
+- **Anyone (public)**: listed on the Public projects page. Turn on **Allow guests** to include visitors with no account at all; with it off, only signed-in users see the public listing.
+
+## Confidentiality
+
+- **Public**: no ceiling; any visibility works.
+- **Internal**: visibility is capped at signed-in users; the project can never become public (the server adjusts requests automatically).
+- **Confidential**: visibility locked to Members only. The project never appears on the public page, even by accident.
+
+## What non-members see (and never see)
+
+Public views are summaries: finding titles, severities, statuses, types, CVE ids and dates, team names and roles, and asset names with environment and criticality. Impact, steps, proof of concept, remediation, comments, files, custom details, asset URLs and credential notes stay inside the membership boundary. Member email addresses are never shown. Private and confidential projects return the same not-found response as projects that do not exist, so their existence is not leaked.
+
+## Who can change it
+
+Changing who can see a project needs the **Change project settings** permission - stricter than editing workflow rules - and the change is written to the audit log. Members keep full access through their roles either way; visibility only governs people outside the project.
+` },
       { slug: 'engagement-timezone', title: 'Engagement codes & timezones', body: `
 Two small fields with outsized usefulness in exports and audit conversations:
 

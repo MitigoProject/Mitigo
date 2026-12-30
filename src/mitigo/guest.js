@@ -8,6 +8,7 @@
 // only exist in this browser.
 import { packDetails, parseDetails, sanitizeDetails } from './details.js'
 import { ROLE_PERMS, PERMS } from './roles.js'
+import { DEFAULT_ACCESS, VISIBILITY_LABELS, accessOf, canViewNonMember, normalizeAccess, publicReportSummary, sameAccess } from './access.js'
 
 // cvss.js (via @pandatix/js-cvss) and connectors.js are loaded lazily: this
 // module is imported by api.js on every page including SSR, and the CVSS
@@ -60,7 +61,8 @@ export const defaultGuestRules = () => ({
   businessDaysSla: false, requireAssigneeBeforeFix: false, preventSelfApprove: false,
   allowDrafts: true, notifyOnComment: true, severityFromCvss: false, staleFixedWarnDays: 0,
   customFields: [], templates: [],
-  admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' }
+  admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' },
+  access: { ...DEFAULT_ACCESS }
 })
 
 const tzGuess = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC' } catch { return 'UTC' } }
@@ -364,6 +366,7 @@ export async function guestRequest(method, url, body = {}) {
       if (!EMAIL_OK(email)) fail('Enter a valid email')
       const role = String(b.role || 'Developer')
       if (!roleExists(pInvite[0], role)) fail('Unknown role')
+      if (role === 'Owner' && memberOf(pInvite[0], me)?.role !== 'Owner') fail('Only the project Owner can invite someone as Owner - invite as another role, then transfer ownership')
       const token = randFrom(16, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789')
       blob.invites.push({ id: uid('iv'), projectId: pInvite[0], email, role, token, expiresAt: new Date(Date.now() + 7 * 864e5).toISOString(), status: 'pending', invitedBy: me })
       audit(pInvite[0], `Invited ${email} as ${role}`, 'Members')
@@ -503,10 +506,59 @@ export async function guestRequest(method, url, body = {}) {
       })).filter(f => f.key)
       if (Array.isArray(b.templates)) next.templates = b.templates.slice(0, 50).map(t => ({ name: String(t.name || '').slice(0, 60), fields: (t.fields && typeof t.fields === 'object') ? t.fields : {} })).filter(t => t.name)
       if (b.admin && typeof b.admin === 'object') next.admin = { ...cur.admin, archived: !!b.admin.archived, code: String(b.admin.code || '').slice(0, 40), timezone: String(b.admin.timezone || '').slice(0, 60), defaultAssigneeId: String(b.admin.defaultAssigneeId || '') }
+      let accessChanged = false
+      if (b.access !== undefined) {
+        const wanted = normalizeAccess(b.access, cur.access)
+        if (!sameAccess(wanted, cur.access)) {
+          need('manage_settings', pRules[0], 'Only members who can change project settings may change who can see this project')
+          next.access = wanted
+          accessChanged = true
+        }
+      }
       blob.rules[pRules[0]] = next
       audit(pRules[0], 'Changed project rules', projectOf(pRules[0]).name)
+      if (accessChanged) audit(pRules[0], `Changed project access to ${VISIBILITY_LABELS[next.access.visibility]}`, 'Access')
       saveBlob(me, blob)
       return { ok: true }
+    }
+    // --- public project views (local mirror of the server endpoints) ---
+    // The guest viewer counts as anonymous here: only projects marked public
+    // with guest access on are listed, exactly as a signed-out visitor sees.
+    if (method === 'GET' && path === '/api/public/projects') {
+      const projects = []
+      for (const p of blob.projects) {
+        const access = accessOf(rulesOf(p.id))
+        if (!canViewNonMember(access, { signedIn: false })) continue
+        const reps = blob.reports.filter(r => r.projectId === p.id)
+        const counts = { total: reps.length, open: 0, closed: 0, bySeverity: {} }
+        for (const r of reps) {
+          if (CLOSED_SET.includes(r.status)) counts.closed++; else counts.open++
+          counts.bySeverity[r.severity] = (counts.bySeverity[r.severity] || 0) + 1
+        }
+        projects.push({
+          id: p.id, name: p.name, description: p.description, prefix: p.prefix,
+          visibility: access.visibility, confidentiality: access.confidentiality, guestAccess: access.guestAccess,
+          createdAt: p.createdAt, counts,
+        })
+      }
+      return { projects }
+    }
+    const pPublic = seg(/^\/api\/public\/projects\/([^/]+)$/)
+    if (method === 'GET' && pPublic) {
+      const p = blob.projects.find(x => x.id === pPublic[0])
+      if (!p) fail('Project not found')
+      const access = accessOf(rulesOf(p.id))
+      if (!canViewNonMember(access, { signedIn: false })) fail('Project not found')
+      return {
+        project: {
+          id: p.id, name: p.name, description: p.description, prefix: p.prefix,
+          visibility: access.visibility, confidentiality: access.confidentiality, guestAccess: access.guestAccess,
+          ownerName: userName(p.ownerId), createdAt: p.createdAt,
+        },
+        reports: blob.reports.filter(r => r.projectId === p.id).map(r => publicReportSummary(r)),
+        members: blob.members.filter(m => m.projectId === p.id && m.status === 'active').map(m => ({ name: userName(m.userId), role: m.role === 'custom' ? m.customRole : m.role })),
+        assets: blob.assets.filter(a => a.projectId === p.id).map(a => ({ name: a.name, type: a.type, env: a.env, criticality: a.criticality })),
+      }
     }
     const pKeys = seg(/^\/api\/projects\/([^/]+)\/keys$/)
     if (method === 'POST' && pKeys) {
@@ -563,6 +615,8 @@ export async function guestRequest(method, url, body = {}) {
       const m = memberRow()
       if (!m) fail('Member not found')
       need('manage_members', m.projectId, 'Your role cannot manage members')
+      const caller = memberOf(m.projectId, me)
+      if (m.role === 'Owner' && caller?.role !== 'Owner') fail('Only the project Owner can change an Owner member - use Transfer ownership instead')
       const otherOwner = () => blob.members.some(x => x.projectId === m.projectId && x.role === 'Owner' && x.status === 'active' && x.id !== m.id)
       if (method === 'DELETE') {
         if (m.role === 'Owner' && m.status === 'active' && !otherOwner()) fail('This is the last active Owner - transfer ownership first')
@@ -581,7 +635,7 @@ export async function guestRequest(method, url, body = {}) {
       if (b.role !== undefined) {
         const role = String(b.role)
         if (role !== 'custom' && !roleExists(m.projectId, role)) fail('Unknown role')
-        if (role === 'Owner' && m.role !== 'Owner' && !otherOwner() && m.userId !== me) fail('Only the Owner can promote another Owner')
+        if (role === 'Owner' && caller?.role !== 'Owner') fail('Only the project Owner can grant the Owner role - use Transfer ownership instead')
         m.role = role
         if (b.customRole !== undefined) m.customRole = String(b.customRole || '')
         if (role !== 'custom') m.customRole = ''

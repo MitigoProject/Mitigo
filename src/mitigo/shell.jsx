@@ -15,12 +15,13 @@ function Header() {
   // (Previously these pages had no header at all - Terms and Privacy had no
   // sign-in path anywhere on the page.)
   if (!user) {
-    if (!['landing', 'docs', 'terms', 'privacy'].includes(route.page)) return null
+    if (!['landing', 'docs', 'terms', 'privacy', 'public'].includes(route.page)) return null
     return (
       <header className="top">
         <span className="logo" onClick={() => nav('landing')}>Mitigo</span>
         <nav>
           <a className={'btnlink ' + on('docs')} href="/docs">Guide</a>
+          <a className={'btnlink ' + on('public')} href="/public">Public projects</a>
           <a className={'btnlink ' + on('terms')} href="/terms">Terms</a>
           <a className={'btnlink ' + on('privacy')} href="/privacy">Privacy</a>
         </nav>
