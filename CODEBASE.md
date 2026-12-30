@@ -273,6 +273,21 @@ integrity and the 131-topic count), `tracker-data.test.ts`,
 - `AGENTS.md`: contributor/agent operating rules for this repository.
 - `roadmap.md`: planned features.
 
+## Firebase build (`firebase-app/`)
+
+A second, fully client-side Mitigo on Firebase (Spark-friendly: no Cloud
+Functions): Vite + React SPA using Firebase Auth (Google + Email/Password)
+and Firestore via `onSnapshot`, secured by `firebase-app/firestore.rules`.
+Repo-root `firebase.json` (Hosting `firebase-app/dist`, SPA rewrites, cache
+and security headers, emulator ports) and `.firebaserc` (project
+`mitigo-1bba9`) drive `firebase deploy --only hosting,firestore:rules`.
+Source: `firebase.js` (config + emulator connect), `App.jsx` (auth gate and
+routing), `Login.jsx`, `Dashboard.jsx` (stats, projects), `ProjectView.jsx`
+(reports, members, transactional ref allocation), `ReportDetail.jsx`
+(workflow + realtime comments), `ui.jsx` (pills, fields, formatters),
+`styles.css`. Manual GitHub Actions deploy: `.github/workflows/firebase-deploy.yml`.
+See `firebase-app/README.md`.
+
 ## Environment variables
 
 - `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`,

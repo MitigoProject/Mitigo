@@ -1,0 +1,101 @@
+# Mitigo on Firebase (Spark-friendly SPA)
+
+A client-side Single Page Application version of the Mitigo vulnerability
+tracker, built exactly to the Firebase setup spec: everything that can run
+in the browser runs in the browser against the Firebase client SDK, and the
+database is secured with Firestore Security Rules. No Cloud Functions, so it
+stays on the free Spark plan.
+
+The original Supabase/TanStack app in this repo is untouched. This folder is
+a separate deployable app with its own `package.json`.
+
+## Architecture
+
+- **Auth:** Firebase Authentication. Email/Password plus Google
+  (`signInWithPopup`). A `users/{uid}` profile doc is created on first sign-in.
+- **Database:** Cloud Firestore, accessed directly from the browser with
+  `onSnapshot()` listeners (realtime dashboard stats, project report lists,
+  comment threads).
+- **Security:** `firestore.rules` in this folder. Signed-in members only;
+  project membership controls reads; only owners/managers manage members;
+  members may only bump the report-reference counter outside manager updates;
+  report identity fields (project, reporter, ref, createdAt) are immutable;
+  comments are immutable once posted.
+- **Hosting:** Firebase Hosting serves `dist/`, rewrites all routes to
+  `index.html` (SPA), and sets immutable caching for hashed JS/CSS plus
+  baseline security headers. Config lives in the repo-root `firebase.json`.
+
+Data model:
+
+- `users/{uid}` — email, displayName, photoURL, createdAt
+- `projects/{pid}` — name, description, prefix (MTG), ownerId, memberIds[],
+  managers[], members[{id,email,role}], nextRef counter, timestamps
+- `reports/{rid}` — projectId, refId (MTG-0001…), title, severity, status,
+  type, description, assetName, assigneeId/Email, cve, reporterId/Email,
+  createdAt, updatedAt, closedAt
+- `reports/{rid}/comments/{cid}` — authorId, authorEmail, text, createdAt
+
+Report reference numbers are allocated with a Firestore transaction that
+increments `projects.nextRef`, so IDs never collide even when two members
+file at the same time.
+
+## One-time Firebase console setup
+
+Project: **Mitigo** (`mitigo-1bba9`).
+
+1. **Authentication > Sign-in method**: enable **Email/Password** and
+   **Google**. (Google needs no extra keys; Firebase handles the OAuth client.)
+2. **Authentication > Settings > Authorized domains**: make sure
+   `mitigo-1bba9.web.app` and `localhost` are present (defaults usually are).
+3. That's it. The web config in `src/firebase.js` already points at this
+   project; override with `VITE_FIREBASE_*` env vars only for other projects.
+
+## Develop locally
+
+```bash
+cd firebase-app
+npm install
+npm run dev          # http://localhost:5174
+```
+
+Against the Emulator Suite instead (no production data touched):
+
+```bash
+# from repo root, one terminal:
+firebase emulators:start --only auth,firestore,hosting
+
+# second terminal:
+cd firebase-app
+VITE_FIREBASE_EMULATORS=true npm run dev
+```
+
+Create a user in the Auth emulator UI (http://127.0.0.1:4000), then sign in
+with it in the app. Google sign-in pops a real Google window and does not go
+through the Auth emulator, so test Google only against the real project.
+
+## Deploy
+
+From the **repo root** (firebase.json and .firebaserc live there):
+
+```bash
+cd firebase-app && npm install && npm run build && cd ..
+firebase login
+firebase deploy --only hosting,firestore:rules
+```
+
+Live at https://mitigo-1bba9.web.app afterwards.
+
+CI alternative: `.github/workflows/firebase-deploy.yml` (manual trigger).
+Create a CI token once with `firebase login:ci`, add it as the repo secret
+`FIREBASE_TOKEN`, then run the workflow from the Actions tab.
+
+## Notes
+
+- The Firebase web `apiKey` and app IDs in `src/firebase.js` are public
+  client identifiers by design. Firestore Security Rules are the security
+  boundary; restrict the key in Google Cloud Console (HTTP referrer limits)
+  if you want an extra layer.
+- Spark plan limits are respected: no Cloud Functions, no Storage. File
+  attachments are intentionally not part of this Firebase build.
+- The hosting site onboards automatically on first deploy to
+  `mitigo-1bba9.web.app`.

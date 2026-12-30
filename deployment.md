@@ -213,6 +213,18 @@ deploys from GitHub directly, and your Supabase project is entirely yours.
 - **Check a production deploy locally**: `npm run build` then
   `npx wrangler dev`; Worker logs stream with `npx wrangler tail`.
 
+## Alternative: the Firebase build (`firebase-app/`)
+
+The repo also contains a complete client-side Firebase version of Mitigo
+(`firebase-app/`): Firebase Auth (Google + Email/Password), Firestore with
+`firestore.rules`, realtime `onSnapshot` UI, and Firebase Hosting config in
+the repo-root `firebase.json`. It needs no Cloud Functions, so it runs on the
+Spark (free) plan. Build it with `cd firebase-app && npm install && npm run
+build`, then deploy from the repo root with
+`firebase deploy --only hosting,firestore:rules` after enabling the Google
+and Email/Password providers in the Firebase console. Full steps, emulator
+workflow, and the data model are in `firebase-app/README.md`.
+
 ## Cost summary
 
 | Piece | Free tier | Enough for |
