@@ -2,8 +2,10 @@ import { supabase } from '@/integrations/supabase/client'
 import { getGuestSession, guestRequest, guestFileBlob } from './guest.js'
 
 const authHeaders = async () => {
-  const { data } = await supabase.auth.getSession()
-  return data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {}
+  try {
+    const out = await Promise.race([supabase.auth.getSession(), new Promise(res => setTimeout(() => res(null), 3000))])
+    return out?.data?.session ? { Authorization: `Bearer ${out.data.session.access_token}` } : {}
+  } catch { return {} }
 }
 const send = async (method, url, body) => {
   if (getGuestSession()) return guestRequest(method, url, body || {})

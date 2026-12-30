@@ -107,11 +107,13 @@ export function LoginPage({ next }) {
     if (busy || wait > 0) return
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setErr('Enter a valid email address')
     setBusy(true); setErr('')
-    const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/auth/callback` }
-    })
-    setBusy(false)
-    if (error) return setErr(error.status === 429 ? 'Too many requests. Wait a minute and try again.' : describe(error.message))
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/auth/callback` }
+      })
+      setBusy(false)
+      if (error) return setErr(error.status === 429 ? 'Too many requests. Wait a minute and try again.' : describe(error.message))
+    } catch (e) { setBusy(false); return setErr(describe(e.message || 'Could not send the code.')) }
     setStep('code'); setCode(''); setWait(60)
   }
   
@@ -121,11 +123,13 @@ export function LoginPage({ next }) {
     if (busy || wait > 0) return
     if (!/^\\S+@\\S+\\.\\S+$/.test(email.trim())) return setErr('Enter a valid email address')
     setBusy(true); setErr('')
-    const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/auth/callback` }
-    })
-    setBusy(false)
-    if (error) return setErr(error.status === 429 ? 'Too many requests. Wait a minute and try again.' : describe(error.message))
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/auth/callback` }
+      })
+      setBusy(false)
+      if (error) return setErr(error.status === 429 ? 'Too many requests. Wait a minute and try again.' : describe(error.message))
+    } catch (e) { setBusy(false); return setErr(describe(e.message || 'Could not send the link.')) }
     setStep('link'); setWait(60)
   }
 
@@ -146,12 +150,13 @@ export function LoginPage({ next }) {
     e.preventDefault()
     if (busy) return
     setBusy(true); setErr('')
-    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' })
-    setBusy(false)
-    if (error) setErr('That code is wrong or has expired. Check the latest email or request a new code.')
+    try {
+      const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code.trim(), type: 'email' })
+      setBusy(false)
+      if (error) setErr('That code is wrong or has expired. Check the latest email or request a new code.')
+    } catch (e) { setBusy(false); setErr(describe(e.message || 'Could not verify the code.')) }
   }
 
-  if (ctx.bootError) return <Retry note={ctx.bootError} onRetry={ctx.retry} />
   if (!ctx.ready || ctx.user) return <Skeleton label="Signing you in…" />
   return (
     <div style={{ maxWidth: 460, margin: '7vh auto 0' }}>
@@ -214,6 +219,7 @@ export function LoginPage({ next }) {
             </div>
           </form>
         )}
+        {ctx.bootError && <p role="alert" style={{ color: 'var(--red)', fontSize: 13, marginTop: 12 }}>Account loading hit a problem ({ctx.bootError}). Continue as guest below still works.</p>}
         {err && <p role="alert" style={{ color: 'var(--red)', fontSize: 13, marginTop: 12 }}>{err}</p>}
       </Card>
     </div>

@@ -100,7 +100,7 @@ export default function StoreProvider({ children }) {
     setBootError('')
     try {
       let authSession = null
-      try { authSession = (await supabase.auth.getSession())?.data?.session || null } catch {}
+      try { authSession = (await Promise.race([supabase.auth.getSession(), new Promise(res => setTimeout(() => res(null), 3000))]))?.data?.session || null } catch {}
       const s = { session: authSession }
       const guest = getGuestSession()
       if (!s.session && !guest) { clear(); setReady(true); return }
