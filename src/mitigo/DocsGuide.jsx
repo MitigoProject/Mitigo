@@ -187,7 +187,7 @@ export function DocsGuide() {
   return (
     <div className="guide">
       <div className="guide-top">
-        <span className="logo" onClick={() => ctx.nav('landing')} style={{ fontSize: 16 }}>Mitigo</span>
+        <span className="logo" onClick={() => ctx.nav('landing')} style={{ fontSize: 16 }}><img src="/logo.png" alt="" />Mitigo</span>
         <span className="guide-top-title">Guide</span>
         <span className="p guide-count">{FLAT.length} topics · {DOC_SECTIONS.length} sections</span>
         <div className="guide-hsearch">

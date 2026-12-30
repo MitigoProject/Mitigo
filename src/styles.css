@@ -35,7 +35,9 @@ header.top{display:flex;justify-content:space-between;align-items:center;gap:10p
 header.top nav{display:flex;gap:4px;flex-wrap:wrap;justify-content:center;flex:1}
 header.top .right{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .logo{font-size:18px;font-weight:600;display:flex;align-items:center;gap:8px;cursor:pointer;white-space:nowrap}
-.logo:before{content:"";width:20px;height:20px;border-radius:50%;background:conic-gradient(var(--pur) 70%,var(--lil) 0);flex:0 0 auto}
+.logo img{height:32px;width:auto}
+.guide-top .logo img{height:26px}
+.logo:before{display:none}
 .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(290px,100%),1fr));margin-bottom:12px}
 .grid.three{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;overflow-x:auto;transition:border-color .15s}
@@ -573,9 +575,9 @@ button.kpi{text-align:left;width:100%;cursor:pointer;font:inherit;color:inherit}
 .lp2-bg { position:absolute; inset:0; background:linear-gradient(180deg, rgba(3,3,5,.58), rgba(3,3,5,.66) 52%, rgba(0,0,0,.9)), radial-gradient(1000px 560px at 50% -10%, rgba(255,255,255,.10), transparent 60%), radial-gradient(800px 600px at 8% 108%, rgba(59,130,246,.14), transparent 60%), radial-gradient(800px 600px at 92% 108%, rgba(34,211,238,.10), transparent 60%), url('/night-sky.jpg') center 42% / cover no-repeat, #000; }
 .lp2-bg::after { content:""; position:absolute; inset:0; background:radial-gradient(620px 420px at 50% 44%, rgba(255,255,255,.05), transparent 70%); }
 .lp2-header { position:relative; z-index:5; flex-shrink:0; display:flex; align-items:center; justify-content:center; width:100%; max-width:840px; margin:0 auto; gap:clamp(14px,2vw,24px); animation:lp2-slideDown .7s cubic-bezier(.22,1,.36,1) both; }
-.lp2-logo { width:clamp(40px,4.4vw,46px); height:clamp(40px,4.4vw,46px); border-radius:50%; background:#fff; box-shadow:var(--nav-shadow); display:grid; place-items:center; flex-shrink:0; transition:transform .3s; color:#000; text-decoration:none; }
+.lp2-logo { width:clamp(46px,5vw,56px); height:clamp(46px,5vw,56px); display:grid; place-items:center; flex-shrink:0; transition:transform .3s; text-decoration:none; }
 .lp2-logo:hover { transform:scale(1.04); }
-.lp2-logo svg { width:62%; height:62%; }
+.lp2-logo img { width:100%; height:100%; object-fit:contain; }
 .lp2-nav { display:flex; align-items:center; justify-content:space-around; flex:1; max-width:430px; height:clamp(44px,5.2vw,48px); padding:4px 8px; background:#fff; border-radius:999px; box-shadow:var(--nav-shadow); }
 .lp2-nav a { position:relative; font-weight:500; font-size:clamp(13px,1.4vw,15px); letter-spacing:-.01em; color:var(--nav-text); opacity:.5; padding:6px 10px; transition:opacity .2s; text-decoration:none; white-space:nowrap; }
 .lp2-nav a:hover { opacity:.75; }

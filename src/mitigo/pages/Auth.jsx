@@ -115,7 +115,7 @@ export function Landing() {
           <div className="lp2-bg" aria-hidden="true" />
           {!ctx.user && (
           <header className="lp2-header">
-            <a className="lp2-logo" href="/" aria-label="Mitigo home">{shield}</a>
+            <a className="lp2-logo" href="/" aria-label="Mitigo home"><img src="/logo.png" alt="Mitigo" /></a>
             <nav className="lp2-nav" aria-label="Primary">
               {navLinks.map(l => (
                 <a key={l.label} href={l.href} className={l.active ? 'lp2-active' : undefined} aria-current={l.active ? 'page' : undefined}>{l.label}</a>

@@ -161,7 +161,7 @@ export function LoginPage({ next }) {
   return (
     <div style={{ maxWidth: 460, margin: '7vh auto 0' }}>
       <div style={{ textAlign: 'center', marginBottom: 18 }}>
-        <span className="logo" style={{ justifyContent: 'center' }} onClick={() => ctx.nav('landing')}>Mitigo</span>
+        <span className="logo" style={{ justifyContent: 'center' }} onClick={() => ctx.nav('landing')}><img src="/logo.png" alt="" />Mitigo</span>
       </div>
       <Card title="Sign in to Mitigo">
         {step === 'start' ? (
