@@ -5,6 +5,7 @@ import React, { useMemo, useState } from 'react'
 import { useApp, slaDaysLeft, SEVS, FLOW } from '../store.jsx'
 import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, download, Empty, refCell } from '../comps.jsx'
 import { fileToB64 } from '../api.js'
+import { ReportLifecycle } from '../tracker-viz.jsx'
 
 const REPORT_TEMPLATES = {
   Blank: {},
@@ -70,11 +71,18 @@ export function Overview({ param }) {
         <>
           <Btn onClick={() => ctx.nav('assets/' + pid)}>Assets</Btn>
           <Btn onClick={() => ctx.nav('members/' + pid)}>Members</Btn>
-          <Btn onClick={() => ctx.nav('rules/' + pid)}>Rules</Btn>
+          <Btn onClick={() => ctx.nav('project-settings/' + pid)}>Project settings</Btn>
           <Btn onClick={() => ctx.nav('audit/' + pid)}>Audit log</Btn>
           <Btn onClick={() => ctx.nav('reports/' + pid)}>Reports</Btn>
+          <Btn onClick={() => ctx.nav('graph/' + pid)}>Graph</Btn>
+          <Btn onClick={() => ctx.nav('timeline/' + pid)}>Timeline</Btn>
         </>
       } />
+      {ctx.rulesFor(pid).admin?.archived && (
+        <Card className="wide" title="This project is archived">
+          <p className="m">Read-only: findings and assets cannot change until a manager unarchives it in Project settings. Members, exports and backups still work.</p>
+        </Card>
+      )}
       <Grid>
         <Card title="Open findings"><div className="big">{open.length}</div></Card>
         <Card title="SLA health">
@@ -209,6 +217,19 @@ function ReportsView({ param }) {
   const [sev, setSev] = useState('All severities')
   const [status, setStatus] = useState('All statuses')
   const [asset, setAsset] = useState('All assets')
+  // The user's preferred tracker view (Settings → defaults) applies once per session.
+  React.useEffect(() => {
+    const dv = ctx.user?.prefs?.defaultView
+    const key = 'mitigo-view-' + pid
+    try {
+      if (dv && dv !== 'table' && !sessionStorage.getItem(key)) {
+        sessionStorage.setItem(key, dv)
+        if (dv === 'board') ctx.nav('kanban/' + pid)
+        else if (dv === 'graph') ctx.nav('graph/' + pid)
+        else if (dv === 'timeline') ctx.nav('timeline/' + pid)
+      }
+    } catch {}
+  }, [pid])
   let rs = ctx.reportsIn(pid)
   if (sev !== 'All severities') rs = rs.filter(r => r.severity === sev)
   if (status !== 'All statuses') rs = rs.filter(r => r.status === status)
@@ -227,6 +248,8 @@ function ReportsView({ param }) {
         <>
           <Btn kind="pri" onClick={() => ctx.nav('editor/' + pid)}>New report</Btn>
           <Btn onClick={() => ctx.nav('kanban/' + pid)}>Kanban view</Btn>
+          <Btn onClick={() => ctx.nav('graph/' + pid)}>Graph view</Btn>
+          <Btn onClick={() => ctx.nav('timeline/' + pid)}>Timeline view</Btn>
           <Btn onClick={() => ctx.nav('export/' + pid)}>Project report</Btn>
           <Btn onClick={() => ctx.nav('audit/' + pid)}>Audit log</Btn>
         </>
@@ -255,7 +278,7 @@ export function Kanban({ param }) {
   const rs = ctx.reportsIn(pid)
   return (
     <>
-      <Head title="Board" actions={<Btn onClick={() => ctx.nav('reports/' + pid)}>Table view</Btn>} />
+      <Head title="Board" actions={<><Btn onClick={() => ctx.nav('reports/' + pid)}>Table view</Btn><Btn onClick={() => ctx.nav('graph/' + pid)}>Graph view</Btn><Btn onClick={() => ctx.nav('timeline/' + pid)}>Timeline view</Btn></>} />
       <div className="kan">
         {columns.map(col => {
           const items = rs.filter(r => r.status === col)
@@ -304,7 +327,7 @@ function EditorView({ param }) {
     remediation: editing.remediation, pendingFiles: [], template: 'Blank'
   } : {
     title: '', assetId: ctx.assetsIn(pid)[0]?.id || '', endpoint: '', type: '', cwe: '', owasp: '', cve: '',
-    refs: '', tags: '', cvssVersion: '4.0', cvssVector: '', cvss: '', severity: 'Medium', assigneeId: '',
+    refs: '', tags: '', cvssVersion: '4.0', cvssVector: '', cvss: '', severity: ctx.user?.prefs?.defaultSeverity || 'Medium', assigneeId: '',
     discoveryDate: new Date().toISOString().slice(0, 10), dueDate: '',
     description: '', impact: '', steps: '', poc: '', remediation: '', pendingFiles: [], template: 'Blank'
   })
@@ -419,7 +442,7 @@ function ReportView({ param }) {
   const sla = slaDaysLeft(r, rules)
   const canEdit = ctx.can('edit_report', pid)
   const canFix = ctx.can('change_status', pid)
-  const isRetester = ['Pentester', 'Project Manager', 'Owner'].includes(ctx.memberOf(pid)?.role)
+  const isRetester = ctx.can('retest', pid) || ['Pentester', 'Security Lead', 'Project Manager', 'Owner'].includes(ctx.memberOf(pid)?.role)
   const canApprove = ctx.can('approve_closure', pid)
 
   const onAttach = async (e) => {
@@ -465,6 +488,12 @@ function ReportView({ param }) {
             <Sel label="Assignee" value={r.assigneeId || ''} onChange={v => ctx.assign(r, v)}
               options={['', ...ctx.projectMembers(pid).map(m => m.userId + '|' + ctx.userByName(m.userId).name)]} />
           </div>
+          {ctx.can('delete_report', pid) && (
+            <div className="row" style={{ marginTop: 10 }}>
+              <Btn className="danger" onClick={() => { if (confirm(`Delete ${r.refId} permanently? Its comments, history and files go too.`)) ctx.deleteReport(r).then(() => ctx.nav('reports/' + pid)) }}>Delete report</Btn>
+              <span className="m" style={{ fontSize: 12 }}>Owner role only — this is written to the audit log.</span>
+            </div>
+          )}
         </Card>
 
         <Card title="Developer chat">
@@ -527,6 +556,11 @@ function ReportView({ param }) {
               <Btn className="danger" onClick={() => { ctx.rejectClosure(r, closureReason); setShowReject(false); setClosureReason('') }}>Confirm rejection</Btn>
             </>
           )}
+        </Card>
+
+        <Card title="Lifecycle timeline (D3)" className="wide">
+          <ReportLifecycle report={r} rulesFor={ctx.rulesFor} />
+          <p className="m" style={{ fontSize: 12 }}>One bar, segmented by status over time; the diamond is the SLA due date (red while overdue).</p>
         </Card>
 
         <Card title="Audit timeline" className="wide">

@@ -19,6 +19,19 @@ const LONG = [
 ]
 
 // ---------- data ----------
+// Strips secret-shaped keys (credential notes, tokens, hashes, file contents)
+// from anything copied into an export. Used for the full state snapshot.
+const SECRET_KEY = /(creds|token|secret|hash|password|b64|avatar)/i
+export function redactDeep(v) {
+  if (Array.isArray(v)) return v.map(redactDeep)
+  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).filter(([k]) => !SECRET_KEY.test(k)).map(([k, val]) => [k, redactDeep(val)]))
+  return v
+}
+const ruleRows = (rules) => Object.entries(rules || {}).flatMap(([k, v]) =>
+  v && typeof v === 'object' && !Array.isArray(v)
+    ? Object.entries(v).map(([sk, sv]) => [k + '.' + sk, sv])
+    : [[k, Array.isArray(v) ? v.join(', ') : v]])
+
 export function buildBundle(ctx, { projectIds, reportId = '', filter = 'All', texts = {}, audit = {} }) {
   const who = (id) => (id ? ctx.userByName(id).name : '')
   const keep = (r) => reportId ? r.id === reportId
@@ -26,10 +39,21 @@ export function buildBundle(ctx, { projectIds, reportId = '', filter = 'All', te
       : filter === 'Closed only' ? r.status === 'Closed' : true
   const projects = projectIds.map(pid => {
     const p = ctx.projectOf(pid)
+    const rawFindings = ctx.reportsIn(pid).filter(keep)
     return {
       name: p.name,
       description: p.description || '',
-      findings: ctx.reportsIn(pid).filter(keep).map(r => ({
+      rules: ctx.rulesFor?.(pid) || {},
+      roles: (ctx.roles?.[pid] || []).map(r => ({ name: r.name, permissions: (r.perms || []).join(', ') })),
+      invites: (ctx.invites || []).filter(i => i.projectId === pid).map(i => ({
+        email: i.email, role: i.role, status: i.status, expiresAt: i.expiresAt, invitedBy: who(i.invitedBy)
+      })),
+      notifications: (ctx.notifications || [])
+        .filter(n => rawFindings.some(r => r.id === n.reportId))
+        .map(n => ({ report: rawFindings.find(r => r.id === n.reportId)?.refId || '', kind: n.kind || '', read: n.read ? 'yes' : 'no', at: n.at, text: n.text })),
+      apiKeys: (ctx.apiKeys || []).filter(k => k.projectId === pid).map(k => ({ name: k.name, prefix: k.prefix, createdAt: k.createdAt || k.created_at || '' })),
+      webhooks: (ctx.webhooks || []).filter(w => w.projectId === pid).map(w => ({ url: w.url, events: w.events })),
+      findings: rawFindings.map(r => ({
         id: r.refId, title: r.title, severity: r.severity, status: r.status, cvss: r.cvss, cvssVersion: r.cvssVersion, cvssVector: r.cvssVector,
         cwe: r.cwe, owasp: r.owasp, cve: r.cve, type: r.type, asset: r.assetId ? ctx.assetName(r.assetId) : '', endpoint: r.endpoint,
         reporter: who(r.reporterId), assignee: who(r.assigneeId), discovered: r.discoveryDate || '', due: r.dueDate || '',
@@ -54,9 +78,18 @@ export function buildBundle(ctx, { projectIds, reportId = '', filter = 'All', te
   return {
     title: only ? `${only.id} ${only.title}` : projects.length === 1 ? `${projects[0].name} pentest report` : 'All projects pentest report',
     generatedAt: new Date().toISOString(),
+    generatedBy: ctx.user ? { name: ctx.user.name, email: ctx.user.email } : null,
     summary: texts.summary || '', scope: texts.scope || '', methodology: texts.methodology || '',
     single: !!reportId,
-    projects
+    projects,
+    // Cross-project audit log from the loaded state (the ZIP also gets the
+    // per-project full logs fetched by DownloadBar).
+    auditLog: (ctx.audit || []).map(a => ({
+      project: a.projectId ? (ctx.projectOf(a.projectId)?.name || a.projectId) : '',
+      at: a.at, by: who(a.who), action: a.action, item: a.item
+    })),
+    // Complete snapshot of everything loaded for this user, secret-free.
+    state: redactDeep(ctx.data || {})
   }
 }
 
@@ -80,6 +113,12 @@ function sheets(b) {
     perFinding('Attachments', ['Name', 'Bytes', 'Uploaded by'], 'files', f => [f.name, f.size, f.uploadedBy]),
     { name: 'Assets', head: ['Project', 'Name', 'Type', 'URL', 'Environment', 'Criticality', 'Owner', 'Stack', 'Scope'], rows: each(p => p.assets.map(a => [a.name, a.type, a.url, a.env, a.criticality, a.owner, a.stack, a.scope])) },
     { name: 'Members', head: ['Project', 'Name', 'Email', 'Role'], rows: each(p => p.members.map(m => [m.name, m.email, m.role])) },
+    { name: 'Project rules', head: ['Project', 'Setting', 'Value'], rows: each(p => ruleRows(p.rules)) },
+    { name: 'Custom roles', head: ['Project', 'Role', 'Permissions'], rows: each(p => (p.roles || []).map(r => [r.name, r.permissions])) },
+    { name: 'Invites', head: ['Project', 'Email', 'Role', 'Status', 'Expires', 'Invited by'], rows: each(p => (p.invites || []).map(i => [i.email, i.role, i.status, i.expiresAt, i.invitedBy])) },
+    { name: 'Notifications', head: ['Project', 'Report', 'Kind', 'Read', 'At', 'Text'], rows: each(p => (p.notifications || []).map(n => [n.report, n.kind, n.read, n.at, n.text])) },
+    { name: 'API keys', head: ['Project', 'Name', 'Prefix', 'Created'], rows: each(p => (p.apiKeys || []).map(k => [k.name, k.prefix, k.createdAt])) },
+    { name: 'Webhooks', head: ['Project', 'URL', 'Events'], rows: each(p => (p.webhooks || []).map(w => [w.url, w.events])) },
     { name: 'Audit log', head: ['Project', 'At', 'By', 'Action', 'Item'], rows: each(p => p.audit.map(a => [a.at, a.by, a.action, a.item])) }
   ]
 }
@@ -129,6 +168,13 @@ function blocks(b) {
     }
     if (p.assets.length) { out.push({ h: 3, text: 'Assets' }); table(['Name', 'Type', 'URL', 'Environment', 'Criticality'], p.assets.map(a => [a.name, a.type, a.url, a.env, a.criticality])) }
     if (p.members.length) { out.push({ h: 3, text: 'Members' }); table(['Name', 'Email', 'Role'], p.members.map(m => [m.name, m.email, m.role])) }
+    if (!b.single) {
+      const rr = ruleRows(p.rules)
+      if (rr.length) { out.push({ h: 3, text: 'Project rules and settings' }); table(['Setting', 'Value'], rr) }
+      if (p.roles?.length) { out.push({ h: 3, text: 'Custom roles' }); table(['Role', 'Permissions'], p.roles.map(r => [r.name, r.permissions])) }
+      if (p.invites?.length) { out.push({ h: 3, text: 'Invites' }); table(['Email', 'Role', 'Status', 'Expires'], p.invites.map(i => [i.email, i.role, i.status, i.expiresAt])) }
+      if (p.notifications?.length) { out.push({ h: 3, text: 'Notifications' }); table(['Report', 'Kind', 'At', 'Text'], p.notifications.map(n => [n.report, n.kind, n.at, n.text])) }
+    }
     if (p.audit.length) { out.push({ h: 3, text: 'Audit log' }); table(['At', 'By', 'Action', 'Item'], p.audit.map(a => [a.at, a.by, a.action, a.item])) }
   }
   return out
@@ -223,6 +269,19 @@ export async function buildFile(format, bundle, fetchFile) {
   for (const [ext, build] of Object.entries(BUILDERS)) files[`report.${ext}`] = await bytes(await build(bundle))
   for (const f of bundle.projects.flatMap(p => p.findings.flatMap(r => r.files.map(x => ({ ...x, ref: r.id, project: p.name })))))
     files[`attachments/${safeName(f.project)}/${f.ref}/${f.id}-${safeName(f.name)}`] = await bytes(await fetchFile(f))
+  // Everything else: the full audit log, a complete redacted state snapshot,
+  // and a manifest describing the lot.
+  const auditRows = bundle.auditLog?.length ? bundle.auditLog : bundle.projects.flatMap(p => p.audit.map(a => ({ project: p.name, ...a })))
+  files['logs/audit-log.json'] = strToU8(JSON.stringify(auditRows, null, 2))
+  files['logs/audit-log.csv'] = strToU8('\uFEFF' + [['At', 'By', 'Project', 'Action', 'Item'].join(','), ...auditRows.map(a => [a.at, a.by, a.project, a.action, a.item].map(csvCell).join(','))].join('\r\n'))
+  files['backup/state.json'] = strToU8(JSON.stringify(bundle.state || {}, null, 2))
+  files['manifest.json'] = strToU8(JSON.stringify({
+    title: bundle.title, generatedAt: bundle.generatedAt, generatedBy: bundle.generatedBy,
+    contents: Object.keys(files).concat(['logs/audit-log.json', 'logs/audit-log.csv', 'backup/state.json', 'manifest.json', 'README.txt']),
+    projects: bundle.projects.map(p => ({ name: p.name, findings: p.findings.length, assets: p.assets.length, members: p.members.length, auditEntries: p.audit.length })),
+    note: 'Asset credential notes, invite tokens and API key secrets are excluded from every file in this archive.'
+  }, null, 2))
+  files['README.txt'] = strToU8(`Mitigo export — ${bundle.title}\nGenerated ${bundle.generatedAt}${bundle.generatedBy ? ` by ${bundle.generatedBy.name} <${bundle.generatedBy.email}>` : ''}\n\nContents:\n- report.* — the report in every format (PDF, Excel, Word, CSV, JSON, XML, HTML, Markdown)\n- attachments/ — every finding attachment, by project and finding\n- logs/audit-log.json and .csv — the audit log\n- backup/state.json — complete snapshot of the data loaded for the exporting user (secrets redacted)\n- manifest.json — what is in here and per-project counts\n\nAsset credential notes, invite tokens and API key secrets are never included.\n`)
   return zipSync(files)
 }
 

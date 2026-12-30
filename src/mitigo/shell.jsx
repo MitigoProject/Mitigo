@@ -60,7 +60,16 @@ export function AppGate() {
   useEffect(() => {
     if (!ready || bootError || pathname === '/login') return
     if (!user) router.navigate({ to: '/login', search: { next: pathname }, replace: true })
-    else if (!user.onboarded && pathname !== '/onboarding') router.navigate({ to: '/onboarding', replace: true })
+    else if (user.onboarded && pathname === '/' && user.prefs?.defaultPage && user.prefs.defaultPage !== 'dashboard') {
+      // The user's chosen home page (Settings → Appearance and defaults), once per session.
+      try {
+        if (!sessionStorage.getItem('mitigo-defaulted')) {
+          sessionStorage.setItem('mitigo-defaulted', '1')
+          router.navigate({ to: '/' + user.prefs.defaultPage, replace: true })
+          return
+        }
+      } catch {}
+    } else if (!user.onboarded && pathname !== '/onboarding') router.navigate({ to: '/onboarding', replace: true })
     else if (user.onboarded && pathname === '/onboarding') router.navigate({ to: '/dashboard', replace: true })
   }, [ready, user, bootError, pathname])
   if (bootError) return <Retry note={bootError} onRetry={ctx.retry} />

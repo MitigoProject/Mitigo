@@ -147,3 +147,14 @@ header.top nav button.on,.head button.on{border-color:var(--pur)}
 .vbars span{height:130px;display:flex;align-items:flex-end;background:var(--chip);border-radius:8px;overflow:hidden}
 .vbars i{display:block;width:100%;background:var(--pur)}
 .vbars small{color:var(--mut);font-size:11.5px}
+/* D3 tracker visualizations (tracker-viz.jsx) */
+.viz{position:relative;width:100%}
+.viz svg{width:100%;height:auto;display:block}
+.viz text{fill:var(--mut);font-size:10px}
+.viz-tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line2);border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.5;max-width:260px;opacity:0;transition:opacity .12s;z-index:5;color:var(--txt);box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
+/* Compact density (user preference) */
+body[data-density=compact] .card{padding:12px}
+body[data-density=compact] button,body[data-density=compact] input,body[data-density=compact] select,body[data-density=compact] textarea{padding-top:6px;padding-bottom:6px}
+body[data-density=compact] td,body[data-density=compact] th{padding-top:5px;padding-bottom:5px}
+body[data-density=compact] label{margin-bottom:7px}
