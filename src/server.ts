@@ -9,8 +9,6 @@ type ServerEntry = {
 
 let serverEntry: ServerEntry | undefined;
 
-// Cache the loaded module, not the pending import: on Workers a promise shared across
-// requests never settles if the request that created it is cancelled.
 async function getServerEntry(): Promise<ServerEntry> {
   if (serverEntry) return serverEntry;
   const m = await import("@tanstack/react-start/server-entry");
@@ -18,8 +16,6 @@ async function getServerEntry(): Promise<ServerEntry> {
   return serverEntry;
 }
 
-// h3 swallows in-handler throws into a normal 500 Response with body
-// {"unhandled":true,"message":"HTTPError"} - try/catch alone never fires for those.
 async function normalizeCatastrophicSsrResponse(response: Response): Promise<Response> {
   if (response.status < 500) return response;
   const contentType = response.headers.get("content-type") ?? "";
@@ -48,14 +44,24 @@ function isH3SwallowedErrorBody(body: string): boolean {
 // CompressionStream) or set content-encoding here or in a server route: the body gets encoded
 // twice and renders garbled.
 
-// Baseline response hardening that cannot break rendering: stop MIME sniffing
-// and trim referrer leakage. Deliberately no X-Frame-Options/CSP here - the app
-// is legitimately embedded (editor previews) and hydration uses inline scripts.
-function withSecurityHeaders(response: Response): Response {
-  if (response.headers.has("x-content-type-options")) return response;
+// Baseline response hardening that cannot break rendering: stop MIME sniffing,
+// trim referrer leakage, deny browser features the app never uses, and let
+// OAuth popups keep their opener. Deliberately no X-Frame-Options/CSP here -
+// the app is legitimately embedded (editor previews) and hydration uses
+// inline scripts, so a strict policy would break the product, not attackers.
+function withSecurityHeaders(response: Response, pathname = ""): Response {
   const headers = new Headers(response.headers);
-  headers.set("X-Content-Type-Options", "nosniff");
-  headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (!headers.has("x-content-type-options")) headers.set("X-Content-Type-Options", "nosniff");
+  if (!headers.has("referrer-policy"))
+    headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (!headers.has("permissions-policy"))
+    headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
+  if (!headers.has("cross-origin-opener-policy"))
+    headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  // Hashed client assets never change under their URL; cache them long. HTML
+  // and API responses keep whatever cache policy they already declared.
+  if (pathname.startsWith("/assets/") && !headers.has("cache-control"))
+    headers.set("Cache-Control", "public, max-age=31536000, immutable");
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,
@@ -65,10 +71,17 @@ function withSecurityHeaders(response: Response): Response {
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const pathname = (() => {
+      try {
+        return new URL(request.url).pathname;
+      } catch {
+        return "";
+      }
+    })();
     try {
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
-      return withSecurityHeaders(await normalizeCatastrophicSsrResponse(response));
+      return withSecurityHeaders(await normalizeCatastrophicSsrResponse(response), pathname);
     } catch (error) {
       console.error(error);
       return withSecurityHeaders(
@@ -76,6 +89,7 @@ export default {
           status: 500,
           headers: { "content-type": "text/html; charset=utf-8" },
         }),
+        pathname,
       );
     }
   },

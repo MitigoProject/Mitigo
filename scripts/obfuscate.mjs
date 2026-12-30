@@ -1,15 +1,16 @@
-// Post-build JavaScript obfuscation for the shipped client bundle.
-// Runs after `vite build` (see the package.json build script) and rewrites
-// every .js file under .output/public/assets in place (filenames stay the
-// same, so hashed asset references in HTML keep working), then deletes any
-// sourcemaps, which would otherwise leak the original sources.
-//
-// Settings aim hard but safe: full string-array encoding (base64 + rc4,
-// rotated, shuffled, call-transformed), hexadecimal identifiers, split
-// strings, number expressions, object-key transforms, unicode escapes, dead
-// code injection and control-flow flattening on smaller chunks. Globals and
-// property names are NOT renamed (that breaks frameworks), self-defending
-// and debug protection stay off (they can break legitimate runtimes).
+
+
+
+
+
+
+
+
+
+
+
+
+
 import { readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as JO from "javascript-obfuscator";
@@ -21,14 +22,16 @@ if (typeof obfuscate !== "function") {
 }
 
 const PUBLIC_DIR = join(process.cwd(), ".output", "public");
-// Control-flow flattening transforms are super-linear on huge minified
-// chunks; cap them to files where the cost and runtime overhead stay sane.
+
+
 const CFF_MAX_BYTES = 1_500_000;
 
 const baseOptions = {
   compact: true,
-  deadCodeInjection: true,
-  deadCodeInjectionThreshold: 0.08,
+  controlFlowFlattening: false,
+  controlFlowFlatteningThreshold: 0,
+  deadCodeInjection: false,
+  deadCodeInjectionThreshold: 0,
   debugProtection: false,
   disableConsoleOutput: false,
   identifierNamesGenerator: "hexadecimal",
@@ -53,18 +56,18 @@ const baseOptions = {
   stringArrayWrappersCount: 2,
   stringArrayWrappersParametersMaxCount: 4,
   stringArrayWrappersType: "function",
-  transformObjectKeys: true,
-  // unicodeEscapeSequence stays off: on multi-hundred-KB data chunks (font
-  // blobs inside pdfmake) it multiplies file size ~20x for no real gain.
+  transformObjectKeys: false,
+  
+  
   unicodeEscapeSequence: false,
   ignoreImports: true,
   sourceMap: false,
   target: "browser",
 };
 
-// Large vendor/data chunks get a lighter profile (still fully string-encoded
-// and identifier-mangled): splitting strings, number expressions and dead
-// code there mostly inflates size and parse time.
+
+
+
 const largeOptions = {
   ...baseOptions,
   splitStrings: false,
@@ -107,16 +110,7 @@ for (const file of jsFiles) {
   const code = await readFile(file, "utf8");
   const size = (await stat(file)).size;
   const large = size > 500_000;
-  const result = obfuscate(
-    code,
-    large
-      ? largeOptions
-      : {
-          ...baseOptions,
-          controlFlowFlattening: size <= CFF_MAX_BYTES,
-          controlFlowFlatteningThreshold: 0.25,
-        },
-  );
+  const result = obfuscate(code, large ? largeOptions : baseOptions);
   const out = result.getObfuscatedCode();
   await writeFile(file, out);
   totalBefore += size;

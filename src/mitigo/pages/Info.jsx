@@ -1,15 +1,15 @@
-// Public information pages: GitBook-style user guide (/docs, see DocsGuide.jsx),
-// Terms (/terms) and Privacy
-// (/privacy). Reachable signed-out; linked from the landing page and footer.
-// Terms/Privacy are honest templates - replace with your organisation's
-// adopted text before relying on them.
+
+
+
+
+
 import React from 'react'
 import { Card, Grid, Head } from '../comps.jsx'
 import { DocsGuide } from '../DocsGuide.jsx'
 
 export function Docs() {
-  // GitBook-style guide: sidebar + search + on-page TOC + prev/next.
-  // Content lives in src/mitigo/docs-content-*.js (131 topics, 14 sections).
+  
+  
   return <DocsGuide />
 }
 

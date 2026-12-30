@@ -225,7 +225,7 @@ function ReportsView({ param }) {
   const [sev, setSev] = useState('All severities')
   const [status, setStatus] = useState('All statuses')
   const [asset, setAsset] = useState('All assets')
-  // The user's preferred tracker view (Settings → defaults) applies once per session.
+  
   React.useEffect(() => {
     const dv = ctx.user?.prefs?.defaultView
     const key = 'mitigo-view-' + pid
@@ -350,7 +350,7 @@ function EditorView({ param }) {
   const projRules = ctx.rulesFor(pid)
   const allTemplates = { ...REPORT_TEMPLATES, ...Object.fromEntries((projRules.templates || []).map(t => [t.name, t.fields || {}])) }
   const applyTemplate = (t) => setF(old => ({ ...old, template: t, ...(allTemplates[t] || {}) }))
-  // Pour an OSV CVE record into whatever is still empty (and always offer the references).
+  
   const applyCve = (vuln, kev) => {
     const filled = []
     const next = { ...f, details: { ...f.details } }

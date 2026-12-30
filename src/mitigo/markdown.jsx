@@ -1,6 +1,6 @@
-// Markdown display + editor components for report text fields.
-// Rendering is done by the safe renderer in markdown.js (raw HTML in the
-// source is escaped, links are restricted to http(s)/mailto).
+
+
+
 import React, { useMemo, useRef, useState } from 'react'
 import { renderMarkdown } from './markdown.js'
 
@@ -10,7 +10,7 @@ export function Markdown({ text, className = '' }) {
   return <div className={'md ' + className} dangerouslySetInnerHTML={{ __html: html }} />
 }
 
-// Textarea with a Write/Preview toggle and one-click insert helpers.
+
 export function MarkdownField({ label, value = '', onChange, placeholder, rows = 6 }) {
   const [preview, setPreview] = useState(false)
   const ref = useRef(null)

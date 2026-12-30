@@ -1,0 +1,183 @@
+# Deploy Mitigo for free, without Lovable
+
+This guide takes you from this repository to a live Mitigo instance on free
+tiers only: **your own Supabase project** for data and auth, **Cloudflare
+Workers** for hosting. No Lovable account, no Lovable API calls, no paid plans.
+Everything below is free within the published free-tier limits (Supabase free:
+500 MB database, 1 GB file storage equivalent, 50k monthly active users;
+Cloudflare Workers free: 100k requests/day).
+
+Mitigo does not call any Lovable service at runtime. The only Lovable-named
+pieces in the repo are the build preset (`@lovable.dev/vite-tanstack-config`,
+a normal npm package that configures Vite/TanStack/Nitro) and an unused AI
+helper stub in `src/integrations/lovable/`. You can deploy exactly as-is.
+
+## What you need
+
+- A GitHub account with this repo pushed (for Cloudflare's Git integration),
+  or a local clone if you prefer deploying from your machine.
+- A free Supabase account (supabase.com).
+- A free Cloudflare account (cloudflare.com).
+- Node 20+ locally only if you deploy by hand.
+
+## Step 1: Create your own Supabase project
+
+1. Go to supabase.com, sign in, and create a new project (free tier is fine).
+   Pick a region near your users.
+2. Wait for provisioning, then open **Project Settings > API** and note:
+   - Project URL (`SUPABASE_URL`, e.g. `https://abcdefghijk.supabase.co`)
+   - `anon` / publishable key (`SUPABASE_PUBLISHABLE_KEY`)
+   - `service_role` key (`SUPABASE_SERVICE_ROLE_KEY`) — secret, server only.
+   - The project ref (`SUPABASE_PROJECT_ID`).
+3. Create the schema. In the Supabase dashboard open **SQL Editor** and run,
+   in order, the two migration files from this repo:
+   - `drizzle/migrations/0000_migration.sql`
+   - `drizzle/migrations/0001_live_updates_doorbell.sql`
+
+   That creates every table Mitigo needs (profiles, projects, members,
+   invites, assets, reports, comments, files, audit, notifications, rules,
+   API keys, webhooks, backup destinations). Evidence files are stored in
+   Postgres, so there is no Storage bucket to create.
+4. Configure authentication in **Authentication**:
+   - **Providers > Email**: enabled (sign-in links / password flows use it).
+   - **URL Configuration**: set **Site URL** to your future domain, e.g.
+     `https://mitigo.yourdomain.com` (or the `*.workers.dev` URL from step 3
+     if you deploy there first).
+   - **Redirect URLs**: add `https://<your-domain>/auth/callback` and
+     `https://<your-domain>/invite/*`.
+
+## Step 2: Configure environment variables
+
+Mitigo reads these variables (see `CODEBASE.md` for the full list):
+
+| Variable | Where | Purpose |
+|---|---|---|
+| `VITE_SUPABASE_URL` | build time | Supabase URL baked into the browser bundle |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | build time | anon/publishable key for the browser |
+| `VITE_SUPABASE_PROJECT_ID` | build time | project ref for the browser |
+| `SUPABASE_URL` | runtime secret | server-side Supabase URL |
+| `SUPABASE_PUBLISHABLE_KEY` | runtime secret | server-side publishable key |
+| `SUPABASE_PROJECT_ID` | runtime secret | server-side project ref |
+| `SUPABASE_SERVICE_ROLE_KEY` | runtime secret | **required**; DB access for the API |
+| `NVD_API_KEY` | runtime secret (optional) | higher NVD rate limits |
+
+Important: `VITE_*` variables are read when the app is **built**, so they must
+be present in the build environment, not just at runtime. The `SUPABASE_*`
+server variables are read at runtime and should be stored as secrets.
+
+If `SUPABASE_SERVICE_ROLE_KEY` is missing, every database-backed API call
+returns a 500 while anonymous pages still load. That is the single most
+common deployment mistake.
+
+## Step 3: Deploy to Cloudflare Workers
+
+The build (`npm run build`) produces a Nitro Cloudflare Worker in `.output/`
+plus an obfuscated client bundle. Create a `wrangler.toml` at the repo root:
+
+```toml
+name = "mitigo"
+main = ".output/server/index.mjs"
+compatibility_date = "2025-01-01"
+
+[assets]
+directory = ".output/public"
+binding = "ASSETS"
+```
+
+### Option A: Git integration (recommended, zero local Node)
+
+1. In Cloudflare, go to **Workers & Pages > Create > Workers** (or
+   **Import a repository** if offered) and connect this GitHub repository.
+2. Build settings:
+   - Build command: `npm run build`
+   - Deploy command: `npx wrangler deploy`
+3. Add the `VITE_SUPABASE_*` variables under **Settings > Build variables**
+   (build-time) with your values from Step 1.
+4. After the first build succeeds, add the runtime secrets under
+   **Settings > Variables and Secrets** (or run
+   `npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY` locally):
+   `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_PROJECT_ID`,
+   `SUPABASE_SERVICE_ROLE_KEY`, and optionally `NVD_API_KEY`.
+5. Every push to the connected branch redeploys automatically.
+
+### Option B: Deploy from your machine
+
+```bash
+npm ci
+# create a .env with the VITE_SUPABASE_* values (see .env handling below)
+npm run build
+npx wrangler login
+npx wrangler secret put SUPABASE_SERVICE_ROLE_KEY
+npx wrangler secret put SUPABASE_URL
+npx wrangler secret put SUPABASE_PUBLISHABLE_KEY
+npx wrangler secret put SUPABASE_PROJECT_ID
+npx wrangler deploy --config .output/server/wrangler.json
+```
+
+`wrangler` is fetched on demand by `npx`; no global install needed. For a
+local production preview before deploying, `npx wrangler dev` serves the
+exact built Worker.
+
+### Custom domain (optional, free)
+
+Cloudflare Dashboard > your Worker > **Settings > Domains & Routes > Add
+Custom Domain**. If your DNS is on Cloudflare this is two clicks; the domain
+must then also be added as the Supabase **Site URL** (Step 1.4).
+
+### Optional: removing the Lovable build preset entirely
+
+Not required to deploy. If you want zero Lovable-named packages, replace
+`@lovable.dev/vite-tanstack-config` in `vite.config.ts` with a plain
+`@tanstack/react-start` + Nitro Cloudflare configuration and delete
+`src/integrations/lovable/` and `@lovable.dev/cloud-auth-js`. That is a
+one-time refactor; test sign-in carefully afterwards. The current setup works
+fine self-hosted.
+
+## Step 4: Connect things correctly (checklist)
+
+- [ ] Supabase **Site URL** equals your deployed domain.
+- [ ] Redirect URLs include `/auth/callback` (and `/invite/*`).
+- [ ] `VITE_SUPABASE_*` were set **before** the build that produced the
+      current deployment (rebuild after changing them).
+- [ ] Runtime secrets present, especially `SUPABASE_SERVICE_ROLE_KEY`.
+- [ ] Open the site, create an account, finish onboarding, create a project,
+      file a test finding. If creation works end to end, you are done.
+
+## Keeping Lovable in sync (optional)
+
+Lovable syncs this GitHub repository: commits landing on the default branch
+are pulled into the Lovable project, and edits made inside Lovable are pushed
+back as commits. So while you keep using Lovable for development:
+
+- Work here, open a PR, merge to `main` to update the Lovable preview.
+- Or edit in Lovable and pull the resulting commits before deploying.
+
+When you stop using Lovable, nothing changes in deployment terms: Cloudflare
+deploys from GitHub directly, and your Supabase project is entirely yours.
+
+## Troubleshooting
+
+- **Pages load but every action fails with 500**: `SUPABASE_SERVICE_ROLE_KEY`
+  (or the other runtime secrets) are missing. Check
+  **Workers > Settings > Variables and Secrets**, add them, redeploy.
+- **Login loops back to the login page**: Supabase Site URL / redirect URLs
+  do not match the deployed domain. Fix in Supabase **Authentication > URL
+  Configuration**, then sign out everywhere and retry.
+- **Blank page after deploy**: usually stale build-time env. Rebuild with the
+  `VITE_SUPABASE_*` variables present in the build environment.
+- **"Sign in required" on `/api/state` while logged in**: the browser bundle
+  was built against a different Supabase project than the runtime secrets.
+  Make build-time and runtime values match, rebuild, redeploy.
+- **API rate limits from NVD**: add `NVD_API_KEY` (free from nvd.nist.gov).
+- **Check a production deploy locally**: `npm run build` then
+  `npx wrangler dev`; Worker logs stream with `npx wrangler tail`.
+
+## Cost summary
+
+| Piece | Free tier | Enough for |
+|---|---|---|
+| Supabase | 500 MB DB, 50k MAU | small teams and demos |
+| Cloudflare Workers | 100k requests/day | small teams comfortably |
+| GitHub | free repo | source + auto-deploy trigger |
+
+Total: $0. Upgrade only if you outgrow the free limits.

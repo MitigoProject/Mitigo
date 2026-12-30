@@ -1,5 +1,5 @@
-// Report downloads, built in the browser from data the signed-in user already has.
-// Asset credential notes are deliberately never included in any format.
+
+
 import { strToU8, zipSync } from 'fflate'
 import { customFieldLines } from './details.js'
 
@@ -20,9 +20,9 @@ const LONG = [
   ['references', 'References'], ['fix', 'Fix'], ['revalidation', 'Revalidation']
 ]
 
-// ---------- data ----------
-// Strips secret-shaped keys (credential notes, tokens, hashes, file contents)
-// from anything copied into an export. Used for the full state snapshot.
+
+
+
 const SECRET_KEY = /(creds|token|secret|hash|password|b64|avatar)/i
 export function redactDeep(v) {
   if (Array.isArray(v)) return v.map(redactDeep)
@@ -87,18 +87,18 @@ export function buildBundle(ctx, { projectIds, reportId = '', filter = 'All', te
     summary: texts.summary || '', scope: texts.scope || '', methodology: texts.methodology || '',
     single: !!reportId,
     projects,
-    // Cross-project audit log from the loaded state (the ZIP also gets the
-    // per-project full logs fetched by DownloadBar).
+    
+    
     auditLog: (ctx.audit || []).map(a => ({
       project: a.projectId ? (ctx.projectOf(a.projectId)?.name || a.projectId) : '',
       at: a.at, by: who(a.who), action: a.action, item: a.item
     })),
-    // Complete snapshot of everything loaded for this user, secret-free.
+    
     state: redactDeep(ctx.data || {})
   }
 }
 
-// Spreadsheet-style tables, shared by Excel and CSV.
+
 function sheets(b) {
   const each = (fn) => b.projects.flatMap(p => fn(p).map(row => [p.name, ...row]))
   const findings = {
@@ -128,11 +128,11 @@ function sheets(b) {
   ]
 }
 
-// ---------- text formats ----------
+
 const clean = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '')
 const esc = (v) => clean(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 
-// A leading = + - @ would run as a formula when a CSV is opened in a spreadsheet.
+
 const csvCell = (v) => {
   let s = String(v ?? '')
   if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s)) s = "'" + s
@@ -150,7 +150,7 @@ const xmlNode = (tag, v) => {
 }
 const toXml = (b) => '<?xml version="1.0" encoding="UTF-8"?>\n' + xmlNode('report', b)
 
-// Document layout, shared by PDF, Word, web page and Markdown.
+
 function blocks(b) {
   const out = [{ h: 1, text: b.title }, { p: `Generated ${b.generatedAt}` }]
   for (const [text, value] of [['Executive summary', b.summary], ['Scope', b.scope], ['Methodology', b.methodology]])
@@ -204,7 +204,7 @@ const toMd = (b) => blocks(b).map(x => {
   return [row(x.table.head), row(x.table.head.map(() => '---')), ...x.table.rows.map(row)].join('\n')
 }).join('\n\n')
 
-// ---------- Office formats (zipped XML) ----------
+
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
 const rels = (list) => `${XML}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${list.map(([type, target], i) => `<Relationship Id="rId${i + 1}" Type="${REL}/${type}" Target="${target}"/>`).join('')}</Relationships>`
@@ -274,8 +274,8 @@ export async function buildFile(format, bundle, fetchFile) {
   for (const [ext, build] of Object.entries(BUILDERS)) files[`report.${ext}`] = await bytes(await build(bundle))
   for (const f of bundle.projects.flatMap(p => p.findings.flatMap(r => r.files.map(x => ({ ...x, ref: r.id, project: p.name })))))
     files[`attachments/${safeName(f.project)}/${f.ref}/${f.id}-${safeName(f.name)}`] = await bytes(await fetchFile(f))
-  // Everything else: the full audit log, a complete redacted state snapshot,
-  // and a manifest describing the lot.
+  
+  
   const auditRows = bundle.auditLog?.length ? bundle.auditLog : bundle.projects.flatMap(p => p.audit.map(a => ({ project: p.name, ...a })))
   files['logs/audit-log.json'] = strToU8(JSON.stringify(auditRows, null, 2))
   files['logs/audit-log.csv'] = strToU8('\uFEFF' + [['At', 'By', 'Project', 'Action', 'Item'].join(','), ...auditRows.map(a => [a.at, a.by, a.project, a.action, a.item].map(csvCell).join(','))].join('\r\n'))

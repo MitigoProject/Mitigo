@@ -1,4 +1,4 @@
-// Numbers behind the dashboard, computed from the reports the user can already see.
+
 import { SEVS, FLOW, slaDaysLeft } from './store.jsx'
 
 const DAY = 864e5
@@ -55,10 +55,10 @@ export function dashboardMetrics(reports, rulesFor, period, now = Date.now()) {
   }
 }
 
-// The dashboard "Needs attention" queues: actionable groups, worst first.
-// Pure (given rulesFor + the signed-in user's id) so it is unit-testable.
-// `total` counts distinct findings - a finding can sit in several queues
-// (e.g. mine *and* overdue) but should only be counted once in headlines.
+
+
+
+
 export function attentionQueues(reports, rulesFor, userId) {
   const slaOf = (r) => slaDaysLeft(r, rulesFor(r.projectId))
   const sevRank = { Critical: 0, High: 1, Medium: 2, Low: 3, Info: 4 }

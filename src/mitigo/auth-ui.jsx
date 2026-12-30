@@ -103,9 +103,9 @@ export function LoginPage({ next }) {
     if (error) return setErr(error.status === 429 ? 'Too many requests. Wait a minute and try again.' : describe(error.message))
     setStep('code'); setCode(''); setWait(60)
   }
-  // Guest mode: localStorage-only workspace, no email or password.
-  // The boot effect above navigates once ctx.user is set (to onboarding
-  // for a brand-new guest, or straight to the app when resuming).
+  
+  
+  
   const startGuest = async () => {
     if (guestBusy) return
     setGuestBusy(true); setErr('')

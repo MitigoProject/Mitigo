@@ -2,20 +2,16 @@ import React, { Suspense, lazy, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { Skeleton } from '../auth-ui.jsx'
 import { useApp } from '../store.jsx'
-import { Card, Grid, Btn, F, Sel, Head, Avatar, List } from '../comps.jsx'
-import { buildGraphData, buildTimelineData } from '../tracker-data.js'
-import { BUILTIN_ROLES } from '../roles.js'
-import { Donut, HBars, SEV_COLOR } from '../charts.jsx'
+import { Card, Btn, F, Sel, Head, Avatar, List } from '../comps.jsx'
+import { buildGraphData } from '../tracker-data.js'
 
 const REPO_URL = 'https://github.com/alham-rizvi/swift-shield-launchpad'
 const FORK_URL = REPO_URL + '/fork'
 const ISSUES_URL = REPO_URL + '/issues/new'
 const ISSUES_LIST_URL = REPO_URL + '/issues'
 
-// Live D3 demo on the landing page (sample data, drawn in the browser).
+
 const GraphChartLazy = lazy(() => import('../tracker-viz.jsx').then(m => ({ default: m.GraphChart })))
-const TimelineChartLazy = lazy(() => import('../tracker-viz.jsx').then(m => ({ default: m.TimelineChart })))
-const CumulativeChartLazy = lazy(() => import('../tracker-viz.jsx').then(m => ({ default: m.CumulativeChart })))
 
 const DAY = 864e5, NOW0 = Date.now()
 const iso = (daysAgo) => new Date(NOW0 - daysAgo * DAY).toISOString()
@@ -40,16 +36,7 @@ const demoGraph = buildGraphData(DEMO_REPORTS, {
   assetName: (id) => DEMO_ASSETS[id] || '',
   userByName: (id) => ({ name: DEMO_USERS[id] || 'Unknown' })
 })
-const DEMO_SLA = { Critical: 3, High: 7, Medium: 30, Low: 90, Info: 60 }
-const demoTimeline = buildTimelineData(DEMO_REPORTS, () => ({ sla: DEMO_SLA }))
 const demoById = new Map(DEMO_REPORTS.map(r => [r.id, r]))
-const demoOpen = DEMO_REPORTS.filter(r => !['Closed', 'Risk Accepted', 'Duplicate', 'False Positive'].includes(r.status))
-const demoSevItems = ['Critical', 'High', 'Medium', 'Low', 'Info']
-  .map(label => ({ label, value: demoOpen.filter(r => r.severity === label).length, color: SEV_COLOR[label] }))
-const demoOverdue = demoOpen.filter(r => NOW0 > new Date(r.createdAt).getTime() + (DEMO_SLA[r.severity] || 30) * DAY).length
-const demoStatusRows = [...new Set(DEMO_REPORTS.map(r => r.status))]
-  .map(label => ({ label, parts: [{ name: label, value: DEMO_REPORTS.filter(r => r.status === label).length, color: 'var(--pur)' }] }))
-  .sort((a, b) => b.parts[0].value - a.parts[0].value)
 
 export function Landing() {
   const ctx = useApp()
@@ -63,141 +50,51 @@ export function Landing() {
           live CVE intelligence, D3 graph and timeline views, and{' '}
           <strong>backups to storage you control</strong>. Real accounts. Server-enforced permissions.
         </p>
-        {ctx.user
-          ? <a className="btnlink pri" href="/dashboard">Open dashboard</a>
-          : <><a className="btnlink pri" href="/login">Create an account</a>{' '}<a className="btnlink" href="/login">Sign in</a></>}
-        {' '}<a className="btnlink" href="/docs">Read the guide</a>{' '}<a className="btnlink" href="/login">Continue as guest</a>{' '}<a className="btnlink" href="/public">Explore public projects</a>
+        <div className="row" style={{ justifyContent: 'center' }}>
+          {ctx.user
+            ? <a className="btnlink cta" href="/dashboard">Open dashboard</a>
+            : <><a className="btnlink cta" href="/login">Create an account</a><a className="btnlink" href="/login">Sign in</a><a className="btnlink" href="/login">Continue as guest</a></>}
+          <a className="btnlink" href="/docs">Read the guide</a>
+          <a className="btnlink" href="/public">Explore public projects</a>
+        </div>
       </div>
 
-      <Grid>
-        <Card title="Live demo - finding graph (D3)" className="wide">
-          <Suspense fallback={<p className="m">Drawing the demo graph…</p>}>
-            <GraphChartLazy data={demoGraph} reportsById={demoById} height={380} />
-          </Suspense>
-          <p className="m" style={{ fontSize: 12.5, marginTop: 8 }}>
-            Findings linked to assets, people and types - the same view lives in your tracker, with filters and click-through to each finding.
-          </p>
-        </Card>
-        <Card title="Live demo - lifecycle timeline (D3)" className="wide">
-          <Suspense fallback={<p className="m">Drawing the demo timeline…</p>}>
-            <TimelineChartLazy rows={demoTimeline} rowH={24} />
-          </Suspense>
-          <p className="m" style={{ fontSize: 12.5, marginTop: 8 }}>
-            Status history per finding, with SLA due markers. Overdue work turns red before it bites.
-          </p>
-        </Card>
-        <Card title="Live demo - reported vs closed over time (D3)" className="wide">
-          <Suspense fallback={<p className="m">Drawing the demo chart…</p>}>
-            <CumulativeChartLazy reports={DEMO_REPORTS} />
-          </Suspense>
-          <p className="m" style={{ fontSize: 12.5, marginTop: 8 }}>
-            Every reported finding (lime) against every closure (purple), cumulative. <strong style={{ color: 'var(--txt)' }}>The widening gap between the lines is the open backlog</strong> - the same chart sits on your Analytics page.
-          </p>
-        </Card>
-      </Grid>
+      <Card title="Live demo: finding graph" className="wide">
+        <Suspense fallback={<p className="m">Drawing the demo graph…</p>}>
+          <GraphChartLazy data={demoGraph} reportsById={demoById} height={380} />
+        </Suspense>
+        <p className="m" style={{ fontSize: 12.5, marginTop: 8 }}>
+          Findings linked to assets, people and types. The same view lives in your tracker, with filters and click-through to each finding.
+        </p>
+      </Card>
 
-      <Grid three>
-        <Card title="Report in Markdown" className="land-feat"><p className="m"><strong>Rich sections</strong> - summary, impact, business impact, steps, proof of concept, remediation, affected versions, project-defined fields - with <em>live preview</em>, templates and the CVSS 3.1/4.0 calculator built in.</p></Card>
-        <Card title="CVE intelligence" className="land-feat"><p className="m">Look up any CVE and pour OSV’s summary, CVSS, CWE, references and affected versions into the report. <strong>CISA’s Known Exploited catalog flags the dangerous ones</strong>; NVD feeds the latest.</p></Card>
-        <Card title="Fix together" className="land-feat"><p className="m">A chat on every finding, revalidation on request, per-project rules for every step - <strong>enforced server-side</strong>, including for API keys.</p></Card>
-        <Card title="Close with proof" className="land-feat"><p className="m"><strong>Mandatory retests</strong>, evidence requirements, self-approval guards and an immutable audit trail.</p></Card>
-        <Card title="Back up anywhere" className="land-feat"><p className="m"><strong>Your VPS over HTTPS</strong>, any S3-compatible bucket (MinIO, R2, B2…), or WebDAV - encrypted secrets, <em>optional payload passphrase</em>, automatic after every download.</p></Card>
-        <Card title="Access for every team" className="land-feat"><p className="m"><strong>{BUILTIN_ROLES.length} built-in roles</strong> from Owner to Auditor and Client, plus custom roles with fine-grained permissions, deep workflow settings and project administration.</p></Card>
-      </Grid>
+      <div style={{ maxWidth: 760, margin: '34px auto 0' }}>
+        <h2 style={{ marginBottom: 10 }}>How it works</h2>
+        <List items={[
+          'Create a project and invite the team with links, bulk invites or your own roles. You become its Project Manager.',
+          'File findings with Markdown detail, CVSS scores, CVE lookups and attachments.',
+          'Developers fix, pentesters retest, managers approve. Every rule is checked by the server.',
+          'Export everything (8 formats plus attachments and the full audit log) or stream backups to your own storage.'
+        ]} />
+        <h2 style={{ margin: '26px 0 10px' }}>Built for the whole workflow</h2>
+        <p className="m">
+          Pentesters write evidence-rich reports with live CVE intelligence. Developers fix with commit evidence
+          attached. Retesters prove the fix. Managers approve closure only when the rules say so, and the audit log
+          remembers all of it, with full timestamps on every entry.
+        </p>
+        <p className="m" style={{ marginTop: 10 }}>
+          <strong style={{ color: 'var(--txt)' }}>Your data stays yours.</strong> Exports never contain credentials,
+          and backups stream to storage you control: your VPS, your bucket, your WebDAV folder. Nothing leaves the
+          building unless you send it there. <a href="/docs">Read the 131-topic guide</a> for the full tour.
+        </p>
+      </div>
 
-      <Grid three>
-        <Card title="Demo - open findings by severity" className="land-feat">
-          <Donut items={demoSevItems} caption="open" />
-          <p className="m" style={{ fontSize: 12.5, marginTop: 8 }}>The dashboard’s severity donut, drawn here from the same sample findings as the graphs above.</p>
-        </Card>
-        <Card title="Demo - SLA health" className="land-feat">
-          <Donut caption="on time" center={demoOpen.length ? Math.round(((demoOpen.length - demoOverdue) / demoOpen.length) * 100) + '%' : '-'} items={[
-            { label: 'On track', value: demoOpen.length - demoOverdue, color: 'var(--ok)' },
-            { label: 'Overdue', value: demoOverdue, color: 'var(--red)' }
-          ]} />
-          <p className="m" style={{ fontSize: 12.5, marginTop: 8 }}>Sample SLAs (Critical 3d, High 7d, Medium 30d) against the demo findings’ ages.</p>
-        </Card>
-        <Card title="Demo - findings by status" className="land-feat">
-          <HBars rows={demoStatusRows} empty="No demo findings." />
-          <p className="m" style={{ fontSize: 12.5, marginTop: 8 }}>Where the sample backlog sits today - Reported through Closed, plus side exits.</p>
-        </Card>
-      </Grid>
-
-      <Grid>
-        <Card title="How it works" className="wide">
-          <List items={[
-            '1. Create a project - you become its Project Manager. Invite the team with links, bulk invites or your own roles.',
-            '2. File findings with Markdown detail, CVSS scores, CVE lookups and attachments.',
-            '3. Developers fix, pentesters retest, managers approve - every rule checked by the server.',
-            '4. Export everything (8 formats + attachments + full logs) or stream backups to your own storage.'
-          ]} />
-        </Card>
-        <Card title="Exports for every audience">
-          <p className="m">PDF, Excel, Word, CSV, JSON, XML, HTML and Markdown - the ZIP adds all attachments, the full audit log, a complete redacted snapshot and a manifest. Credentials never leave the building.</p>
-        </Card>
-        <Card title="Connectors & API">
-          <p className="m">Free OSV / CISA KEV / NVD intelligence, project API keys, event webhooks with a test button, and a documented REST API.</p>
-          <div className="row" style={{ marginTop: 10 }}>
-            <a className="btnlink" href="/docs">Guide</a><a className="btnlink" href="/terms">Terms</a><a className="btnlink" href="/privacy">Privacy</a>
-          </div>
-        </Card>
-      </Grid>
-
-      <Grid>
-        <Card title="About Mitigo" className="wide land-about">
-          <p>
-            Mitigo is an <strong>open-source vulnerability tracker</strong> built around <em>one shared source of truth</em>:
-            a finding travels a clear, auditable path from first report to verified closure, and every step of that
-            path is enforced by server-side rules instead of goodwill.
-          </p>
-          <p style={{ marginTop: 10 }}>
-            <strong>Built for the whole workflow.</strong> Pentesters write evidence-rich Markdown reports with CVSS
-            scoring and live CVE lookups. Developers fix with commit evidence attached. Retesters prove the fix.
-            Managers approve closure only when the rules say so - and the audit log remembers all of it.
-          </p>
-          <p style={{ marginTop: 10 }}>
-            <strong>Your data stays yours.</strong> Real accounts with fine-grained roles, exports that never contain
-            secrets, and backups streamed to storage you control - your VPS, your bucket, your WebDAV folder.
-            <em> No findings leave the building unless you send them there.</em>
-          </p>
-        </Card>
-      </Grid>
-
-      <div className="contrib-grid">
-        <div className="contrib-card">
-          <h3>Contribute to Mitigo</h3>
-          <p>
-            Mitigo is developed in the open. <strong>Fork the repository on GitHub</strong>, make your change on a
-            branch, and open a pull request - docs, translations, bug fixes and new views are all welcome.
-          </p>
-          <div className="row">
-            <a className="btnlink pri" href={FORK_URL} target="_blank" rel="noopener noreferrer">Fork on GitHub</a>
-            <a className="btnlink" href={REPO_URL} target="_blank" rel="noopener noreferrer">View repository</a>
-          </div>
-        </div>
-        <div className="contrib-card">
-          <h3>Report an issue</h3>
-          <p>
-            Found a bug, a confusing screen or a broken link? <strong>Open an issue on GitHub</strong> with what you
-            expected, what happened, and the steps to reproduce it. Never paste secrets or private findings into a
-            public issue.
-          </p>
-          <div className="row">
-            <a className="btnlink pri" href={ISSUES_URL} target="_blank" rel="noopener noreferrer">Report an issue</a>
-            <a className="btnlink" href={ISSUES_LIST_URL} target="_blank" rel="noopener noreferrer">Browse issues</a>
-          </div>
-        </div>
-        <div className="contrib-card">
-          <h3>Read the guide</h3>
-          <p>
-            <strong>131 topics</strong> across 14 sections: getting started, CVSS, CVE connectors, roles, backups,
-            the API - plus a troubleshooting section that decodes the errors you are most likely to meet.
-          </p>
-          <div className="row">
-            <a className="btnlink pri" href="/docs">Open the guide</a>
-            <a className="btnlink" href="/docs#troubleshooting">Troubleshooting</a>
-          </div>
-        </div>
+      <div className="row" style={{ justifyContent: 'center', marginTop: 34 }}>
+        <a className="btnlink" href={FORK_URL} target="_blank" rel="noopener noreferrer">Fork on GitHub</a>
+        <a className="btnlink" href={REPO_URL} target="_blank" rel="noopener noreferrer">Repository</a>
+        <a className="btnlink" href={ISSUES_URL} target="_blank" rel="noopener noreferrer">Report an issue</a>
+        <a className="btnlink" href="/terms">Terms</a>
+        <a className="btnlink" href="/privacy">Privacy</a>
       </div>
     </>
   )

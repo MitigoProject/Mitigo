@@ -1,8 +1,8 @@
-// D3 views for the vulnerability tracker: a force-directed graph of findings
-// (linked to assets, people and types), a lifecycle timeline (one bar per
-// finding, segmented by status, with its SLA due marker) and a cumulative
-// reported-vs-closed chart. Data comes from tracker-data.js (pure, tested);
-// this file only draws. Runs in the browser only (the _app routes are ssr:false).
+
+
+
+
+
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import * as d3 from 'd3'
 import { useApp, SEVS, FLOW } from './store.jsx'
@@ -144,7 +144,7 @@ export function TimelineChart({ rows, onOpen, rowH = 26 }) {
           .on('mousemove', (e) => tip.show(wrap, `<b>${esc(row.refId)} - ${esc(row.title)}</b><br>${esc(row.severity)} · <b>${esc(seg.status)}</b><br><span style="color:var(--mut)">${fmtDay(seg.from)} → ${fmtDay(seg.to)}<br>SLA due ${fmtDay(row.dueAt)} (${row.slaDays}d)</span>`, e))
           .on('mouseleave', tip.hide)
       }
-      // SLA due marker: a diamond on the row.
+      
       const dx = x(row.dueAt)
       grp.append('path').attr('d', `M${dx},${cy - 6} L${dx + 5},${cy} L${dx},${cy + 6} L${dx - 5},${cy} Z`)
         .attr('fill', 'none').attr('stroke', row.closed || row.dueAt >= nowMs ? '#a1a1aa' : '#f87171')
@@ -161,7 +161,7 @@ export function TimelineChart({ rows, onOpen, rowH = 26 }) {
   )
 }
 
-// Single-finding lifecycle, used on the report page.
+
 export function ReportLifecycle({ report, rulesFor }) {
   const rows = useMemo(() => buildTimelineData([report], rulesFor), [report.id, report.status, report.closedAt])
   return <TimelineChart rows={rows} rowH={30} />

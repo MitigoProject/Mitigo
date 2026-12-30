@@ -1,4 +1,4 @@
-// Docs content, part C: Workflow & lifecycle + Roles & permissions + Project administration.
+
 import { BUILTIN_ROLES, PERMS, PERM_LABELS, ROLE_DESCS } from './roles.js'
 
 const matrixMd = () => {

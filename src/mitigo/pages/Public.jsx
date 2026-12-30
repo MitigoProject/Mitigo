@@ -4,11 +4,11 @@ import { api } from '../api.js'
 import { Card, Grid, Btn, Head, SevPill, StPill, Table, Empty, List } from '../comps.jsx'
 import { CONFIDENTIALITY_LABELS, VISIBILITY_LABELS } from '../access.js'
 
-// Read-only showcase of projects whose owners chose to share them beyond their
-// membership (Project settings, Access & confidentiality). The API returns
-// sanitized summaries only: no evidence, comments, files, credential notes or
-// email addresses. Signed-out visitors see only projects marked public with
-// guest access on; signed-in users also see signed-in-visible projects.
+
+
+
+
+
 export function PublicProjects() {
   const ctx = useApp()
   const [list, setList] = useState(null)

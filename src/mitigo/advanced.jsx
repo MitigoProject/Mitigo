@@ -1,7 +1,7 @@
-// Advanced settings cards, composed into the Settings page (People.jsx):
-// user preferences, backup destinations (VPS / S3 / WebDAV), developer tools
-// and the "export everything" panel. Built from the same comps as the rest
-// of the app - src/components/ui is untouched.
+
+
+
+
 import React, { useState } from 'react'
 import { useApp, fmtDate, SEVS } from './store.jsx'
 import { Card, Btn, F, TA, Sel, ChkOne, List } from './comps.jsx'

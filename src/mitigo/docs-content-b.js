@@ -1,4 +1,4 @@
-// Docs content, part B: CVSS & scoring + CVE connectors + Tracker views.
+
 
 export const DOCS_B = [
   {

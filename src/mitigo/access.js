@@ -1,18 +1,18 @@
-// Project access & confidentiality rules, shared by the API server
-// (api.server.js), the guest engine (guest.js) and the UI so the three can
-// never drift. Settings live in the per-project rules JSON (rules.data.access)
-// so no schema change is needed.
-//
-//   visibility:      'private'    members only (the historic behaviour)
-//                    'signed_in'  any signed-in Mitigo user, read-only
-//                    'public'     anyone, read-only; guests (no account)
-//                                 only when guestAccess is on
-//   confidentiality: 'public'      no ceiling
-//                    'internal'    visibility capped at 'signed_in'
-//                    'confidential' visibility forced to 'private'
-//
-// Members always keep full access through their role permissions; visibility
-// only governs non-members.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 export const ACCESS_VISIBILITIES = ["private", "signed_in", "public"];
 export const CONFIDENTIALITIES = ["public", "internal", "confidential"];
@@ -33,8 +33,8 @@ export const CONFIDENTIALITY_LABELS = {
   confidential: "Confidential",
 };
 
-// Merge partial input over the current settings, then apply confidentiality
-// ceilings. Unknown values fall back to the safest defaults.
+
+
 export function normalizeAccess(input, cur) {
   const src = {
     ...DEFAULT_ACCESS,
@@ -53,9 +53,9 @@ export function normalizeAccess(input, cur) {
 
 export const accessOf = (rules) => normalizeAccess(rules?.access);
 
-// Can a non-member viewer see this project (read-only)?
-// viewer: { signedIn: boolean } - false for anonymous visitors and guests
-// browsing without an account; true for any authenticated user.
+
+
+
 export function canViewNonMember(access, viewer) {
   const a = normalizeAccess(access);
   if (a.confidentiality === "confidential") return false;
@@ -74,7 +74,7 @@ export const sameAccess = (a, b) => {
   );
 };
 
-// One-line human summary of the effective access, for settings UI and cards.
+
 export function accessSummary(access) {
   const a = normalizeAccess(access);
   if (a.confidentiality === "confidential")
@@ -88,9 +88,9 @@ export function accessSummary(access) {
     : "Anyone with a Mitigo account can view it read-only - guests and anonymous visitors cannot";
 }
 
-// The fields a public (non-member) viewer may see for one finding. Deliberately
-// excludes impact, steps, PoC, remediation, description, comments, files and
-// custom details: those stay inside the membership boundary.
+
+
+
 export function publicReportSummary(r) {
   return {
     refId: r.refId ?? r.ref_id ?? null,

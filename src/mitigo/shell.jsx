@@ -4,16 +4,30 @@ import { useApp } from './store.jsx'
 import { Toast, Btn, Avatar } from './comps.jsx'
 import { Skeleton, Retry } from './auth-ui.jsx'
 
+function KebabBtn({ open, onToggle, label }) {
+  return (
+    <button type="button" className="kebab-btn" onClick={onToggle} aria-haspopup="menu" aria-expanded={open} aria-label={label} title="All sections">
+      <i /><i /><i />
+    </button>
+  )
+}
+
 function Header() {
   const ctx = useApp()
   const { user, unread, nav, route } = ctx
   const [open, setOpen] = useState(false)
-  useEffect(() => setOpen(false), [route.page])
+  const [kebab, setKebab] = useState(false)
+  useEffect(() => { setOpen(false); setKebab(false) }, [route.page])
+  useEffect(() => {
+    if (!kebab) return
+    const onDown = (e) => { if (!e.target.closest('[data-kebab]')) setKebab(false) }
+    const onKey = (e) => { if (e.key === 'Escape') setKebab(false) }
+    document.addEventListener('pointerdown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey) }
+  }, [kebab])
   if (['login', 'auth'].includes(route.page)) return null
   const on = (p) => route.page === p ? 'on' : ''
-  // Signed out on public pages: always show Sign in / Create account up top.
-  // (Previously these pages had no header at all - Terms and Privacy had no
-  // sign-in path anywhere on the page.)
   if (!user) {
     if (!['landing', 'docs', 'terms', 'privacy', 'public'].includes(route.page)) return null
     return (
@@ -27,7 +41,22 @@ function Header() {
         </nav>
         <div className="right">
           <a className="btnlink" href="/login">Sign in</a>
-          <a className="btnlink pri" href="/login">Create account</a>
+          <a className="btnlink cta" href="/login">Create account</a>
+          <div className="kebab-wrap" data-kebab>
+            <KebabBtn open={kebab} onToggle={() => setKebab(o => !o)} label="All sections menu" />
+            {kebab && (
+              <div className="menu wide" role="menu" aria-label="All sections">
+                <a className="btnlink" href="/">Home</a>
+                <a className="btnlink" href="/docs">Guide</a>
+                <a className="btnlink" href="/public">Public projects</a>
+                <a className="btnlink" href="/terms">Terms</a>
+                <a className="btnlink" href="/privacy">Privacy</a>
+                <div className="sep" />
+                <a className="btnlink" href="/login">Sign in</a>
+                <a className="btnlink cta" href="/login">Create account</a>
+              </div>
+            )}
+          </div>
         </div>
       </header>
     )
@@ -48,6 +77,30 @@ function Header() {
         <input className="head-search" placeholder="Search" aria-label="Search"
           onKeyDown={e => { if (e.key === 'Enter' && e.target.value.trim()) { ctx.searchQ = e.target.value.trim(); nav('search') } }} />
         <Btn go="notifications" title="Inbox">Inbox{unread > 0 ? <span className="pillnum">{unread}</span> : ''}</Btn>
+        <div className="kebab-wrap" data-kebab>
+          <KebabBtn open={kebab} onToggle={() => setKebab(o => !o)} label="All sections menu" />
+          {kebab && (
+            <div className="menu wide" role="menu" aria-label="All sections">
+              <Btn go="dashboard" kind={on('dashboard')}>Dashboard</Btn>
+              <Btn go="analytics" kind={on('analytics')}>Analytics</Btn>
+              <Btn go="reports" kind={on('reports')}>Reports</Btn>
+              <Btn go="projects" kind={on('projects')}>Projects</Btn>
+              <Btn go="assets" kind={on('assets')}>Assets</Btn>
+              <Btn go="members" kind={on('members')}>People</Btn>
+              <Btn go="notifications" kind={on('notifications')}>Notifications{unread > 0 ? <span className="pillnum">{unread}</span> : ''}</Btn>
+              <Btn go="search" kind={on('search')}>Search</Btn>
+              <Btn go="settings" kind={on('settings')}>Settings</Btn>
+              <Btn go="profile" kind={on('profile')}>Profile</Btn>
+              <div className="sep" />
+              <Btn go="docs" kind={on('docs')}>Guide</Btn>
+              <a className="btnlink" href="/public">Public projects</a>
+              <a className="btnlink" href="/terms">Terms</a>
+              <a className="btnlink" href="/privacy">Privacy</a>
+              <div className="sep" />
+              <Btn onClick={() => ctx.signOut()}>Sign out</Btn>
+            </div>
+          )}
+        </div>
         <button style={{ padding: '4px 8px' }} onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label="Account menu">
           <Avatar u={user} />
         </button>
@@ -74,7 +127,7 @@ export function Shell() {
   )
 }
 
-// Everything under this gate needs a session. Waits for the session check before deciding.
+
 export function AppGate() {
   const ctx = useApp()
   const router = useRouter()
@@ -84,7 +137,7 @@ export function AppGate() {
     if (!ready || bootError || pathname === '/login') return
     if (!user) router.navigate({ to: '/login', search: { next: pathname }, replace: true })
     else if (user.onboarded && pathname === '/' && user.prefs?.defaultPage && user.prefs.defaultPage !== 'dashboard') {
-      // The user's chosen home page (Settings → Appearance and defaults), once per session.
+      
       try {
         if (!sessionStorage.getItem('mitigo-defaulted')) {
           sessionStorage.setItem('mitigo-defaulted', '1')
