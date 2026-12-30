@@ -249,6 +249,12 @@ integrity and the 131-topic count), `tracker-data.test.ts`,
   server references stay valid. Control-flow flattening, dead-code injection,
   and object-key transforms stay off: they are the transforms most likely to
   break framework code in real browsers. Large chunks get a lighter profile.
+- `Dockerfile`, `docker-compose.yml`, `.dockerignore`, `.env.example`:
+  Docker deployment for both apps. Main app image builds with
+  `vite.config.docker.ts` (`npm run build:docker`, Nitro `node-server`
+  preset instead of Cloudflare) and runs `node .output/server/index.mjs`;
+  `mitigo-firebase` service builds `firebase-app/Dockerfile` (Vite build
+  served by nginx). Full command sequence in `deployment.md` (Docker section).
 - `vite.config.ts`: uses the `@lovable.dev/vite-tanstack-config` preset
   (TanStack Start, Nitro Cloudflare output, Tailwind, dedupe) plus one local
   fix: the CVSS package is bundled into the server build (`ssr.noExternal`)

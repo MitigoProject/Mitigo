@@ -225,6 +225,76 @@ build`, then deploy from the repo root with
 and Email/Password providers in the Firebase console. Full steps, emulator
 workflow, and the data model are in `firebase-app/README.md`.
 
+## Docker (both apps, full command sequence)
+
+Everything needed is in the repo: `Dockerfile` (main app, Node runtime),
+`firebase-app/Dockerfile` + `firebase-app/nginx.conf` (Firebase SPA),
+`docker-compose.yml` (both services), `.dockerignore` files, and
+`.env.example` (every environment variable, documented).
+
+Prerequisites: Docker with Compose v2, and your own Supabase project values
+from Step 1 above (project URL, publishable key, project ref, service role
+key). The Firebase service needs no configuration: its defaults already
+point at project `mitigo-1bba9`, and Firebase Auth/Firestore work from any
+origin whose domain is authorized in the Firebase console.
+
+### Clone, configure, run everything
+
+```bash
+git clone https://github.com/alham-rizvi/swift-shield-launchpad.git
+cd swift-shield-launchpad
+
+cp .env.example .env
+# edit .env: paste your Supabase URL, publishable key, project ref and
+# service role key (VITE_* and SUPABASE_* pairs must be the same project)
+
+docker compose up -d --build
+docker compose ps
+curl http://localhost:8080/api/public/health
+```
+
+You now have:
+
+- Main Mitigo app at **http://localhost:8080** (TanStack SSR + Supabase,
+  built with the obfuscated client bundle; `GET /api/public/health` is its
+  Docker healthcheck)
+- Firebase SPA at **http://localhost:8081** (nginx serving `firebase-app/dist`)
+
+Day-to-day commands:
+
+```bash
+docker compose logs -f mitigo          # follow main app logs
+docker compose restart mitigo          # restart one service
+git pull && docker compose up -d --build   # update and rebuild
+docker compose down                    # stop everything
+```
+
+### Without Compose (plain Docker)
+
+```bash
+# Main app
+docker build -t mitigo .
+docker run -d --name mitigo --env-file .env -p 8080:3000 --restart unless-stopped mitigo
+
+# Firebase SPA
+docker build -t mitigo-firebase ./firebase-app
+docker run -d --name mitigo-firebase -p 8081:80 --restart unless-stopped mitigo-firebase
+```
+
+### Notes
+
+- `VITE_*` values are baked in at build time. After changing them in `.env`,
+  rebuild (`docker compose up -d --build`). Runtime `SUPABASE_*` values come
+  from `--env-file`/Compose `env_file` and need only a restart.
+- For a real domain, put any reverse proxy (Caddy, Traefik, nginx) in front
+  for HTTPS termination, and add that domain to Supabase
+  **Authentication > URL Configuration** (Site URL + `/auth/callback`
+  redirect) and, for the Firebase SPA, to Firebase console
+  **Authentication > Settings > Authorized domains**.
+- The main app image runs the Nitro node-server build
+  (`vite.config.docker.ts`, `npm run build:docker`) as a plain Node process
+  on port 3000 — no worker runtime needed.
+
 ## Cost summary
 
 | Piece | Free tier | Enough for |
