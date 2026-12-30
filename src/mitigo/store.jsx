@@ -8,6 +8,8 @@ import { getGuestSession, createGuestSession, resumeGuestSession, clearGuestSess
 import { DEFAULT_ACCESS } from './access.js'
 
 const C = createContext(null)
+const lsGet = (k) => { try { return localStorage.getItem(k) } catch { return null } }
+const lsSet = (k, v) => { try { localStorage.setItem(k, v) } catch {} }
 export const useApp = () => useContext(C)
 
 
@@ -112,7 +114,7 @@ export default function StoreProvider({ children }) {
       setUser(me.user)
       applyPrefsEffects(me.user.prefs)
       refreshConnections()
-      if (me.user.theme && !localStorage.getItem('mitigo-theme')) setThemeState(me.user.theme)
+      if (me.user.theme && !lsGet('mitigo-theme')) setThemeState(me.user.theme)
     } catch (e) {
       clear()
       setBootError(e.message || 'Could not load your account')
@@ -121,8 +123,8 @@ export default function StoreProvider({ children }) {
   }
 
   useEffect(() => {
-    setPeriod(localStorage.getItem('mitigo-period') || 'Month')
-    setThemeState(localStorage.getItem('mitigo-theme') || 'Dark')
+    setPeriod(lsGet('mitigo-period') || 'Month')
+    setThemeState(lsGet('mitigo-theme') || 'Dark')
     boot()
     let sub = { subscription: { unsubscribe() {} } }
     try { sub = supabase.auth.onAuthStateChange((event, session) => {
@@ -163,7 +165,7 @@ export default function StoreProvider({ children }) {
     }
   }, [user?.id])
 
-  const changePeriod = (p) => { setPeriod(p); localStorage.setItem('mitigo-period', p) }
+  const changePeriod = (p) => { setPeriod(p); lsSet('mitigo-period', p) }
 
   const nav = (to) => { router.navigate({ to: to === 'landing' ? '/' : '/' + to }) }
   const say = (msg, err = false) => {
@@ -262,7 +264,7 @@ export default function StoreProvider({ children }) {
     },
     setTheme(theme) {
       setThemeState(theme)
-        localStorage.setItem('mitigo-theme', theme)
+        lsSet('mitigo-theme', theme)
       api.patch('/api/me', { theme }).catch(() => {})
     },
     setPrefs(patch) {

@@ -20,10 +20,14 @@ export default defineConfig({
     nitro({
       preset: "cloudflare-module",
       routeRules: {
+        "/assets/**": {
+          headers: { "cache-control": "public, max-age=31536000, immutable" },
+        },
         "/**": {
           headers: {
             "x-content-type-options": "nosniff",
             "x-frame-options": "SAMEORIGIN",
+            "cache-control": "no-cache",
           },
         },
       },

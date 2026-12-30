@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { Outlet, useRouter, useRouterState } from '@tanstack/react-router'
 import { useApp } from './store.jsx'
-import { getGuestSession } from './guest.js'
 import { Toast, Btn, Avatar } from './comps.jsx'
 import { Skeleton, Retry } from './auth-ui.jsx'
 
@@ -161,7 +160,7 @@ export function AppGate() {
     } else if (!user.onboarded && pathname !== '/onboarding') router.navigate({ to: '/onboarding', replace: true })
     else if (user.onboarded && pathname === '/onboarding') router.navigate({ to: '/dashboard', replace: true })
   }, [ready, user, bootError, pathname])
-  if (bootError && !getGuestSession()) return <Retry note={bootError} onRetry={ctx.retry} />
+  if (bootError && !user) return <Retry note={bootError} onRetry={ctx.retry} />
   if (!ready || !user || (!user.onboarded && pathname !== '/onboarding')) return <Skeleton />
   return <Outlet />
 }
