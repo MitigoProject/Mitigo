@@ -13,15 +13,27 @@ services:
     dockerContext: .
     healthCheckPath: /api/public/health
     envVars:
+      # --- Server runtime -------------------------------------------------
+      # URL + publishable key: auth-middleware.ts REQUIRES both on every
+      # request; without SUPABASE_PUBLISHABLE_KEY every gated route 500s.
       - key: SUPABASE_URL
         sync: false
+      - key: SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      # Service-role key: the API reads/writes the DB with it (client.server.ts
+      # supabaseAdmin). Keep secret.
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      # Encrypts credential notes/backups at rest. openssl rand -hex 32
+      - key: MITIGO_ENCRYPTION_KEY
+        sync: false
+      # --- Browser build-time (public, baked into the bundle) -------------
       - key: VITE_SUPABASE_URL
         sync: false
       - key: VITE_SUPABASE_PUBLISHABLE_KEY
         sync: false
-      - key: MITIGO_ENCRYPTION_KEY
+      - key: VITE_SUPABASE_PROJECT_ID
         sync: false
+      # --- Optional mail ---------------------------------------------------
       - key: MITIGO_MAIL_FROM
         sync: false
