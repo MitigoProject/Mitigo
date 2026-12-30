@@ -5,7 +5,7 @@ import { DownloadBar } from '../download.jsx'
 import { CvssCalculator } from '../cvss-calculator.jsx'
 import React, { useMemo, useState } from 'react'
 import { useApp, slaDaysLeft, SEVS, FLOW } from '../store.jsx'
-import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, download, Empty, refCell } from '../comps.jsx'
+import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, download, Empty, refCell, NoProject } from '../comps.jsx'
 import { fileToB64 } from '../api.js'
 import { ReportLifecycle } from '../tracker-viz.jsx'
 import { workloadByAssignee } from '../tracker-data.js'
@@ -74,7 +74,7 @@ export function Overview({ param }) {
   const ctx = useApp()
   const pid = param || ctx.projects[0]?.id
   const proj = ctx.projectOf(pid)
-  if (!proj) return <NotFound />
+  if (!proj) return pid ? <NotFound /> : <NoProject />
   if (!ctx.can('view', pid)) return <Denied />
   const reports = ctx.reportsIn(pid)
   const open = reports.filter(r => !r.deletedAt && !['Closed', 'Risk Accepted', 'Duplicate', 'False Positive'].includes(r.status))
@@ -148,7 +148,7 @@ export function Assets({ param }) {
   const ctx = useApp()
   const pid = param || ctx.projects[0]?.id
   const proj = ctx.projectOf(pid)
-  if (!proj) return <NotFound />
+  if (!proj) return pid ? <NotFound /> : <NoProject />
   if (!ctx.can('view', pid)) return <Denied />
   return <AssetsView key={param || ''} param={param} />
 }
@@ -242,7 +242,7 @@ export function Reports({ param }) {
   const ctx = useApp()
   const pid = param || ctx.projects[0]?.id
   const proj = ctx.projectOf(pid)
-  if (!proj) return <NotFound />
+  if (!proj) return pid ? <NotFound /> : <NoProject />
   if (!ctx.can('view', pid)) return <Denied />
   return <ReportsView key={param || ''} param={param} />
 }
@@ -376,7 +376,7 @@ function ReportsView({ param }) {
 export function Kanban({ param }) {
   const ctx = useApp()
   const pid = param || ctx.projects[0]?.id
-  if (!ctx.projectOf(pid)) return <NotFound />
+  if (!ctx.projectOf(pid)) return pid ? <NotFound /> : <NoProject />
   if (!ctx.can('view', pid)) return <Denied />
   const columns = ['Reported', 'Triaged', 'In Progress', 'Fixed', 'Closure Requested', 'Closed']
   const rs = ctx.reportsIn(pid)

@@ -12,7 +12,8 @@
 
 
 import { readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { join, relative, resolve } from "node:path";
 import * as JO from "javascript-obfuscator";
 
 const obfuscate = JO.obfuscate || JO.default?.obfuscate;
@@ -122,3 +123,106 @@ for (const file of jsFiles) {
 console.log(
   `obfuscate: ${jsFiles.length} files, ${(totalBefore / 1024).toFixed(0)} KB -> ${(totalAfter / 1024).toFixed(0)} KB`,
 );
+
+// ---------------------------------------------------------------------------
+// Keep Nitro's public asset manifest in sync with the files we just rewrote.
+//
+// Nitro bakes a manifest into the server bundle (#nitro/virtual/public-assets-data)
+// holding each public file's byte size, etag and mtime. Its static handler then
+// sets `Content-Length` and `ETag` straight from that manifest. Obfuscation runs
+// AFTER `vite build`, so without this the manifest still advertises the pre-obfuscation
+// size: every client JS chunk is served truncated (e.g. 70 bytes of a 7.6 KB file),
+// the browser dies with "SyntaxError: Unexpected end of input", nothing hydrates
+// and every button/link/redirect on the site silently stops working.
+// ---------------------------------------------------------------------------
+const SERVER_DIR = join(process.cwd(), ".output", "server");
+
+// Same shape as the `etag` npm package Nitro uses: "<size-hex>-<sha1-base64, 27 chars>".
+// The static handler only compares the header against the manifest value, so any
+// stable per-content value works; matching the format keeps 304 revalidation honest.
+function assetEtag(buf) {
+  const hash = createHash("sha1").update(buf).digest("base64").substring(0, 27);
+  return `"${buf.length.toString(16)}-${hash}"`;
+}
+
+// Find the end of the JSON object literal starting at `start` (a `{`). Tracks
+// string/escape state so braces inside values (paths, etags) cannot fool it.
+function findObjectEnd(code, start) {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < code.length; i++) {
+    const ch = code[i];
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (ch === "\\") escaped = true;
+      else if (ch === '"') inString = false;
+      continue;
+    }
+    if (ch === '"') inString = true;
+    else if (ch === "{") depth++;
+    else if (ch === "}") {
+      depth--;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+async function syncPublicAssetManifest() {
+  const entries = await readdir(SERVER_DIR, { withFileTypes: true }).catch(() => []);
+  const candidates = entries
+    .filter((e) => e.isFile() && (e.name.endsWith(".mjs") || e.name.endsWith(".js")))
+    .map((e) => join(SERVER_DIR, e.name));
+
+  let patched = 0;
+  for (const file of candidates) {
+    let code = await readFile(file, "utf8");
+    const marker = "var public_assets_data_default = ";
+    const start = code.indexOf(marker);
+    if (start < 0) continue;
+    const jsonStart = code.indexOf("{", start + marker.length);
+    if (jsonStart < 0) continue;
+    const jsonEnd = findObjectEnd(code, jsonStart);
+    if (jsonEnd < 0) continue;
+
+    let data;
+    try {
+      data = JSON.parse(code.slice(jsonStart, jsonEnd + 1));
+    } catch {
+      console.warn(`obfuscate: could not parse public asset manifest in ${relative(process.cwd(), file)}, skipping sync`);
+      continue;
+    }
+
+    let changed = false;
+    for (const [id, asset] of Object.entries(data)) {
+      if (!asset || typeof asset !== "object" || typeof asset.path !== "string") continue;
+      const fullPath = resolve(SERVER_DIR, asset.path);
+      let buf;
+      try {
+        buf = await readFile(fullPath);
+      } catch {
+        continue;
+      }
+      const realSize = buf.length;
+      const realEtag = assetEtag(buf);
+      const realMtime = (await stat(fullPath)).mtime.toJSON();
+      if (asset.size !== realSize || asset.etag !== realEtag || asset.mtime !== realMtime) {
+        asset.size = realSize;
+        asset.etag = realEtag;
+        asset.mtime = realMtime;
+        changed = true;
+        patched++;
+      }
+    }
+
+    if (changed) {
+      code = code.slice(0, jsonStart) + JSON.stringify(data, null, 2) + code.slice(jsonEnd + 1);
+      await writeFile(file, code);
+      console.log(`obfuscate: synced public asset manifest in ${relative(process.cwd(), file)} (${patched} entries)`);
+    }
+  }
+  if (!patched) console.log("obfuscate: public asset manifest already in sync");
+}
+
+await syncPublicAssetManifest();
