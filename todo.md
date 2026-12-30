@@ -263,7 +263,7 @@ live-service testing that cannot happen inside this repo.
 ### If Mitigo becomes a product
 
 - [ ] Plans/usage metering, self-serve signup billing (Stripe), org admin console
-- [ ] Compliance mapping packs (SOC 2 / ISO 27001 evidence exports from audit log)
+- [x] Compliance mapping packs (SOC 2 / ISO 27001 evidence exports from audit log)
 
 ---
 
@@ -275,7 +275,7 @@ live-service testing that cannot happen inside this repo.
 - [ ] Custom report builder: pick sections (summary, findings table, by-severity, SLA breaches, appendix) and save named templates per project
 - [ ] Board-ready one-page PDF: logo, period-over-period deltas, top risks, trend sparkline
 - [ ] Per-client report branding (logo, accent color, footer) stored per project
-- [ ] Expiring public share links for a single report / project summary (signed URL, view-only, auto-expire)
+- [x] Expiring public share links for a single report / project summary (signed URL, view-only, auto-expire)
 - [ ] Evidence bundle download (.zip: PDF + findings CSV + attachments) for auditors
 - [ ] Print stylesheet for the report detail page ("Print report" that actually prints clean)
 
@@ -283,18 +283,18 @@ live-service testing that cannot happen inside this repo.
 
 - [x] Executive summary card (open count, SLA overdue, avg days to close, new vs closed 30d, severity split, hottest assets)
   *(shipped PR #16 on the Dashboard; util `executiveSummary` in metrics.js)*
-- [ ] MTTR/MTTD trend lines per severity over 12 months (not just averages)
-- [ ] SLA burndown chart (open overdue trend) for PM standups
-- [ ] Asset × severity heatmap (which systems concentrate risk)
-- [ ] CWE / OWASP coverage report (are findings clustered in one weakness class?)
-- [ ] Dormant findings report (open > 180 days, never touched) for cleanup sprints
-- [ ] Retest pass-rate report (how often fixes fail revalidation, by assignee/team)
+- [x] MTTR/MTTD trend lines per severity over 12 months (not just averages)
+- [x] SLA burndown chart (open overdue trend) for PM standups
+- [x] Asset × severity heatmap (which systems concentrate risk)
+- [x] CWE / OWASP coverage report (are findings clustered in one weakness class?)
+- [x] Dormant findings report (open > 180 days, never touched) for cleanup sprints
+- [x] Retest pass-rate report (how often fixes fail revalidation, by assignee/team)
 - [ ] Cross-project rollup for Owners (all projects combined, filter by client/tag)
-- [ ] Compare periods (this quarter vs last: opened/closed/overdue deltas in export)
+- [x] Compare periods (this quarter vs last: opened/closed/overdue deltas in export)
 
 ### Finding-level reporting quality
 
-- [ ] Report version history view (field-level diff when a finding is edited)
+- [x] Report version history view (field-level diff when a finding is edited)
 - [ ] "Copy as Jira ticket" / "Copy as GitHub issue" formatted clipboard export
 - [ ] Markdown lint hints in the editor (missing impact/steps warnings before submit, beyond required-fields)
 - [ ] Screenshot annotation (draw boxes/arrows on evidence images in-browser)
@@ -308,38 +308,38 @@ live-service testing that cannot happen inside this repo.
 - [ ] @mention groups (@pentesters, @managers) expanding to role members
 - [ ] Presence: "Alice is viewing this finding" avatars via realtime channels
 - [ ] Typing indicators in the comment box (who is writing now)
-- [ ] Internal notes vs client-visible comments flag (two comment channels, permission-gated)
+- [x] Internal notes vs client-visible comments flag (two comment channels, permission-gated)
 - [ ] Action items inside comments: checklist lines with owner + done state
 - [ ] Canned responses library (saved comment templates for repeat retest notes)
 - [ ] Inline file preview for images/PDFs/video in the files list (no download needed)
 - [ ] Co-editing awareness: who edited this finding last, and field-level "last edited by" on the report page
-- [ ] Project-wide announcements (Owner/PM broadcast pinned in notification center)
-- [ ] Follow a whole project (watcher for all current + future findings in it)
+- [x] Project-wide announcements (Owner/PM broadcast pinned in notification center)
+- [x] Follow a whole project (watcher for all current + future findings in it)
 - [ ] Digest of watched-item activity (daily rollup instead of per-event pings)
 - [ ] Share-to-Slack/Teams button on a finding (formatted deep link + summary)
 - [ ] Meeting notes attach: link an external doc/meeting recording to a finding
-- [ ] Approval quorum: closure needs N distinct approvers (two-person rule is 1-step today)
+- [x] Approval quorum: closure needs N distinct approvers (two-person rule is 1-step today)
 
 ## 12. Project advanced settings to add
 
 - [x] Webhook payload signing (HMAC-SHA256 `X-Mitigo-Signature` header, secret encrypted at rest)
   *(shipped PR #16; migration 0006)*
 - [ ] Webhook replay: resend a past delivery from the UI (delivery log per webhook)
-- [ ] Project archiving: freeze a finished project read-only (mutations blocked server-side, banner in UI, Owner can unfreeze)
-- [ ] Project cloning: copy settings/rules/assets/members to a new project (optionally without reports)
+- [x] Project archiving: freeze a finished project read-only (mutations blocked server-side, banner in UI, Owner can unfreeze)
+- [x] Project cloning: copy settings/rules/assets/members to a new project (optionally without reports)
 - [ ] Per-project landing page (Owner chooses Overview / Reports / Kanban as the project home)
-- [ ] Per-project notification quiet windows / maintenance mode (pause SLA clocks + notifications)
-- [ ] API key expiry dates (keys auto-expire; UI warns 7 days before) + per-key scopes beyond project
-- [ ] API key IP allowlist (CIDR list enforced on key auth)
+- [x] Per-project notification quiet windows / maintenance mode (pause SLA clocks + notifications)
+- [x] API key expiry dates (keys auto-expire; UI warns 7 days before) + per-key scopes beyond project
+- [x] API key IP allowlist (CIDR list enforced on key auth)
 - [ ] Custom workflow states (rename/add/reorder lifecycle stages per project; today FLOW is fixed)
-- [ ] Mandatory-field matrix per status (e.g. remediation required only at "Fixed")
+- [x] Mandatory-field matrix per status (e.g. remediation required only at "Fixed")
 - [ ] Auto-close stale drafts (drafts older than N days get deleted/archived with audit entry)
-- [ ] Data retention policies (auto-delete audit rows / files / closed findings after N days)
-- [ ] Project tags/categories + portfolio grouping on the Projects page
-- [ ] Default assignee rules (new findings of severity X on asset Y auto-assign to Z)
-- [ ] SLA calendar with holidays (skip company holidays in business-day mode)
-- [ ] Require 2MB+ evidence for Critical closures (evidence-size rules per severity)
-- [ ] Project-level branding for exports (header logo/text on PDF/CSV preamble)
+- [x] Data retention policies (auto-delete audit rows / files / closed findings after N days)
+- [x] Project tags/categories + portfolio grouping on the Projects page
+- [x] Default assignee rules (new findings of severity X on asset Y auto-assign to Z)
+- [x] SLA calendar with holidays (skip company holidays in business-day mode)
+- [x] Require 2MB+ evidence for Critical closures (evidence-size rules per severity)
+- [x] Project-level branding for exports (header logo/text on PDF/CSV preamble)
 
 ## 13. User settings to add
 
@@ -356,14 +356,14 @@ live-service testing that cannot happen inside this repo.
 - [ ] Profile completeness + avatar (exists) plus working-hours status ("focusing until 15:00" pauses assignment notifications)
 - [ ] Vacation/out-of-office mode: auto-reassign or hold notifications, return-date aware
 - [ ] Self-service data export (GDPR-style download of everything about me) - partially exists via Export everything; make it account-scoped
-- [ ] Self-service account deletion/anonymisation (delete my profile, keep project audit coherent)
+- [x] Self-service account deletion/anonymisation (delete my profile, keep project audit coherent)
 - [ ] Active sessions list + revoke per device (needs sessions table; sign-out-everywhere exists today)
 - [ ] Login history (last sign-ins: time, IP, provider) in Settings
 
 ## 14. Major helpful features for people (big-ticket, cross-cutting)
 
 - [ ] **Demo mode / sample project seeder**: one click creates a realistic project (assets, members, findings, SLA states) so new users learn by poking, not by blank screens
-- [ ] **Trash + restore**: soft-delete for reports/projects with a 30-day restore window (today deletes are permanent)
+- [x] **Trash + restore**: soft-delete for reports/projects with a 30-day restore window (today deletes are permanent)
 - [ ] **Editor autosave**: report drafts autosaved to the browser (and server drafts if enabled), restored after a crash/refresh with a "recovered draft" banner
 - [ ] **Global command palette** (exists via header search - extend with actions: "new report", "assign to me", "export")
 - [ ] **Onboarding checklist v2**: role-aware first-run path (Pentester gets template+CVSS tour, Developer gets assignment queue, PM gets SLA setup)
@@ -382,7 +382,7 @@ live-service testing that cannot happen inside this repo.
 
 - [ ] Passkeys (WebAuthn) as primary sign-in - needs Supabase project support + device testing
 - [ ] TOTP 2FA with recovery codes (Supabase MFA)
-- [ ] Audit log tamper-evidence: hash-chained audit entries (each row seals the previous)
+- [x] Audit log tamper-evidence: hash-chained audit entries (each row seals the previous)
 - [ ] Field-level encryption for custom fields marked "sensitive" (reuse crypto.server.js patterns)
 - [ ] Download watermarking on exports (exported-by + timestamp in footer)
 - [ ] Project-level audit webhook stream (see section 9 SIEM item)
@@ -393,17 +393,17 @@ live-service testing that cannot happen inside this repo.
 Mitigo is becoming open-source software. These are the repo and community essentials so strangers can find it, run it, trust it, and contribute to it.
 
 - [x] `SECURITY.md` responsible-disclosure policy (exists; keep it current as features land)
-- [ ] `LICENSE` file: pick a license (MIT or Apache-2.0), add it at the repo root, and state it in the README. Maintainer decision needed before any public announcement.
+- [x] `LICENSE` file: pick a license (MIT or Apache-2.0), add it at the repo root, and state it in the README. Maintainer decision needed before any public announcement.
 - [ ] `CONTRIBUTING.md`: local setup (Node 22, `npm install`, `.env` from `.env.example`), how to run tests/builds, migration numbering (next free number in `drizzle/migrations/`), the sequential grep-verified edits rule from AGENTS.md, and PR expectations.
-- [ ] `.github/ISSUE_TEMPLATE/` (bug report, feature request) plus `.github/pull_request_template.md` carrying the verification checklist (tests, builds, smoke).
-- [ ] CI workflow (`.github/workflows/ci.yml`): on PRs and pushes run `npm ci`, `npm test`, `npm run build` on Node 22. (Only the manual Firebase deploy workflow exists today.)
+- [x] `.github/ISSUE_TEMPLATE/` (bug report, feature request) plus `.github/pull_request_template.md` carrying the verification checklist (tests, builds, smoke).
+- [x] CI workflow (`.github/workflows/ci.yml`): on PRs and pushes run `npm ci`, `npm test`, `npm run build` on Node 22. (Only the manual Firebase deploy workflow exists today.)
 - [ ] `.github/dependabot.yml`: weekly npm + github-actions updates, grouped, so dependency bumps do not bottleneck on the maintainer.
-- [ ] `CHANGELOG.md` (Keep a Changelog format) seeded from the `docs/GUIDE.md` history, plus tagged GitHub Releases (semver) from now on.
-- [ ] `CODE_OF_CONDUCT.md` (Contributor Covenant) so contributors know the standards.
+- [x] `CHANGELOG.md` (Keep a Changelog format) seeded from the `docs/GUIDE.md` history, plus tagged GitHub Releases (semver) from now on.
+- [x] `CODE_OF_CONDUCT.md` (Contributor Covenant) so contributors know the standards.
 - [ ] README polish for strangers: screenshot or short GIF, feature bullets linking into `/docs` topics, Docker quickstart (`docker compose up -d --build`), and CI/license/version badges once CI and LICENSE land.
 - [ ] Enable GitHub Discussions (or link a community chat) and add a Community & support section to the README.
 - [ ] `.github/FUNDING.yml` (GitHub Sponsors or similar) if sponsorship is wanted - maintainer decision.
-- [ ] `/.well-known/security.txt` (RFC 9116) served by the app, pointing at SECURITY.md, for researchers and scanners.
+- [x] `/.well-known/security.txt` (RFC 9116) served by the app, pointing at SECURITY.md, for researchers and scanners.
 - [ ] Social preview and brand assets: GitHub social image / OpenGraph image, and a small logo SVG pack used by the README, docs and exports.
 - [ ] Good-first-issues: label roughly 10 beginner-friendly items from sections 10-17, each with a short "where to start" note (files to touch, tests to run).
 - [ ] DCO sign-off: document `git commit -s` (Developer Certificate of Origin) in CONTRIBUTING.md instead of a CLA bot.
@@ -416,19 +416,19 @@ Mitigo is becoming open-source software. These are the repo and community essent
 Bigger or developer-facing features not covered above - good candidates for contributors who want a meaty project.
 
 - [x] `/docs` follows the GitBook layout (3-column, on-this-page rail) with the Inter font (shipped); keep parity when GitBook patterns change
-- [ ] Mailer configuration: SMTP or Resend settings in the server environment (invites, digests, test-send button in API Center). Unblocks the email items in sections 9 and 13.
+- [x] Mailer configuration: SMTP or Resend settings in the server environment (invites, digests, test-send button in API Center). Unblocks the email items in sections 9 and 13.
 - [ ] MCP server (`mitigo-mcp`): token-scoped tools (list reports, add comment, CVE lookup) so AI assistants can work inside a project using the user's own API key.
 - [ ] CLI (`mitigo` npm package): create/list/close findings from a terminal, scripted triage, and a `--fail-on Critical` mode for CI pipelines.
 - [ ] GitHub Action `mitigo-gate`: fail a PR check when open Critical/High findings exist on assets the PR touches.
 - [ ] VS Code extension: highlight CVE IDs in code and comments, showing severity + EPSS on hover via the public CVE API.
 - [ ] Browser extension: one-click capture (screenshot region + page URL) filed straight into Mitigo as a draft finding.
-- [ ] More importers feeding the same 200-draft pipeline: Burp Suite XML, Nuclei JSONL, GitHub Dependabot alerts JSON.
-- [ ] Bulk asset import (CSV/JSON) with name, env, criticality and owner columns.
+- [x] More importers feeding the same 200-draft pipeline: Burp Suite XML, Nuclei JSONL, GitHub Dependabot alerts JSON.
+- [x] Bulk asset import (CSV/JSON) with name, env, criticality and owner columns.
 - [ ] Watchlist digest: follow products/vendors and get a weekly in-app summary of new CVEs and EPSS jumps for your stack (no email needed).
-- [ ] Comment housekeeping: edit or delete your own comments within a window, with edits visible in the report history.
+- [x] Comment housekeeping: edit or delete your own comments within a window, with edits visible in the report history.
 - [ ] Guest workspace portability: export/import the guest workspace as a JSON file, so it can move between browsers and devices.
 - [ ] Plain-language client summary: a jargon-light rendering of a report (business impact first) for forwarding to non-technical stakeholders.
-- [ ] Interactive API playground in API Center (try-it console using your own key) plus a generated `GET /api/openapi.json` spec.
+- [x] Interactive API playground in API Center (try-it console using your own key) plus a generated `GET /api/openapi.json` spec.
 - [ ] Reverse-proxy compose profile: Caddy (or Traefik) with automatic HTTPS in front of the app service for one-command public deployments.
 - [ ] Community templates directory: a `/templates` folder in the repo with starter finding templates and export presets users can copy into projects (pairs with the section 9 templates library).
 - [ ] Scale hygiene: virtualized report tables and lazy-loaded D3 graphs so 10k-finding projects stay smooth. Audit current rendering costs first.

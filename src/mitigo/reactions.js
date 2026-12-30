@@ -1,4 +1,4 @@
-export const REACTION_EMOJIS = ['👍', '❤️', '👀', '🎉']
+export const REACTION_EMOJIS = ['👍', '❤️', '👀', '🎉', '✅', '❌', '‼️']
 
 export function isAllowedReaction(emoji) {
   return REACTION_EMOJIS.includes(String(emoji || ''))

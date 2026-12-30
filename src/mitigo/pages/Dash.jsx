@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { useApp, slaDaysLeft, SEVS } from '../store.jsx'
 import { Card, Grid, Btn, Head, Table, SevPill, Chart, Heat, List, heatBuckets, download, refCell } from '../comps.jsx'
 import { Kpi, Donut, HBars, VBars, SEV_COLOR } from '../charts.jsx'
-import { dashboardMetrics, isOpen, attentionQueues, executiveSummary } from '../metrics.js'
+import { dashboardMetrics, isOpen, attentionQueues, executiveSummary, mttrTrends, slaBurndown, assetHeatmap, cweCoverage, dormantFindings, retestPassRate, periodCompare } from '../metrics.js'
 import { CumulativeChart } from '../tracker-viz.jsx'
 
 
@@ -284,7 +284,15 @@ export function Dashboard() {
 
 export function Analytics() {
   const ctx = useApp()
-  const closed = ctx.reports.filter(r => r.closedAt)
+  const live = ctx.reports.filter(r => !r.deletedAt)
+  const closed = live.filter(r => r.closedAt)
+  const trends = mttrTrends(live, { months: 6 })
+  const burndown = slaBurndown(live, ctx.rulesFor, { days: 30 })
+  const heat = assetHeatmap(live, (r) => ctx.assetName(r.assetId) !== '-' ? ctx.assetName(r.assetId) : (r.endpoint || 'Unassigned'))
+  const cwe = cweCoverage(live)
+  const dormant = dormantFindings(live, { days: 90 })
+  const retest = retestPassRate(live)
+  const compare = periodCompare(live, { days: 30 })
   const ttf = (sev) => {
     const rs = closed.filter(r => r.severity === sev)
     if (!rs.length) return ['-', ctx.rulesFor(ctx.projects[0]?.id || '').sla[sev] + ' days']
@@ -331,6 +339,29 @@ export function Analytics() {
               <div key={s} className={s === 'Critical' ? '' : 's'}>{ctx.reports.filter(r => r.severity === s).length} {s}<i /></div>
             ))}
           </div>
+        </Card>
+        <Card title="Mean time to close by month">
+          <Table cols={['Month', ...SEVS]} rows={trends.map(b => [b.month, ...SEVS.map(s => b.by[s] == null ? '-' : b.by[s] + 'd')])} />
+          <p className="m" style={{ fontSize: 12, marginTop: 6 }}>Average days from report to Closed, per severity. Dash means nothing closed that month.</p>
+        </Card>
+        <Card title="SLA burndown (last 30 days)">
+          <List items={burndown.slice(-7).map(b => `${b.day}: ${b.overdue} overdue`)} />
+          <p className="m" style={{ fontSize: 12, marginTop: 6 }}>Overdue open findings at each day-end. Falling is good.</p>
+        </Card>
+        <Card title="Findings by asset (heatmap data)">
+          <Table cols={['Asset', 'Open', 'Crit', 'High', 'Med']} rows={heat.map(h => [h.asset, h.total, h.bySeverity.Critical || 0, h.bySeverity.High || 0, h.bySeverity.Medium || 0])} />
+        </Card>
+        <Card title="CWE / OWASP coverage">
+          {cwe.length ? <List items={cwe.map(c => `${c.key}: ${c.count}`)} /> : <p className="m">No CWE or OWASP tags on findings yet.</p>}
+        </Card>
+        <Card title="Dormant findings (no activity 90+ days)">
+          {dormant.length ? <Table cols={['Ref', 'Title', 'Idle']} rows={dormant.slice(0, 8).map(r => [<Btn key="b" onClick={() => ctx.nav('report/' + r.id)}>{r.refId}</Btn>, r.title, r.idleDays + ' days'])} /> : <p className="m">Nothing is dormant. Nice.</p>}
+        </Card>
+        <Card title="Retest pass rate by assignee">
+          {retest.length ? <Table cols={['Assignee', 'Requested', 'Passed', 'Failed', 'Pass %']} rows={retest.map(r => [r.assigneeId ? ctx.userByName(r.assigneeId).name : 'Unassigned', r.requested, r.passed, r.failed, r.rate + '%'])} /> : <p className="m">No revalidation outcomes recorded yet.</p>}
+        </Card>
+        <Card title="This month vs last month">
+          <List items={[`New findings: ${compare.newCur} (was ${compare.newPrev})`, `Closed: ${compare.closedCur} (was ${compare.closedPrev})`, compare.newCur > compare.newPrev ? 'Influx is rising - check triage capacity.' : 'Influx is stable or falling.']} />
         </Card>
         <Card title="Cumulative timeline - reported vs closed (D3)" className="wide">
           <CumulativeChart reports={ctx.reports} />

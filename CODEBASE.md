@@ -24,7 +24,7 @@ A TanStack Start (SSR React) application for security finding management, plus a
 | `SECURITY.md` | responsible-disclosure policy (incl. out-of-scope list) + secure deployment checklist |
 | `deployment.md` | platform deploy guides (Docker, Firebase, Supabase/Cloudflare) |
 | `todo.md` | operator to-do list: domain purchase, DNS, dashboard configuration, go-live checks, future-feature roadmap |
-| `docs/GUIDE.md` | chronological change log paired with the in-app 145-topic guide |
+| `docs/GUIDE.md` | chronological change log paired with the in-app 151-topic guide |
 | `scripts/obfuscate.mjs` | post-build obfuscator for production client assets |
 
 ## Frontend (`src/mitigo`, plain JSX)
@@ -37,7 +37,7 @@ A TanStack Start (SSR React) application for security finding management, plus a
 | `api.js` | browser-side API client (`api.get/post/patch/del`, file download) |
 | `ui.jsx`, `ui2.jsx`, `advanced.jsx` | design-system primitives, cards, modals, charts |
 | `pages/*.jsx` | route pages: landing (`Auth.jsx`), dashboard, work/reports (with findings import), project admin, people, settings, templates, audit, notifications, docs viewer, exports, API center, tracker, terms/privacy, public status (`Status.jsx` at `/status`) |
-| `docs-content-a..e.js` | the 145-topic in-app guide data rendered to `/docs` |
+| `docs-content-a..e.js` | the 151-topic in-app guide data rendered to `/docs` |
 | `access.js`, `permissions.jsx`, `roles.js`, `lifecycle.js`, `workflow.jsx`, `details.js`, `files.js`, `rules.jsx`, `markdown.js`, `cvss.js`, `connectors.js`, `structured.jsx`, `importers.js`, `webhook-format.js`, `reactions.js` | shared pure logic, permissions, Markdown/CVSS/CVE helpers, SARIF/CSV importers, webhook payload formats (Slack/Teams/Discord/generic), comment reactions |
 | `netguard.js` | SSRF validation for webhook/backup outbound URLs |
 | `crypto.server.js` | server-only field encryption: scrypt-derived AES-256-GCM v2 ciphertexts + legacy decrypt, key-strength checks |

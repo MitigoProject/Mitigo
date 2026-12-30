@@ -267,8 +267,8 @@ export default function StoreProvider({ children }) {
         .then(out => { if (out?.user) { setUser(out.user); applyPrefsEffects(out.user.prefs) } })
     },
 
-    createProject({ name, description }) {
-      return run(a => a.post('/api/projects', { name, description }), 'Project created - you are its Project Manager')
+    createProject({ name, description, orgId }) {
+      return run(a => a.post('/api/projects', { name, description, orgId: orgId || '' }), 'Project created - you are its Project Manager')
         .then(out => { if (out?.id) nav('overview/' + out.id) })
     },
     openProject(pid) { nav('overview/' + pid) },
@@ -293,7 +293,8 @@ export default function StoreProvider({ children }) {
     setMemberStatus(memberId, status) { return run(a => a.patch(`/api/members/${memberId}`, { status }), status === 'suspended' ? 'Member suspended - access paused until reactivated' : 'Member reactivated') },
     updateProject(pid, patch) { return run(a => a.patch(`/api/projects/${pid}`, patch), 'Project saved') },
     transferOwnership(pid, userId) { return run(a => a.post(`/api/projects/${pid}/transfer`, { userId }), 'Ownership transferred - you are now Project Manager') },
-    deleteReport(r) { return run(a => a.del(`/api/reports/${r.id}`), 'Report deleted') },
+    deleteReport(r) { return run(a => a.del(`/api/reports/${r.id}`), 'Report moved to trash - restore it any time') },
+    restoreReport(r) { return run(a => a.post(`/api/reports/${r.id}/restore`, {}), 'Report restored from trash') },
 
     saveAsset(pid, asset) {
       const payload = {
@@ -324,7 +325,7 @@ export default function StoreProvider({ children }) {
         return out
       }, 'Report saved')
     },
-    addComment(r, text) { return run(a => a.post(`/api/reports/${r.id}/comments`, { text }), 'Message sent') },
+    addComment(r, text, opts = {}) { return run(a => a.post(`/api/reports/${r.id}/comments`, { text, kind: opts.kind || 'comment', parentId: opts.parentId || '' }), 'Message sent') },
     uploadFile(r, file) {
       return run(async a => {
         const dataUrl = await fileToB64(file)
@@ -370,9 +371,9 @@ export default function StoreProvider({ children }) {
     markAllRead() { return run(a => a.post('/api/notifications/read-all'), 'All notifications read') },
     markRead(id) { return api.post(`/api/notifications/${id}/read`).then(refetch).catch(() => {}) },
 
-    createApiKey(pid, name) {
+    createApiKey(pid, name, opts = {}) {
       return run(async a => {
-        const out = await a.post(`/api/projects/${pid}/keys`, { name })
+        const out = await a.post(`/api/projects/${pid}/keys`, { name, expiresAt: opts.expiresAt || '', scopes: opts.scopes || 'full', allowedIps: opts.allowedIps || '' })
         return out.token
       }).then(tok => { if (tok) say('Key created - copy it now, shown once'); return tok })
     },
@@ -394,6 +395,58 @@ export default function StoreProvider({ children }) {
 
     
     
+    editComment(r, cid, text) { return run(a => a.post(`/api/reports/${r.id}/comments/${cid}/edit`, { text }), 'Comment updated') },
+    deleteComment(r, cid) { return run(a => a.del(`/api/reports/${r.id}/comments/${cid}`), 'Comment deleted') },
+    addActionItem(r, title, owner) { return run(a => a.post(`/api/reports/${r.id}/actions`, { title, owner: owner || '' }), 'Action item added') },
+    watchProject(pid, watch) { return run(a => a.post(`/api/projects/${pid}/watchers`, { watch }), watch ? 'Watching this project - you will be notified about its reports' : 'Stopped watching this project') },
+    createShareLink(kind, payload) {
+      return run(async a => {
+        const out = kind === 'report'
+          ? await a.post(`/api/reports/${payload.report.id}/share`, { days: payload.days || 7 })
+          : await a.post(`/api/projects/${payload.pid}/share-links`, { kind: 'project', days: payload.days || 7 })
+        if (out?.url) navigator.clipboard?.writeText(out.url === '/share/' + out.token ? `${location.origin}${out.url}` : out.url).catch(() => {})
+        return out
+      }, 'Share link created and copied - it expires automatically')
+    },
+    revokeShareLink(id) { return run(a => a.del(`/api/share-links/${id}`), 'Share link revoked') },
+    listShareLinks(pid) { return api.get(`/api/projects/${pid}/share-links`).catch(() => ({ links: [] })) },
+    cloneProject(pid, name) { return run(a => a.post(`/api/projects/${pid}/clone`, { name: name || '' }), 'Project cloned - you are now its Project Manager') },
+    archiveProject(pid, archived) { return run(a => a.post(`/api/projects/${pid}/archive-toggle`, { archived }), archived ? 'Project archived' : 'Project unarchived') },
+    createOrg(name) { return run(a => a.post('/api/orgs', { name }), 'Organisation created') },
+    archiveOrg(id, archived) { return run(a => a.post(`/api/orgs/${id}/archive`, { archived }), archived ? 'Organisation archived' : 'Organisation restored') },
+    postAnnouncement(text, kind, projectId) { return run(a => a.post('/api/announcements', { text, kind: kind || 'info', projectId: projectId || '' }), 'Announcement posted') },
+    sendProjectDigest(pid) { return run(a => a.post(`/api/projects/${pid}/digest/send`, {}), 'Digest sent') },
+    testMyDigest() { return run(a => a.post('/api/me/digest/test', {}), 'Test digest sent') },
+    webhookDeliveries(pid, hookId) { return api.get(`/api/projects/${pid}/webhooks/${hookId}/deliveries`).catch(() => ({ deliveries: [] })) },
+    reportVersions(pid, ref) { return api.get(`/api/projects/${pid}/reports/${encodeURIComponent(ref)}/versions`).catch(() => ({ versions: [] })) },
+    snapshotVersion(r) { return run(a => a.post(`/api/reports/${r.id}/versions`, {}), 'Version snapshot saved') },
+    async downloadCompliance(pid, framework) {
+      try {
+        const out = await api.get(`/api/projects/${pid}/compliance/${framework}`)
+        const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(blob); a.download = `mitigo-evidence-${framework}.json`; a.click()
+        setTimeout(() => URL.revokeObjectURL(a.href), 3000)
+        say(`Evidence pack downloaded (${framework})`)
+      } catch (e) { say(e.message || 'Evidence pack failed', true) }
+    },
+    async myLoginHistory() {
+      try { const out = await api.get('/api/me/login-history'); return out.events || [] } catch { return [] }
+    },
+    async exportMyData() {
+      try {
+        const out = await api.post('/api/me/export', {})
+        const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' })
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(blob); a.download = 'mitigo-my-data.json'; a.click()
+        setTimeout(() => URL.revokeObjectURL(a.href), 3000)
+        say('Your data export downloaded')
+      } catch (e) { say(e.message || 'Export failed', true) }
+    },
+    deleteMyAccount(confirm) { return run(a => a.post('/api/me/delete', { confirm }), 'Deletion requested') },
+    passkeyStatus() { return api.get('/api/passkeys').catch(() => ({ enabled: false })) },
+    openApiSpec() { return api.get('/api/openapi.json').catch(() => null) },
+
     lookupCve(id) {
       return api.get(`/api/connectors/cve/${encodeURIComponent(String(id || '').trim())}`)
         .catch(e => { say(e.message || 'CVE lookup failed', true); return null })
@@ -411,8 +464,9 @@ export default function StoreProvider({ children }) {
     set searchQ(v) { searchRef.current = v },
     projects: data?.projects || [], reports: data?.reports || [], assets: data?.assets || [],
     members: data?.members || [], invites: data?.invites || [], audit: data?.audit || [], roles: data?.roles || {},
-    notifications: data?.notifications || [], watchedIds: data?.watchedIds || [], apiKeys: (data?.apiKeys || []).map(k => ({ ...k, createdAt: k.created_at, lastUsedAt: k.last_used_at })),
+    notifications: data?.notifications || [], watchedIds: data?.watchedIds || [], apiKeys: (data?.apiKeys || []).map(k => ({ ...k, createdAt: k.created_at, lastUsedAt: k.last_used_at, expiresAt: k.expires_at, allowedIps: k.allowed_ips })),
     webhooks: data?.webhooks || [], backupConnections,
+    organizations: data?.organizations || [], announcements: data?.announcements || [], watchedProjectIds: data?.watchedProjectIds || [],
     users, userByName, projectOf, memberOf, rolePermsFor, can,
     reportsIn, reportByRef, assetsIn, rulesFor, unread, assetName, projectMembers,
     ...actions

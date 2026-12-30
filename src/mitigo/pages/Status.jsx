@@ -8,7 +8,20 @@ export function Status() {
     try {
       const r = await fetch('/api/public/health', { headers: { Accept: 'application/json' } })
       if (!r.ok) throw new Error(`HTTP ${r.status}`)
-      setData(await r.json())
+      const live = await r.json()
+      try {
+        const hr = await fetch('/api/public/health-history', { headers: { Accept: 'application/json' } })
+        if (hr.ok) {
+          const hist = await hr.json()
+          for (const [name, s] of Object.entries(hist.services || {})) {
+            if (s.uptimePct != null && (live.services?.[name]?.uptimePct == null || s.samples?.length > 30)) {
+              if (live.services?.[name]) live.services[name] = { ...live.services[name], uptimePct: s.uptimePct }
+            }
+          }
+          live.persisted = true
+        }
+      } catch { /* in-memory history only */ }
+      setData(live)
       setErr('')
     } catch (e) {
       setErr('Could not reach the health endpoint: ' + e.message)
@@ -48,7 +61,7 @@ export function Status() {
               <span className="m" style={{ minWidth: 110, textAlign: 'right' }}>{s.uptimePct != null ? `${Number(s.uptimePct).toFixed(1)}% uptime` : '-'}</span>
             </div>
           ))}
-          <p className="m" style={{ fontSize: 12, marginTop: 10 }}>Uptime is measured from in-process probes since this server started (last 30 samples per check). Point your own monitor at <code>/api/public/health</code> for external history.</p>
+          <p className="m" style={{ fontSize: 12, marginTop: 10 }}>Uptime is measured from probes persisted in the database when available (otherwise in-process samples since this server started). Point your own monitor at <code>/api/public/health</code> for external history.</p>
         </Card>
       </Grid>
     </>

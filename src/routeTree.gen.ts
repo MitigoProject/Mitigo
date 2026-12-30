@@ -30,6 +30,7 @@ import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as AppAssetsChar123IdChar125RouteImport } from './routes/_app.assets.{-$id}'
 import { Route as AppAuditChar123IdChar125RouteImport } from './routes/_app.audit.{-$id}'
 import { Route as AppEditorChar123IdChar125RouteImport } from './routes/_app.editor.{-$id}'
@@ -149,6 +150,11 @@ const InviteTokenRoute = InviteTokenRouteImport.update({
   path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ShareTokenRoute = ShareTokenRouteImport.update({
+  id: '/share/$token',
+  path: '/share/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AppAssetsChar123IdChar125Route =
   AppAssetsChar123IdChar125RouteImport.update({
     id: '/assets/{-$id}',
@@ -254,6 +260,7 @@ export interface FileRoutesByFullPath {
   '/api/$': typeof ApiSplatRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/share/$token': typeof ShareTokenRoute
   '/assets/{-$id}': typeof AppAssetsChar123IdChar125Route
   '/audit/{-$id}': typeof AppAuditChar123IdChar125Route
   '/editor/{-$id}': typeof AppEditorChar123IdChar125Route
@@ -290,6 +297,7 @@ export interface FileRoutesByTo {
   '/api/$': typeof ApiSplatRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/share/$token': typeof ShareTokenRoute
   '/assets/{-$id}': typeof AppAssetsChar123IdChar125Route
   '/audit/{-$id}': typeof AppAuditChar123IdChar125Route
   '/editor/{-$id}': typeof AppEditorChar123IdChar125Route
@@ -328,6 +336,7 @@ export interface FileRoutesById {
   '/api/$': typeof ApiSplatRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/share/$token': typeof ShareTokenRoute
   '/_app/assets/{-$id}': typeof AppAssetsChar123IdChar125Route
   '/_app/audit/{-$id}': typeof AppAuditChar123IdChar125Route
   '/_app/editor/{-$id}': typeof AppEditorChar123IdChar125Route
@@ -366,6 +375,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/auth/callback'
     | '/invite/$token'
+    | '/share/$token'
     | '/assets/{-$id}'
     | '/audit/{-$id}'
     | '/editor/{-$id}'
@@ -402,6 +412,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/auth/callback'
     | '/invite/$token'
+    | '/share/$token'
     | '/assets/{-$id}'
     | '/audit/{-$id}'
     | '/editor/{-$id}'
@@ -439,6 +450,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/auth/callback'
     | '/invite/$token'
+    | '/share/$token'
     | '/_app/assets/{-$id}'
     | '/_app/audit/{-$id}'
     | '/_app/editor/{-$id}'
@@ -466,6 +478,7 @@ export interface RootRouteChildren {
   ApiSplatRoute: typeof ApiSplatRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   InviteTokenRoute: typeof InviteTokenRoute
+  ShareTokenRoute: typeof ShareTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -615,6 +628,13 @@ declare module '@tanstack/react-router' {
       path: '/invite/$token'
       fullPath: '/invite/$token'
       preLoaderRoute: typeof InviteTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/share/$token': {
+      id: '/share/$token'
+      path: '/share/$token'
+      fullPath: '/share/$token'
+      preLoaderRoute: typeof ShareTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/assets/{-$id}': {
@@ -788,6 +808,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiSplatRoute: ApiSplatRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   InviteTokenRoute: InviteTokenRoute,
+  ShareTokenRoute: ShareTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

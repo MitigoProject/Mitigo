@@ -69,25 +69,31 @@ export function adjacencyOf(links) {
 
 
 
-export function addBusinessDays(ms, n) {
+const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const isBusinessDay = (t, holidays) => {
+  const dow = new Date(t).getDay()
+  if (dow === 0 || dow === 6) return false
+  if (holidays && holidays.length && holidays.includes(dayKey(t))) return false
+  return true
+}
+
+export function addBusinessDays(ms, n, holidays = []) {
   let t = ms
   let added = 0
   while (added < n) {
     t += DAY
-    const dow = new Date(t).getDay()
-    if (dow !== 0 && dow !== 6) added++
+    if (isBusinessDay(t, holidays)) added++
   }
   return t
 }
-export function businessDaysBetween(fromMs, toMs) {
+export function businessDaysBetween(fromMs, toMs, holidays = []) {
   const dayStart = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime() }
   const a = dayStart(fromMs), b = dayStart(toMs)
   if (a === b) return 0
   const step = b > a ? DAY : -DAY
   let count = 0
   for (let t = a + step; step > 0 ? t <= b : t >= b; t += step) {
-    const dow = new Date(t).getDay()
-    if (dow !== 0 && dow !== 6) count += step > 0 ? 1 : -1
+    if (isBusinessDay(t, holidays)) count += step > 0 ? 1 : -1
   }
   return count
 }

@@ -18,6 +18,9 @@ describe("comment reactions", () => {
   it("rejects emojis outside the allowlist and junk rows", () => {
     expect(isAllowedReaction("🔥")).toBe(false);
     expect(isAllowedReaction("❤️")).toBe(true);
+    expect(isAllowedReaction("✅")).toBe(true);
+    expect(isAllowedReaction("❌")).toBe(true);
+    expect(isAllowedReaction("‼️")).toBe(true);
     expect(toggleReaction([], "u1", "🔥")).toEqual([]);
     expect(normalizeReactions([{ userId: "u1", emoji: "🔥" }, null, { emoji: "👍" }])).toEqual([]);
     expect(normalizeReactions(undefined)).toEqual([]);

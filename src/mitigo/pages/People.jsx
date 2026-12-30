@@ -174,7 +174,7 @@ export function Rules({ param }) {
   const ctx = useApp()
   const pid = param || ctx.projects[0]?.id
   const [rules, setRules] = useState(() => structuredClone(ctx.rulesFor(pid)))
-  const [basic, setBasic] = useState(() => ({ name: ctx.projectOf(pid)?.name || '', description: ctx.projectOf(pid)?.description || '', prefix: ctx.projectOf(pid)?.prefix || '' }))
+  const [basic, setBasic] = useState(() => ({ name: ctx.projectOf(pid)?.name || '', description: ctx.projectOf(pid)?.description || '', prefix: ctx.projectOf(pid)?.prefix || '', orgId: ctx.projectOf(pid)?.orgId || '' }))
   const [transferTo, setTransferTo] = useState('')
   if (!ctx.projectOf(pid)) return <NotFound />
   if (!ctx.can('edit_rules', pid)) return <Denied />
@@ -191,6 +191,7 @@ export function Rules({ param }) {
           <F label="Project name" value={basic.name} onChange={setB('name')} />
           <TA label="Description" value={basic.description} onChange={setB('description')} />
           <F label="Finding reference prefix (MTG → MTG-0001)" value={basic.prefix} onChange={v => setB('prefix')(v.toUpperCase())} />
+          <Sel label="Organisation" value={basic.orgId || ''} onChange={setB('orgId')} options={['|No organisation', ...(ctx.organizations || []).map(o => o.id + '|' + o.name + (o.archived ? ' (archived)' : ''))]} />
           <Btn kind="pri" onClick={() => ctx.updateProject(pid, basic)}>Save basics</Btn>
           <p className="m" style={{ fontSize: 12, marginTop: 8 }}>The prefix applies to findings created from now on; existing references keep theirs.</p>
         </Card>
@@ -210,6 +211,7 @@ export function Rules({ param }) {
           <Sel label="Severity scheme" value={rules.scheme} onChange={set('scheme')} options={['CVSS 4.0', 'CVSS 3.1']} />
           <ChkOne label="Warn before the SLA breach (assignee and managers)" checked={!!rules.slaWarn} onChange={v => setRules(o => ({ ...o, slaWarn: v }))} />
           <F label="Warn when this many days are left" type="number" value={rules.slaWarnDays ?? 2} onChange={v => setRules(o => ({ ...o, slaWarnDays: Number(v) || 0 }))} />
+          <TA label="SLA holidays (YYYY-MM-DD, comma separated - skipped when business-day SLA is on)" value={(rules.slaHolidays || []).join(', ')} onChange={v => setRules(o => ({ ...o, slaHolidays: v.split(/[\s,]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x)) }))} placeholder="2026-12-25, 2026-01-01" />
         </Card>
         <Card title="Reporting">
           <div style={{ display: 'grid', gap: 6, marginBottom: 12 }}>
@@ -232,11 +234,18 @@ export function Rules({ param }) {
             <ChkOne label="Notify on status change" checked={rules.notifyStatus} onChange={v => setRules(o => ({ ...o, notifyStatus: v }))} />
           </div>
           <Sel label="Who can approve closure" value={rules.approveBy} onChange={set('approveBy')} options={['Project Manager', 'Owner', 'Pentester']} />
+          <F label="Approvals needed to close (quorum)" type="number" value={rules.approvalQuorum ?? 1} onChange={v => setRules(o => ({ ...o, approvalQuorum: Math.max(1, Number(v) || 1) }))} />
+          <F label="Critical findings: minimum evidence size in MB before closure (0 = off)" type="number" value={rules.criticalEvidenceMb ?? 0} onChange={v => setRules(o => ({ ...o, criticalEvidenceMb: Number(v) || 0 }))} />
+          <p className="m" style={{ fontSize: 12 }}>With a quorum above 1, approvers click Approve once each; the finding closes when enough distinct approvers have approved. Rejection resets the count.</p>
         </Card>
         <Card title="Advanced - limits and integrations">
           <F label="Max attachment size in MB (0 = 2 MB)" type="number" value={rules.maxFileSizeMb ?? 2} onChange={v => setRules(o => ({ ...o, maxFileSizeMb: Number(v) || 0 }))} />
           <F label="Max attachments per finding (0 = 10)" type="number" value={rules.maxFilesPerReport ?? 10} onChange={v => setRules(o => ({ ...o, maxFilesPerReport: Number(v) || 0 }))} />
           <F label="Retention guidance in days (0 = keep everything)" type="number" value={rules.retentionDays ?? 0} onChange={v => setRules(o => ({ ...o, retentionDays: Number(v) || 0 }))} />
+          <F label="Warn about drafts untouched for this many days (0 = off)" type="number" value={rules.staleDraftDays ?? 0} onChange={v => setRules(o => ({ ...o, staleDraftDays: Number(v) || 0 }))} />
+          <F label="Auto-delete Closed findings this many days after closure (0 = off)" type="number" value={rules.retentionClosedDays ?? 0} onChange={v => setRules(o => ({ ...o, retentionClosedDays: Number(v) || 0 }))} />
+          <F label="Auto-delete audit rows older than this many days (0 = off)" type="number" value={rules.retentionAuditDays ?? 0} onChange={v => setRules(o => ({ ...o, retentionAuditDays: Number(v) || 0 }))} />
+          <F label="Maintenance window until (pauses edits for non-managers)" type="datetime-local" value={rules.maintenanceUntil ? String(rules.maintenanceUntil).slice(0, 16) : ''} onChange={v => setRules(o => ({ ...o, maintenanceUntil: v || '' }))} />
           <div style={{ display: 'grid', gap: 6 }}>
             <ChkOne label="Allow project API keys (mtg_…)" checked={rules.allowApiKeys !== false} onChange={v => setRules(o => ({ ...o, allowApiKeys: v }))} />
             <ChkOne label="Allow outgoing webhooks" checked={rules.allowWebhooks !== false} onChange={v => setRules(o => ({ ...o, allowWebhooks: v }))} />
@@ -245,6 +254,25 @@ export function Rules({ param }) {
             Turning API keys off immediately invalidates every key for this project (session users are unaffected).
             Attachment limits are enforced on upload; retention guidance is stamped into exports and backups so your deletion jobs can use it.
           </p>
+        </Card>
+        <Card title="Organisation, branding, digests and compliance">
+          <F label="Auto-join this project for verified accounts from this email domain (e.g. acme.com)" value={rules.autoJoinDomain || ''} onChange={v => setRules(o => ({ ...o, autoJoinDomain: v.trim().toLowerCase() }))} placeholder="acme.com" />
+          <F label="Public landing page URL (shown on the project page)" value={rules.landingPage || ''} onChange={v => setRules(o => ({ ...o, landingPage: v }))} placeholder="https://acme.com/security" />
+          <TA label="Custom workflow statuses (comma separated, in addition to the standard side exits)" value={(rules.customStatuses || []).join(', ')} onChange={v => setRules(o => ({ ...o, customStatuses: v.split(',').map(x => x.trim()).filter(Boolean) }))} />
+          <F label="Project tags (comma separated)" value={(rules.tags || []).join(', ')} onChange={v => setRules(o => ({ ...o, tags: v.split(',').map(x => x.trim()).filter(Boolean) }))} />
+          <F label="Digest / report branding name" value={rules.branding?.name || ''} onChange={v => setRules(o => ({ ...o, branding: { ...(o.branding || {}), name: v } }))} placeholder="Acme Security" />
+          <F label="Branding accent colour (CSS colour)" value={rules.branding?.color || ''} onChange={v => setRules(o => ({ ...o, branding: { ...(o.branding || {}), color: v } }))} placeholder="#7c3aed" />
+          <F label="Branding footer line" value={rules.branding?.footer || ''} onChange={v => setRules(o => ({ ...o, branding: { ...(o.branding || {}), footer: v } }))} />
+          <F label="Logo URL (https)" value={rules.branding?.logoUrl || ''} onChange={v => setRules(o => ({ ...o, branding: { ...(o.branding || {}), logoUrl: v } }))} placeholder="https://acme.com/logo.svg" />
+          <F label="Executive digest recipient email" value={rules.digest?.to || ''} onChange={v => setRules(o => ({ ...o, digest: { ...(o.digest || {}), to: v } }))} placeholder="ciso@acme.com" />
+          <Sel label="Digest cadence (sent by the server scheduler / Send now)" value={rules.digest?.every || ''} onChange={v => setRules(o => ({ ...o, digest: { ...(o.digest || {}), every: v } }))} options={['|Off', 'weekly|Weekly', 'monthly|Monthly']} />
+          <div className="row" style={{ marginTop: 10 }}>
+            <Btn onClick={() => ctx.sendProjectDigest(pid)}>Send digest now</Btn>
+            <Btn onClick={() => ctx.downloadCompliance(pid, 'soc2')}>SOC 2 evidence</Btn>
+            <Btn onClick={() => ctx.downloadCompliance(pid, 'iso27001')}>ISO 27001 evidence</Btn>
+            <Btn onClick={() => ctx.downloadCompliance(pid, 'pci')}>PCI evidence</Btn>
+          </div>
+          <p className="m" style={{ fontSize: 12, marginTop: 8 }}>Digests need a mailer on the server (SMTP or Resend env vars - see the deployment guide). Evidence packs map live findings and audit rows to framework controls.</p>
         </Card>
         <DeepWorkflowCard rules={rules} setRules={setRules} />
         <CustomFieldsCard rules={rules} setRules={setRules} />
@@ -259,6 +287,7 @@ export function Rules({ param }) {
             Archived projects reject changes to findings and assets with a clear message. Members, these settings and backups keep working, so unarchiving is one save away.
           </p>
         </Card>
+        <ShareLinksCard pid={pid} />
       </Grid>
       <Btn kind="pri" onClick={() => ctx.saveRules(pid, rules)}>Save project settings</Btn>
       <p className="m" style={{ marginTop: 10, fontSize: 12.5 }}>
@@ -563,6 +592,9 @@ export function Profile() {
 export function Settings() {
   const ctx = useApp()
   const [keyName, setKeyName] = useState('')
+  const [keyExpires, setKeyExpires] = useState('')
+  const [keyScope, setKeyScope] = useState('full')
+  const [keyIps, setKeyIps] = useState('')
   const [hookUrl, setHookUrl] = useState('')
   const [hookEvents, setHookEvents] = useState(['status change', 'closure'])
   const [hookFormat, setHookFormat] = useState('generic')
@@ -582,6 +614,9 @@ export function Settings() {
             <ChkOne label="Mentions" checked={ctx.user.prefs.mentions !== false} onChange={v => ctx.setPrefs({ mentions: v })} />
             <ChkOne label="Assignments" checked={ctx.user.prefs.assignments !== false} onChange={v => ctx.setPrefs({ assignments: v })} />
             <ChkOne label="SLA warnings" checked={ctx.user.prefs.sla !== false} onChange={v => ctx.setPrefs({ sla: v })} />
+            <ChkOne label="Also email me notifications" checked={ctx.user.prefs.email === true} onChange={v => ctx.setPrefs({ email: v })} />
+            <Sel label="Email digest frequency" value={ctx.user.prefs.digestFreq || ''} onChange={v => ctx.setPrefs({ digestFreq: v || '' })}
+              options={['|Immediately (per event)', 'daily|Daily digest', 'weekly|Weekly digest (via server scheduler)', 'off|Off']} />
           </div>
         </Card>
         <Card title="Appearance">
@@ -590,16 +625,20 @@ export function Settings() {
         <AdvancedUserCard />
         <SecurityCard />
         <AccountsCard />
+        <LoginHistoryCard />
         <Card title="API keys">
           <F label="Key name" value={keyName} onChange={setKeyName} />
+          <F label="Expires (optional)" type="date" value={keyExpires} onChange={setKeyExpires} />
+          <Sel label="Scope" value={keyScope} onChange={setKeyScope} options={['full|Full access (project endpoints)', 'read|Read only', 'comment|Read + comment']} />
+          <F label="Allowed IPs (comma separated, blank = any)" value={keyIps} onChange={setKeyIps} placeholder="203.0.113.10, 198.51.100.4" />
           <div className="row" style={{ marginBottom: 12 }}>
-            <Btn onClick={async () => { const t = await ctx.createApiKey(pid, keyName); if (t) { setNewKey(t); setKeyName('') } }}>Create API key</Btn>
+            <Btn onClick={async () => { const t = await ctx.createApiKey(pid, keyName, { expiresAt: keyExpires ? new Date(keyExpires + 'T23:59:59').toISOString() : '', scopes: keyScope, allowedIps: keyIps }); if (t) { setNewKey(t); setKeyName('') } }}>Create API key</Btn>
             <Btn onClick={() => setShowApi(true)}>API docs</Btn>
             <Btn go="api-center">API &amp; health page</Btn>
           </div>
           {newKey && <p style={{ color: 'var(--lime)', fontSize: 13, marginBottom: 10 }}>Copy now, shown once: <code>{newKey}</code></p>}
-          {!!ctx.apiKeys.length && <Table cols={['Name', 'Key', 'Created', 'Last used', '']}
-            rows={ctx.apiKeys.map(k => [k.name, <code key="c">{k.prefix}…</code>, new Date(k.createdAt).toLocaleDateString('en-GB'), k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleDateString('en-GB') : 'Never',
+          {!!ctx.apiKeys.length && <Table cols={['Name', 'Key', 'Scope', 'Expires', 'Created', 'Last used', '']}
+            rows={ctx.apiKeys.map(k => [k.name, <code key="c">{k.prefix}…</code>, k.scopes || 'full', k.expiresAt ? new Date(k.expiresAt).toLocaleDateString('en-GB') : 'Never', new Date(k.createdAt).toLocaleDateString('en-GB'), k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleDateString('en-GB') : 'Never',
               <Btn key="b" className="danger" onClick={() => ctx.revokeApiKey(k.id)}>Revoke</Btn>])} />}
           <hr className="sep" />
           <F label="Webhook URL" value={hookUrl} onChange={setHookUrl} placeholder="https://hooks.example.com/mitigo" />
@@ -637,7 +676,10 @@ export function Settings() {
         <Card title="Danger zone">
           <div className="row">
             <Btn onClick={() => { download('mitigo-my-data.json', JSON.stringify(ctx.data, (key, value) => key === 'creds' || key === 'token' ? undefined : value, 2), 'application/json'); ctx.say('Your data exported as JSON') }}>Export my data</Btn>
+            <Btn onClick={() => ctx.exportMyData()}>Server-side export</Btn>
+            <Btn onClick={() => ctx.testMyDigest()}>Send test digest</Btn>
             <Btn onClick={() => ctx.signOut()}>Sign out</Btn>
+            <Btn className="danger" onClick={() => { const c = prompt('Delete your account? Type DELETE to flag it for an admin to complete.'); if (c) ctx.deleteMyAccount(c) }}>Request account deletion</Btn>
           </div>
         </Card>
       </Grid>
@@ -660,6 +702,44 @@ export function Settings() {
         </Modal>
       )}
     </>
+  )
+}
+
+function ShareLinksCard({ pid }) {
+  const ctx = useApp()
+  const [links, setLinks] = React.useState([])
+  const load = () => ctx.listShareLinks(pid).then(r => setLinks(r.links || [])).catch(() => {})
+  React.useEffect(() => { load() }, [pid])
+  return (
+    <Card title="Share links">
+      <p className="m" style={{ fontSize: 12.5, marginBottom: 10 }}>Expiring read-only links for clients and auditors. Tokens are stored hashed; a link shows only a sanitised summary (no comments, files or credentials) and stops working at expiry or on revoke.</p>
+      <div className="row" style={{ marginBottom: 10 }}>
+        <Btn onClick={async () => { await ctx.createShareLink('project', { pid, days: 7 }); load() }}>Create project link (7 days)</Btn>
+      </div>
+      {links.length === 0 ? <p className="m">No share links yet. Report-level links can be created from any finding page (Share link button).</p> : (
+        <Table cols={['Scope', 'Target', 'Expires', 'Created', '']}
+          rows={links.map(l => [l.scope || l.kind, (l.report_id || l.refId) ? (l.report_id || l.refId) : 'Whole project', (l.expires_at || l.expiresAt) ? new Date(l.expires_at || l.expiresAt).toLocaleDateString('en-GB') : '-', (l.created_at || l.createdAt) ? new Date(l.created_at || l.createdAt).toLocaleDateString('en-GB') : '-',
+            <Btn key="r" className="danger" onClick={async () => { await ctx.revokeShareLink(l.id); load() }}>Revoke</Btn>])} />
+      )}
+    </Card>
+  )
+}
+
+function LoginHistoryCard() {
+  const ctx = useApp()
+  const [events, setEvents] = React.useState([])
+  const [pass, setPass] = React.useState(null)
+  React.useEffect(() => { ctx.myLoginHistory().then(setEvents).catch(() => {}); ctx.passkeyStatus().then(setPass).catch(() => {}) }, [])
+  return (
+    <Card title="Recent sign-ins and passkeys">
+      {pass && <p className="m" style={{ marginBottom: 8 }}>{pass.enabled ? 'Passkeys are enabled for this deployment - look for the passkey button on the sign-in page.' : 'Passkeys: not enabled on this deployment. Enable WebAuthn in Supabase Auth (Dashboard → Authentication) and set MITIGO_PASSKEYS=true on the server.'}</p>}
+      {events.length === 0 ? <p className="m">No sign-in history recorded yet (history starts recording once the login-events table migration is applied).</p> : (
+        <Table cols={['When', 'Event', 'Device / browser']} rows={events.slice(0, 10).map(e => [new Date(e.at || e.created_at).toLocaleString('en-GB'), e.kind || 'sign-in', e.ua || e.device_name || 'This browser'])} />
+      )}
+      <div className="row" style={{ marginTop: 10 }}>
+        <Btn onClick={() => ctx.signOutEverywhere()}>Sign out everywhere</Btn>
+      </div>
+    </Card>
   )
 }
 

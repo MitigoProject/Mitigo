@@ -1,5 +1,8 @@
 # Mitigo
 
+[![CI](https://github.com/alham-rizvi/swift-shield-launchpad/actions/workflows/ci.yml/badge.svg)](https://github.com/alham-rizvi/swift-shield-launchpad/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+
 **Report, fix, retest, close.** A vulnerability management workspace for
 pentesters, developers, and project managers: Markdown findings with CVSS
 3.1/4.0 scoring, live CVE intelligence (OSV, CISA KEV, NVD), D3 graph and

@@ -1,0 +1,61 @@
+# Changelog
+
+All notable changes to Mitigo are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
+aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Trash and restore for reports and projects, with automatic version
+  snapshots on delete and manual snapshots from the report page.
+- Approval quorum for closures, threaded comments, internal notes, comment
+  editing/deletion, action items, and creator-or-manager share links with
+  expiry (new public `/share/:token` page).
+- Project watchers, organisations, workspace announcements (banner in the
+  app shell), project cloning and archiving.
+- API key expiry, scopes (full/read/comment) and per-key IP allowlist.
+- Hash-chained audit log, webhook delivery log with per-attempt records,
+  and an `audit` webhook event for SIEM forwarding.
+- Login history, server-side account export, and self-service deletion
+  requests.
+- SMTP/Resend mailer with per-user email notification preferences and
+  on-demand user/project digests.
+- Compliance evidence packs (SOC 2, ISO 27001, PCI) generated from live
+  data in Project settings.
+- Burp XML, Nuclei JSONL and Dependabot alerts importers, plus bulk asset
+  CSV import.
+- Analytics: MTTR trends, SLA burndown, asset heatmap data, CWE coverage,
+  dormant findings, retest pass rates, period comparison, and duplicate
+  suggestions on the report page.
+- Holiday-aware business-day SLAs, stale-draft reminders, retention
+  auto-deletion, and per-project maintenance windows.
+- OpenAPI 3.1 document at `/api/openapi.json` with a playground in the API
+  Center. Persisted health-probe history behind the status page.
+- Open-source readiness: MIT licence, contribution guide, code of conduct,
+  issue/PR templates, Dependabot, and CI.
+
+### Fixed
+
+- Webhook delivery no longer follows redirects blindly: each redirect hop
+  is re-validated against the SSRF guard before fetching.
+- @mention handling in comments (profile lookup bug) and stricter
+  permission checks on share links and announcements.
+
+### Operator actions required
+
+- Apply migrations `0007_indexes.sql`, `0008_feature_tables.sql` and
+  `0009_columns.sql` (plus `0003`-`0006` if not yet applied). The app
+  degrades gracefully until they are applied.
+- Optional: set `MITIGO_SMTP_*` (or `MITIGO_RESEND_API_KEY`) and
+  `MITIGO_MAIL_FROM` to enable email; set `MITIGO_PASSKEYS=true` after
+  enabling WebAuthn in Supabase Auth.
+
+## [0.1.0] - 2026-12-30
+
+First public development baseline: vulnerability tracker with CVSS scoring,
+CVE intelligence (OSV, KEV, EPSS, NVD), workflow rules, SLA escalation,
+webhooks with HMAC signing, encrypted backup destinations, guest mode,
+Firebase standalone build, and Docker deployment. See `docs/GUIDE.md` for
+the full feature history.
