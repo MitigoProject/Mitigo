@@ -91,6 +91,7 @@ function Header() {
               <Btn go="search" kind={on('search')}>Search</Btn>
               <Btn go="settings" kind={on('settings')}>Settings</Btn>
               <Btn go="profile" kind={on('profile')}>Profile</Btn>
+              <Btn go="api-center" kind={on('api-center')}>API &amp; health</Btn>
               <div className="sep" />
               <Btn go="docs" kind={on('docs')}>Guide</Btn>
               <a className="btnlink" href="/public">Public projects</a>

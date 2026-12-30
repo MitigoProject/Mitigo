@@ -190,6 +190,53 @@ export const guestFileBlob = (fileId) => {
 }
 
 let kevCache = { at: 0, vulns: [] }
+let guestHealthSamples = []
+let guestHealthLast = 0
+const guestProbe = async (url) => {
+  const t0 = Date.now()
+  try {
+    const ctl = new AbortController()
+    const timer = setTimeout(() => ctl.abort(), 5000)
+    const r = await fetch(url, { signal: ctl.signal })
+    clearTimeout(timer)
+    return { ok: r.status < 500, ms: Date.now() - t0, status: r.status }
+  } catch {
+    return { ok: false, ms: Date.now() - t0, status: 0 }
+  }
+}
+async function guestHealth(probe) {
+  if (probe && Date.now() - guestHealthLast > 5000) {
+    const t0 = Date.now()
+    let dbOk = false
+    try {
+      localStorage.setItem('mitigo-health-probe', '1')
+      localStorage.removeItem('mitigo-health-probe')
+      dbOk = true
+    } catch { }
+    const [osv, nvd] = await Promise.all([
+      guestProbe('https://api.osv.dev/v1/vulns/CVE-2024-3094'),
+      guestProbe('https://services.nvd.nist.gov/rest/json/cves/2.0?resultsPerPage=1'),
+    ])
+    guestHealthSamples.push({ at: new Date().toISOString(), services: { database: { ok: dbOk, ms: Date.now() - t0, status: dbOk ? 200 : 0 }, osv, nvd } })
+    if (guestHealthSamples.length > 120) guestHealthSamples.splice(0, guestHealthSamples.length - 120)
+    guestHealthLast = Date.now()
+  }
+  const services = {}
+  for (const name of ['database', 'osv', 'nvd']) {
+    const series = guestHealthSamples.map(s => s.services[name]).filter(Boolean)
+    const last = series[series.length - 1] || { ok: false, ms: 0, status: 0 }
+    services[name] = {
+      ok: last.ok, ms: last.ms,
+      uptimePct: series.length ? Math.round((series.filter(s => s.ok).length / series.length) * 1000) / 10 : null,
+      samples: series.slice(-30).map(s => ({ ok: s.ok, ms: s.ms, status: s.status || 0 })),
+    }
+  }
+  return {
+    status: Object.values(services).every(s => s.ok) ? 'operational' : 'degraded',
+    at: guestHealthSamples.length ? guestHealthSamples[guestHealthSamples.length - 1].at : null,
+    services, guest: true,
+  }
+}
 async function guestConnector(method, path, params) {
   const { normCveId, isCveId, mapOsvVuln, mapNvdCve, findKev } = await loadConnectors()
   if (method === 'GET' && path.startsWith('/api/connectors/cve/')) {
@@ -238,6 +285,7 @@ export async function guestRequest(method, url, body = {}) {
     if (out) return out
     throw new Error('Not found')
   }
+  if (method === 'GET' && path === '/api/health') return guestHealth(parsed.searchParams.get('probe') === '1')
   if (method === 'POST' && path === '/api/auth/signout-everywhere') { clearGuestSession(); return { ok: true } }
 
   const sess = getGuestSession()

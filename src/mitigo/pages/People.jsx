@@ -587,6 +587,7 @@ export function Settings() {
           <div className="row" style={{ marginBottom: 12 }}>
             <Btn onClick={async () => { const t = await ctx.createApiKey(pid, keyName); if (t) { setNewKey(t); setKeyName('') } }}>Create API key</Btn>
             <Btn onClick={() => setShowApi(true)}>API docs</Btn>
+            <Btn go="api-center">API &amp; health page</Btn>
           </div>
           {newKey && <p style={{ color: 'var(--lime)', fontSize: 13, marginBottom: 10 }}>Copy now, shown once: <code>{newKey}</code></p>}
           {!!ctx.apiKeys.length && <Table cols={['Name', 'Key', 'Created', '']}
