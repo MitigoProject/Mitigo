@@ -40,8 +40,7 @@ settings decide who may move a finding at each step.
 
 |                                                                                                                                                                                          |                                                                                                                                                                            |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| ![Workspace navigation](<img width="1360" height="739" alt="image" src="https://github.com/user-attachments/assets/3891d34f-5cea-4885-81e3-06e67bd4ac67" />
-) **Workspace navigation**: one drawer for Dashboard, Reports, Projects, Assets and Analytics, plus Team, Account and quota panels. | ![Finding]) **Finding page**: status pipeline, severity and CVSS, impact, steps to reproduce, developer chat, fix and close, ask for revalidation. |
+| ![Workspace navigation](docs/assets/workspace-nav.png) **Workspace navigation**: one drawer for Dashboard, Reports, Projects, Assets and Analytics, plus Team, Account and quota panels. | ![Finding](docs/assets/finding.png) **Finding page**: status pipeline, severity and CVSS, impact, steps to reproduce, developer chat, fix and close, ask for revalidation. |
 
 ![Analytics](docs/assets/analytics.png)
 <sub><b>Analytics</b>: severity distribution, mean time to close, SLA burndown, asset heatmap, OWASP and CWE coverage.</sub>
