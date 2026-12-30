@@ -1,17 +1,17 @@
-# Deploy Mitigo for free, without Lovable
+# Deploy Mitigo for free
 
 This guide takes you from this repository to a live Mitigo instance on free
 tiers only: **your own Supabase project** for data and auth, **Cloudflare
-Workers** for hosting. (A standalone Firebase build is included too; see
-the Firebase and Docker sections below.) No Lovable account, no Lovable API calls, no paid plans.
-Everything below is free within the published free-tier limits (Supabase free:
-500 MB database, 1 GB file storage equivalent, 50k monthly active users;
+Workers** for hosting. (A standalone Firebase build and a Docker kit are
+included too; see the Firebase and Docker sections below.) Everything below
+is free within the published free-tier limits (Supabase free: 500 MB
+database, 1 GB file storage equivalent, 50k monthly active users;
 Cloudflare Workers free: 100k requests/day).
 
-Mitigo does not call any Lovable service at runtime. The only Lovable-named
-pieces in the repo are the build preset (`@lovable.dev/vite-tanstack-config`,
-a normal npm package that configures Vite/TanStack/Nitro) and an unused AI
-helper stub in `src/integrations/lovable/`. You can deploy exactly as-is.
+Mitigo is a plain Vite + TanStack Start + Nitro application. There are no
+third-party build presets and no hosted-service lock-in: `npm run build`
+produces a Cloudflare Worker, `npm run build:docker` a Node server, and
+`firebase-app/` a static SPA.
 
 ## What you need
 
@@ -50,8 +50,7 @@ helper stub in `src/integrations/lovable/`. You can deploy exactly as-is.
 ### Enable Google and Microsoft sign-in (optional, your own providers)
 
 The login page already has **Continue with Google** and **Continue with
-Microsoft** buttons wired to Supabase Auth's native OAuth providers. There is
-no Lovable branding and no Lovable auth service involved. Each provider just
+Microsoft** buttons wired to Supabase Auth's native OAuth providers. Each provider just
 needs its client credentials entered in your Supabase project. Firebase keys
 are not used: Mitigo sessions, profiles, and API tokens are built on Supabase
 Auth, so Google/Microsoft are enabled directly there.
@@ -168,15 +167,6 @@ Cloudflare Dashboard > your Worker > **Settings > Domains & Routes > Add
 Custom Domain**. If your DNS is on Cloudflare this is two clicks; the domain
 must then also be added as the Supabase **Site URL** (Step 1.4).
 
-### Optional: removing the Lovable build preset entirely
-
-Not required to deploy. If you want zero Lovable-named packages, replace
-`@lovable.dev/vite-tanstack-config` in `vite.config.ts` with a plain
-`@tanstack/react-start` + Nitro Cloudflare configuration and delete
-`src/integrations/lovable/` and `@lovable.dev/cloud-auth-js`. That is a
-one-time refactor; test sign-in carefully afterwards. The current setup works
-fine self-hosted.
-
 ## Step 4: Connect things correctly (checklist)
 
 - [ ] Supabase **Site URL** equals your deployed domain.
@@ -186,18 +176,6 @@ fine self-hosted.
 - [ ] Runtime secrets present, especially `SUPABASE_SERVICE_ROLE_KEY`.
 - [ ] Open the site, create an account, finish onboarding, create a project,
       file a test finding. If creation works end to end, you are done.
-
-## Keeping Lovable in sync (optional)
-
-Lovable syncs this GitHub repository: commits landing on the default branch
-are pulled into the Lovable project, and edits made inside Lovable are pushed
-back as commits. So while you keep using Lovable for development:
-
-- Work here, open a PR, merge to `main` to update the Lovable preview.
-- Or edit in Lovable and pull the resulting commits before deploying.
-
-When you stop using Lovable, nothing changes in deployment terms: Cloudflare
-deploys from GitHub directly, and your Supabase project is entirely yours.
 
 ## Troubleshooting
 
@@ -237,9 +215,10 @@ Everything needed is in the repo: `Dockerfile` (main app, Node runtime),
 
 Prerequisites: Docker with Compose v2, and your own Supabase project values
 from Step 1 above (project URL, publishable key, project ref, service role
-key). The Firebase service needs no configuration: its defaults already
-point at project `mitigo-1bba9`, and Firebase Auth/Firestore work from any
-origin whose domain is authorized in the Firebase console.
+key). For the Firebase service, fill in your own `VITE_FIREBASE_*` values in
+`firebase-app/.env` (see `firebase-app/.env.example`); there are no committed
+defaults. Firebase Auth/Firestore work from any origin whose domain is
+authorized in the Firebase console.
 
 ### Clone, configure, run everything
 
@@ -335,3 +314,16 @@ disclosure + checklist), a root `Makefile` and `.nvmrc` (Node 22) plus
 `engines` in `package.json`, a documented `.env.example`, and a refreshed
 `CODEBASE.md`. `.env` stays gitignored; `.env.example` carries placeholders
 only.
+
+## 2026-12-30 update: plain build, no hardcoded config
+
+All preset packages and vendor-specific files are removed: the build now uses plain
+`@tanstack/react-start` + `nitro/vite` + Tailwind/tsconfig-paths plugins in
+`vite.config.ts` / `vite.config.docker.ts` (identical output layout), the
+unused vendor auth stub and preview-storage broker are deleted (Supabase
+auth now uses plain localStorage), and `bun.lock`/`bunfig.toml` are gone -
+npm (`package-lock.json`) is the lockfile of record. A real `.env` that was
+tracked in git was untracked and `.env` is now gitignored; the Firebase build
+reads its config only from `VITE_FIREBASE_*` environment variables (no
+committed project defaults). See `todo.md` for the full operator checklist
+(domain, DNS, dashboard configuration) and the future-feature roadmap.

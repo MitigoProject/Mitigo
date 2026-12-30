@@ -4,13 +4,20 @@ import { getAuth, connectAuthEmulator } from 'firebase/auth'
 import { getFirestore, connectFirestoreEmulator } from 'firebase/firestore'
 
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyCwa2JpLgewtK_Is4gzzrtcM5CqZaOxtbs',
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'mitigo-1bba9.firebaseapp.com',
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || 'mitigo-1bba9',
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'mitigo-1bba9.firebasestorage.app',
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '656709999644',
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || '1:656709999644:web:0e21e6b2837d39bc6053d9',
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || 'G-16L2595JGZ',
+  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || '',
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '',
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || '',
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || '',
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || '',
+  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || '',
+}
+
+if (!firebaseConfig.apiKey || !firebaseConfig.projectId || !firebaseConfig.appId) {
+  console.error(
+    '[Mitigo Firebase] Missing VITE_FIREBASE_* configuration. Copy firebase-app/.env.example to firebase-app/.env ' +
+    'and fill in your own Firebase web app config (Firebase Console > Project settings > Your apps > Web app).',
+  )
 }
 
 export const app = initializeApp(firebaseConfig)

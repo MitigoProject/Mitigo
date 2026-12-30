@@ -1,0 +1,210 @@
+# Mitigo operator to-do list
+
+Everything **you** (the operator) need to configure outside the codebase,
+in order, plus a future-features roadmap. Code-side work is done; this file
+covers accounts, money, DNS, and dashboards. Tick boxes as you go.
+
+Last updated: 2026-12-30
+
+---
+
+## 1. Buy a domain
+
+- [ ] Pick a registrar with at-cost pricing and free WHOIS privacy:
+  Cloudflare Registrar, Porkbun, or Namecheap are the usual choices.
+- [ ] Choose the name (e.g. `mitigo.app`, `getmitigo.com`, `mitigohq.com` -
+  check the `.tld` isn't absurdly priced on renewal, not just year one).
+- [ ] Enable **auto-renew** and **WHOIS privacy**.
+- [ ] Turn on **2FA** for the registrar account (authenticator app, not SMS).
+- [ ] Add a billing backup method / calendar reminder before expiry.
+- [ ] Create mailboxes or forwarding you actually want, e.g.
+  `security@yourdomain` (for vulnerability reports - matches `SECURITY.md`),
+  `support@yourdomain`, `no-reply@yourdomain` (sender for auth emails).
+
+## 2. DNS records
+
+Point DNS at your hosting **before** configuring dashboards, so verification
+passes first try. Where DNS lives (registrar vs Cloudflare DNS) is your
+choice; Cloudflare DNS makes the main-app setup easiest.
+
+| Host | Type | Value | Purpose |
+|---|---|---|---|
+| `@` (root) | A / CNAME | your hosting target | main app (Cloudflare Worker custom domain **or** your VPS/reverse proxy) |
+| `www` | CNAME | same target, or redirect to root | www. version |
+| `app` | CNAME | same target | optional app subdomain |
+| `fb` / `firebase` | TXT + A | values Firebase shows you | Firebase Hosting custom domain verification (step 4) |
+| `mail` subdomain SMTP | TXT (SPF), CNAMEs (DKIM), TXT (DMARC) | from your email provider | auth emails delivered from your domain, not spam (step 3) |
+
+Notes:
+
+- [ ] If DNS is on Cloudflare and you use a **Firebase custom domain**, the
+  records Firebase gives you must be **DNS-only (proxy off, grey cloud)** -
+  Firebase cannot verify proxied records.
+- [ ] Avoid wildcards (`*`) unless you actually run wildcard subdomains.
+- [ ] Wait for propagation (`dig yourdomain`) before debugging dashboards.
+
+## 3. Supabase configuration (main app backend)
+
+Do this in your own Supabase project (supabase.com dashboard):
+
+- [ ] **Project Settings > API**: copy Project URL, `anon`/publishable key,
+  project ref, and `service_role` key into your server `.env` (root
+  `.env.example` documents every variable). Service-role key is a secret -
+  server only, never in browser code or git.
+- [ ] **Authentication > URL Configuration**:
+  - Site URL = `https://yourdomain`
+  - Redirect URLs: add `https://yourdomain/auth/callback` and
+    `https://yourdomain/invite/*` (plus `http://localhost:3000/**` while
+    developing locally).
+- [ ] **Authentication > Providers > Email**: decide confirm-email on/off;
+  turn **off** public sign-ups if this is a private team instance.
+- [ ] **Custom SMTP** (strongly recommended): Supabase > Project Settings >
+  Auth > SMTP, using Resend/Postmark/your domain mailbox. Add the SPF/DKIM/
+  DMARC records from step 2 so OTP and invite emails come from your domain
+  and land in inboxes, not spam.
+- [ ] **Google sign-in**: Google Cloud Console > APIs & Services >
+  Credentials > OAuth client (Web). Authorized redirect URI:
+  `https://<PROJECT_REF>.supabase.co/auth/v1/callback`. Paste the client ID
+  + secret into Supabase > Authentication > Providers > Google.
+- [ ] **Microsoft/Azure sign-in**: Entra ID (Azure) > App registrations >
+  New registration. Redirect URI (platform: Web):
+  `https://<PROJECT_REF>.supabase.co/auth/v1/callback`. Copy client ID +
+  secret into Supabase > Authentication > Providers > Azure.
+- [ ] Terms/Privacy pages in the app are already linked from the footer -
+  optionally have a lawyer glance at them before public launch.
+
+## 4. Firebase configuration (firebase-app build)
+
+In the Firebase console (project `mitigo-1bba9` or your own new project):
+
+- [ ] **Project settings > Your apps > Web app**: copy the config values
+  into `firebase-app/.env` from `firebase-app/.env.example`
+  (`VITE_FIREBASE_API_KEY`, `..._AUTH_DOMAIN`, `..._PROJECT_ID`,
+  `..._STORAGE_BUCKET`, `..._MESSAGING_SENDER_ID`, `..._APP_ID`,
+  `..._MEASUREMENT_ID`). There are no committed defaults anymore.
+- [ ] **Authentication > Sign-in method**: enable **Google** and
+  **Email/Password**.
+- [ ] **Firestore Database**: create the database (production mode - the
+  rules in `firebase-app/firestore.rules` are the boundary).
+- [ ] **Authentication > Settings > Authorized domains**: add `localhost`
+  (already there) and your custom domain.
+- [ ] **Hosting > Add custom domain**: verify ownership with the TXT record
+  from step 2, then add the given A records.
+- [ ] **Google Cloud Console > APIs & Services > Credentials**: restrict the
+  Firebase web API key with an HTTP-referrer restriction limited to your
+  domains (extra layer on top of the rules - optional but cheap).
+- [ ] Deploy: `cd firebase-app && npm install && npm run build && cd ..`
+  then `firebase login && firebase deploy --only hosting,firestore:rules`
+  (Spark $0 tier is enough; do **not** enable Blaze unless you deliberately
+  want Cloud Functions later).
+
+## 5. Server / environment configuration
+
+- [ ] `cp .env.example .env` and fill in **your own** values; confirm
+  `VITE_SUPABASE_*` (build time) and `SUPABASE_*` (runtime) point at the
+  same project. Never commit `.env` (it is gitignored now - verify with
+  `git status` that it never appears).
+- [ ] Set `MITIGO_ENCRYPTION_KEY` (`openssl rand -hex 32`) in the server
+  environment - the API refuses to boot without it, and losing it later
+  makes encrypted asset credential notes unreadable. Back it up offline.
+- [ ] Local dev: `npm install && npm run dev`.
+- [ ] Docker: `docker compose up -d --build` (main `:8080`, firebase
+  `:8081`). Remember `VITE_*` changes need a **rebuild**, `SUPABASE_*`
+  runtime changes need only a restart.
+- [ ] **HTTPS in front of Docker**: put Caddy/Traefik/nginx with TLS in
+  front of the compose services on your VPS, pointing your domain at the
+  container. Never expose the app over plain HTTP with real accounts.
+- [ ] Firewall: only 80/443 (and SSH) open on the VPS.
+- [ ] Update flow: `git pull && docker compose up -d --build`
+  (or `make up`).
+
+## 6. GitHub configuration
+
+- [ ] Repo is public-ready: `SECURITY.md`, this `todo.md`, templates only in
+  `.env.example` files. **Rotate** the Supabase publishable key if you want
+  (an old `.env` with a real publishable key + URL was tracked in git
+  history until 2026-12-30; publishable keys are public by design, but
+  rotation is free insurance).
+- [ ] If you deploy Firebase via GitHub Actions
+  (`.github/workflows/firebase-deploy.yml`): add a `FIREBASE_TOKEN` repo
+  secret (from `firebase login:ci`), or just deploy from your machine with
+  the commands in step 4 and ignore the workflow.
+- [ ] Optional: branch protection on `main` (require PR + checks), Dependabot
+  for dependency updates.
+
+## 7. Go-live verification (do every box, in order)
+
+- [ ] Visit `https://yourdomain` - padlock valid, no mixed content.
+- [ ] Create account with email OTP (mail arrives from your domain, check
+  inbox **and** spam folder once).
+- [ ] Sign in with Google (and Microsoft if configured) - lands on
+  onboarding, not a redirect loop.
+- [ ] Create a project, invite a teammate, accept the invite end-to-end.
+- [ ] File a test finding, run CVSS + CVE lookup, add a comment + file.
+- [ ] Settings: create an API key, call the API with curl (`/api/state`
+  should reject the key; project endpoints should work).
+- [ ] Set up one backup destination and Run it; confirm the payload lands
+  in your storage.
+- [ ] Set up one webhook and Test it at a request bin.
+- [ ] Profile page: confirm your User ID shows masked (`••••••••1234`) and
+  only reveals on **View**; Developer settings copy button works.
+- [ ] Firebase build at its domain: Google + email sign-in, create project,
+  file report, comment - all live via Firestore.
+- [ ] Mobile viewport pass on the main app (nav wraps, search visible).
+
+## 8. Ongoing maintenance
+
+- [ ] Database backups on your own schedule (Supabase free tier: export
+  regularly; Mitigo's built-in destinations help but are not a substitute).
+- [ ] Monthly: `npm outdated`, pull `main`, rebuild containers.
+- [ ] Rotate any credential that was ever pasted into a chat, screenshot,
+  issue, or commit. Service-role key + OAuth secrets especially.
+- [ ] Keep the domain auto-renew paid; an expired domain loses hosted
+  custom-domain verification (Firebase) and email trust.
+
+---
+
+## 9. Future features roadmap (not built yet - ideas, roughly by value)
+
+### Authentication and accounts
+
+- Passkeys/WebAuthn and TOTP two-factor authentication
+- SAML / OIDC enterprise SSO; auto-join by verified email domain
+- Magic-link as an alternative to OTP codes
+- "Sign out everywhere" already exists - add active-session list with revoke
+
+### Integrations
+
+- Two-way sync with Jira, Linear, GitHub Issues, GitLab issues
+- Slack / Microsoft Teams / Discord notification destinations
+- Import from HackerOne, Bugcrowd, and generic CSV/SARIF (scanner output)
+- Scheduled scan connectors (nuclei, ZAP) that file findings automatically
+
+### Reporting and workflow
+
+- Branded PDF report export (pentest-deliverable style)
+- Scheduled digest emails (daily/weekly per project)
+- SLA timers with breach escalation and owner notifications
+- Auto-assign and triage rules engine (severity/asset-based routing)
+- Custom fields per project; finding templates library expansion
+
+### Intelligence
+
+- EPSS probability and richer KEV due-date enrichment on CVE cards
+- AI-assisted summary, duplicate detection, and fix suggestions
+- Asset discovery helpers (subdomain enumeration surface in Assets)
+
+### Platform
+
+- PWA installable/offline draft mode
+- Public status page from `/api/public/health`
+- Webhook delivery queue with retries and dead-letter handling
+- Audit log streaming to SIEM (Splunk/Sentinel/Elastic webhook)
+- Multi-organization tenancy and per-org branding
+- i18n (the 130-topic guide is a natural first translation surface)
+- Native mobile app (React Native sharing the same API)
+
+### If Mitigo becomes a product
+
+- Plans/usage metering, self-serve signup billing (Stripe), org admin console
+- Compliance mapping packs (SOC 2 / ISO 27001 evidence exports from audit log)
