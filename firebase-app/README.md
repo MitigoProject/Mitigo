@@ -99,6 +99,23 @@ CI alternative: `.github/workflows/firebase-deploy.yml` (manual trigger).
 Create a CI token once with `firebase login:ci`, add it as the repo secret
 `FIREBASE_TOKEN`, then run the workflow from the Actions tab.
 
+## Email the app sends (Spark limits)
+
+Firebase Auth sends these from its own address, so nothing to configure and
+nothing to pay — but the free daily caps are low:
+https://firebase.google.com/docs/auth/limits
+
+| Email | Spark (free) | Blaze |
+|---|---|---|
+| Password reset ("Forgot password?") | 150/day | 10,000/day |
+| Email verification | 1,000/day | 100,000/day |
+| Email-link sign-in (passwordless) | **5/day** | 25,000/day |
+| Phone/SMS codes | not available on Spark | pay as you go |
+
+So password reset is fine for free; passwordless email-link sign-in is
+practically unusable on Spark, and SMS codes need Blaze. "One-time codes"
+over email are not what Firebase sends by default — it sends a reset **link**.
+
 ## First-deploy gotchas (Spark)
 
 - **Firestore database must exist first.** Firebase console → Firestore

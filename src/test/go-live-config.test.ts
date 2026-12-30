@@ -116,6 +116,14 @@ describe("free Spark deploy path (firebase-app)", () => {
     expect(fb).toContain("configured ? initializeApp");
   });
 
+  it("the free SPA has a password-reset flow (free on Spark: 150 emails/day)", async () => {
+    const login = await readFile(resolve(ROOT, "firebase-app", "src", "Login.jsx"), "utf8");
+    expect(login).toContain("sendPasswordResetEmail");
+    expect(login).toContain("Forgot password?");
+    // reset mode must not ask for a password, it only needs the email
+    expect(login).toMatch(/mode !== 'reset' && \(/);
+  });
+
   it("the whole free deploy is one documented command", async () => {
     const readme = await readFile(resolve(ROOT, "firebase-app", "README.md"), "utf8");
     expect(readme).toContain(
