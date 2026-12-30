@@ -1,4 +1,4 @@
-// Docs content, part D: Members & invites + Personal settings + Exports & backups.
+
 
 export const DOCS_D = [
   {

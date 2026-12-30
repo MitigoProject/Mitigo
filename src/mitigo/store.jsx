@@ -10,7 +10,7 @@ import { DEFAULT_ACCESS } from './access.js'
 const C = createContext(null)
 export const useApp = () => useContext(C)
 
-// Roles/permissions live in roles.js so the server and this store share one list.
+
 export { PERMS, PERM_LABELS, ROLE_PERMS, BUILTIN_ROLES, ROLE_DESCS }
 export const FLOW = ['Draft', 'Reported', 'Triaged', 'Assigned', 'In Progress', 'Fixed', 'Revalidation Requested', 'Closure Requested', 'Closed']
 export const SEVS = ['Critical', 'High', 'Medium', 'Low', 'Info']
@@ -30,7 +30,7 @@ const defaultRules = {
   admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' },
   access: { ...DEFAULT_ACCESS }
 }
-// Mirrors the user's display preferences into the page (density + date format).
+
 const applyPrefsEffects = (prefs) => {
   if (typeof document === 'undefined') return
   document.body.dataset.density = prefs?.density === 'compact' ? 'compact' : ''
@@ -102,8 +102,8 @@ export default function StoreProvider({ children }) {
       const { data: s } = await supabase.auth.getSession()
       const guest = getGuestSession()
       if (!s.session && !guest) { clear(); setReady(true); return }
-      // A real sign-in wins over any guest session pointer in this browser
-      // (the guest data blob stays stored, it just stops being active).
+      
+      
       if (s.session) clearGuestSession()
       userIdRef.current = s.session ? s.session.user.id : guest.guestId
       const me = await api.get('/api/me')
@@ -126,7 +126,7 @@ export default function StoreProvider({ children }) {
     boot()
     const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') { clear(); return }
-      // Deferred: calling auth methods inside this callback can deadlock.
+      
       if (event === 'SIGNED_IN' && session && session.user.id !== userIdRef.current) {
         userIdRef.current = session.user.id
         setReady(false)
@@ -136,7 +136,7 @@ export default function StoreProvider({ children }) {
     return () => sub.subscription.unsubscribe()
   }, [])
 
-  // Live updates: the database rings this user's private channel; a slow poll covers everything else.
+  
   useEffect(() => {
     if (!user?.id) return
     let debounce
@@ -150,7 +150,7 @@ export default function StoreProvider({ children }) {
       .on('broadcast', { event: 'refresh' }, refresh)
       .subscribe(status => {
         if (status !== 'SUBSCRIBED') return
-        if (joined) refresh() // reconnected: signals sent meanwhile were missed
+        if (joined) refresh() 
         joined = true
       })
     const timer = setInterval(tick, 60000)
@@ -182,7 +182,7 @@ export default function StoreProvider({ children }) {
     }
   }
 
-  // ---------- selectors ----------
+  
   const users = data?.users || {}
   const userByName = (id) => users[id] || { id, name: 'Unknown', email: '' }
   const projectOf = (pid) => data?.projects.find(p => p.id === pid)
@@ -196,7 +196,7 @@ export default function StoreProvider({ children }) {
   }
   const can = (perm, pid, userId = user?.id) => rolePermsFor(pid, userId).includes(perm)
   const reportsIn = (pid) => (data?.reports || []).filter(r => r.projectId === pid)
-  // Numbers like MTG-0001 repeat across projects, so links and requests use the finding's own id.
+  
   const reportByRef = (key) => (data?.reports || []).find(r => r.id === key) || (data?.reports || []).find(r => r.refId === key)
   const assetsIn = (pid) => (data?.assets || []).filter(a => a.projectId === pid)
   const rulesFor = (pid) => (data?.rules && data.rules[pid]) || defaultRules
@@ -204,7 +204,7 @@ export default function StoreProvider({ children }) {
   const assetName = (aid) => data?.assets.find(x => x.id === aid)?.name || '-'
   const projectMembers = (pid) => (data?.members || []).filter(m => m.projectId === pid && m.status === 'active')
 
-  // ---------- actions (all server-backed) ----------
+  
   const actions = {
     signOut() {
       if (getGuestSession()) {
@@ -227,8 +227,8 @@ export default function StoreProvider({ children }) {
         .then(async () => { await supabase.auth.signOut({ scope: 'local' }); clear(); nav('login'); say('Signed out everywhere') })
         .catch(e => say(e.message, true))
     },
-    // Guest mode: localStorage-only workspace (see guest.js). Boot re-reads
-    // the session through the same api surface, so nothing else changes.
+    
+    
     guestSignUp(name) {
       if (user) return Promise.resolve(null)
       let sess
@@ -347,7 +347,7 @@ export default function StoreProvider({ children }) {
     setSeverity(r, severity) { return run(a => a.post(`/api/reports/${r.id}/severity`, { severity }), 'Severity updated') },
     saveRules(pid, rules) { return run(a => a.patch(`/api/projects/${pid}/rules`, rules), 'Settings saved - the server enforces them') },
 
-    // Full audit log (not the 300-entry copy in /api/state), as CSV or JSON.
+    
     async exportAuditLog(pid, format = 'csv') {
       try {
         const { audit } = await api.get(pid ? `/api/projects/${pid}/audit` : '/api/audit?limit=10000')
@@ -385,17 +385,17 @@ export default function StoreProvider({ children }) {
     removeWebhook(id) { return run(a => a.del(`/api/webhooks/${id}`), 'Webhook removed') },
     testWebhook(id) { return run(a => a.post(`/api/webhooks/${id}/test`, {})) },
 
-    // Backup destinations: your own VPS/any HTTPS endpoint, S3-compatible
-    // storage (AWS/MinIO/R2/…) or WebDAV. Secrets are sent once and stored
-    // encrypted on the server; the UI only ever sees masked copies.
+    
+    
+    
     createConnection(conn) { return run(a => a.post('/api/me/connections', conn), 'Backup destination saved - secret encrypted on the server') },
     updateConnection(id, conn) { return run(a => a.patch(`/api/me/connections/${id}`, conn), 'Backup destination updated') },
     deleteConnection(id) { return run(a => a.del(`/api/me/connections/${id}`), 'Backup destination removed') },
     testConnection(id) { return run(a => a.post(`/api/me/connections/${id}/test`, {})) },
     runBackup(id, projectIds) { return run(a => a.post(`/api/me/connections/${id}/run`, { projectIds: projectIds || [] })) },
 
-    // Connectors: free public vulnerability APIs, proxied by the server
-    // (OSV details + CISA KEV check, NVD recent-CVE feed). No refetch needed.
+    
+    
     lookupCve(id) {
       return api.get(`/api/connectors/cve/${encodeURIComponent(String(id || '').trim())}`)
         .catch(e => { say(e.message || 'CVE lookup failed', true); return null })

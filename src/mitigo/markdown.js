@@ -1,9 +1,9 @@
-// A small, safe Markdown renderer for report text. Everything is HTML-escaped
-// first; the only tags that can appear are the ones this file creates, and
-// links/images are restricted to http(s) (mailto for links). Supports:
-// headings, paragraphs, bold/italic, inline code, fenced code blocks, lists,
-// blockquotes, horizontal rules, tables and images.
-// Pure string -> string, so it is unit-testable (src/test/markdown.test.ts).
+
+
+
+
+
+
 
 const esc = (s) => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -47,7 +47,7 @@ export function renderMarkdown(text) {
     const line = lines[i]
     if (!line.trim()) { i++; continue }
 
-    // Fenced code
+    
     if (/^```/.test(line)) {
       const buf = []
       i++
@@ -56,7 +56,7 @@ export function renderMarkdown(text) {
       out.push(`<pre><code>${buf.join('\n')}</code></pre>`)
       continue
     }
-    // Table: header row followed by a separator row
+    
     if (line.includes('|') && i + 1 < lines.length && isTableSep(lines[i + 1])) {
       const head = splitRow(line)
       i += 2
@@ -67,19 +67,19 @@ export function renderMarkdown(text) {
         '</tbody></table>')
       continue
     }
-    // Heading
+    
     const h = line.match(/^(#{1,6})\s+(.*)$/)
     if (h) { out.push(`<h${h[1].length}>${inline(h[2].trim())}</h${h[1].length}>`); i++; continue }
-    // Horizontal rule
+    
     if (/^\s*(---+|\*\*\*+|___+)\s*$/.test(line)) { out.push('<hr>'); i++; continue }
-    // Blockquote (the source was HTML-escaped first, so `>` arrives as &gt;)
+    
     if (/^\s*(>|&gt;)\s?/.test(line)) {
       const buf = []
       while (i < lines.length && /^\s*(>|&gt;)\s?/.test(lines[i])) { buf.push(lines[i].replace(/^\s*(>|&gt;)\s?/, '')); i++ }
       out.push(`<blockquote><p>${inline(buf.join(' '))}</p></blockquote>`)
       continue
     }
-    // Lists
+    
     if (/^\s*[-*]\s+/.test(line) || /^\s*\d+\.\s+/.test(line)) {
       const ordered = /^\s*\d+\.\s+/.test(line)
       const items = []
@@ -90,7 +90,7 @@ export function renderMarkdown(text) {
       out.push(`<${tag}>` + items.map(x => `<li>${inline(x)}</li>`).join('') + `</${tag}>`)
       continue
     }
-    // Paragraph: consume until a blank line or another block starts
+    
     const buf = [line]; i++
     while (i < lines.length && lines[i].trim() && !isBlockStart(lines[i])) { buf.push(lines[i]); i++ }
     out.push(`<p>${inline(buf.join(' '))}</p>`)

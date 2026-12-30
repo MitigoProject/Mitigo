@@ -1,6 +1,6 @@
-// Data builders for the tracker's D3 graph and timeline views.
-// Pure functions over the same report objects the tables use, so they can be
-// unit-tested without a DOM (src/test/tracker-data.test.ts).
+
+
+
 
 export const SEV_HEX = { Critical: '#f87171', High: '#fb923c', Medium: '#d9f560', Low: '#a78bfa', Info: '#8b8b93' }
 export const STATUS_HEX = {
@@ -12,9 +12,9 @@ export const STATUS_HEX = {
 export const SEV_WEIGHT = { Critical: 5, High: 4, Medium: 3, Low: 2, Info: 1 }
 const DAY = 864e5
 
-// Graph model: findings linked to their asset, reporter, assignee and type.
-// Node kinds: report | asset | person | type. Person nodes keep rel: 'Reporter'
-// or 'Assignee' on the link so the same human can appear in either role.
+
+
+
 export function buildGraphData(reports, { assetName = () => '', userByName = () => ({ name: '' }) } = {}) {
   const nodes = new Map()
   const links = []
@@ -55,7 +55,7 @@ export function buildGraphData(reports, { assetName = () => '', userByName = () 
   return { nodes: [...nodes.values()], links }
 }
 
-// Adjacency lookup for hover-highlighting in the graph view.
+
 export function adjacencyOf(links) {
   const adj = new Map()
   const touch = (a, b) => { if (!adj.has(a)) adj.set(a, new Set()); adj.get(a).add(b) }
@@ -67,8 +67,8 @@ export function adjacencyOf(links) {
   return adj
 }
 
-// Business-day SLA math (skips Sat/Sun), used when a project turns on
-// `businessDaysSla`. Same helpers back the server escalator and the store.
+
+
 export function addBusinessDays(ms, n) {
   let t = ms
   let added = 0
@@ -99,8 +99,8 @@ const slaFor = (r, rulesFor) => {
   } catch { return { days: 30, business: false } }
 }
 
-// One row per finding for the lifecycle (Gantt) timeline. Segments come from
-// the finding's status history; the row ends at closure or today.
+
+
 export function buildTimelineData(reports, rulesFor = null, nowMs = Date.now()) {
   return [...reports]
     .filter(r => r.createdAt)
@@ -130,7 +130,7 @@ export function buildTimelineData(reports, rulesFor = null, nowMs = Date.now()) 
     })
 }
 
-// Cumulative reported vs closed counts up to each bucket edge (for Analytics).
+
 export function cumulativeSeries(reports, { buckets = 24, endMs = Date.now(), windowDays = 180 } = {}) {
   const filed = reports.filter(r => r.status !== 'Draft' && r.createdAt)
   const span = windowDays * DAY

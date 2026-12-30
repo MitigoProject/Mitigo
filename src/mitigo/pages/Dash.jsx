@@ -5,7 +5,7 @@ import { Kpi, Donut, HBars, VBars, SEV_COLOR } from '../charts.jsx'
 import { dashboardMetrics, isOpen, attentionQueues } from '../metrics.js'
 import { CumulativeChart } from '../tracker-viz.jsx'
 
-// Trend buckets per period: [how many, size of each in ms]
+
 const BUCKETS = { Day: [8, 3 * 36e5], Week: [7, 864e5], Month: [6, 5 * 864e5], Year: [12, 30.42 * 864e5] }
 
 function trend(reports, period) {
@@ -44,8 +44,8 @@ export function Dashboard() {
     setStartedDismissed(true)
     try { localStorage.setItem('mitigo-dash-started', '1') } catch {}
   }
-  // Everything under the header (KPIs, charts, attention queue) follows the
-  // project filter; notifications stay personal and unfiltered.
+  
+  
   const scopedReports = projectFilter === 'all' ? reports : reports.filter(r => r.projectId === projectFilter)
   const scopedProjects = projectFilter === 'all' ? ctx.projects : ctx.projects.filter(p => p.id === projectFilter)
   const scopedAssets = projectFilter === 'all' ? ctx.assets : ctx.assets.filter(a => a.projectId === projectFilter)
@@ -55,10 +55,16 @@ export function Dashboard() {
   const per = period.toLowerCase()
 
   const exportCsv = () => {
+    
+    
+    const cell = (v) => {
+      const s = String(v ?? '')
+      return `"${(/^[=+\-@\t\r]/.test(s) ? "'" : '') + s.replaceAll('"', '""')}"`
+    }
     const rows = [['id', 'title', 'severity', 'status', 'asset', 'assignee', 'created']].concat(
       scopedReports.map(r => [r.refId, r.title, r.severity, r.status, ctx.assetName(r.assetId), ctx.userByName(r.assigneeId || 'u0').name, r.createdAt])
     )
-    download('mitigo-dashboard.csv', rows.map(x => x.map(v => `"${String(v).replaceAll('"', '""')}"`).join(',')).join('\n'), 'text/csv')
+    download('mitigo-dashboard.csv', '\uFEFF' + rows.map(x => x.map(cell).join(',')).join('\r\n'), 'text/csv')
     ctx.say('Dashboard CSV downloaded')
   }
 
@@ -77,17 +83,24 @@ export function Dashboard() {
     ] }
   })
 
+  const ttcRows = SEVS.map(sev => {
+    const rs = scopedReports.filter(r => r.severity === sev && r.closedAt && r.createdAt)
+    if (!rs.length) return null
+    const avg = rs.reduce((a, r) => a + (new Date(r.closedAt) - new Date(r.createdAt)) / 864e5, 0) / rs.length
+    return { label: sev, parts: [{ name: sev, value: Math.round(avg * 10) / 10, color: SEV_COLOR[sev] }] }
+  }).filter(Boolean)
+
   const slaLabel = (r) => {
     const s = slaDaysLeft(r, ctx.rulesFor(r.projectId))
     if (['Closed', 'Risk Accepted'].includes(r.status)) return 'Done'
     if (s.overdue) return <span style={{ color: 'var(--red)' }}>Overdue</span>
     return s.left + ' days'
   }
-  // --- Needs attention: actionable queues (pure helper in metrics.js) --
+  
   const { groups: attentionGroups, total: attentionCount } = attentionQueues(scopedReports, ctx.rulesFor, ctx.user.id)
   const visibleGroups = attentionGroups.filter(g => g.rows.length)
 
-  // --- Getting-started checklist (new accounts) -------------------------
+  
   const teamCount = ctx.members.filter(mb => ctx.projects.some(p => p.id === mb.projectId)).length
   const startSteps = [
     { label: 'Create your first project', done: ctx.projects.length > 0, go: 'projects', cta: 'Projects' },
@@ -207,6 +220,9 @@ export function Dashboard() {
         <Card title="Projects" sub="open and closed" className="span4">
           <HBars rows={projectRows} empty="No projects yet." />
         </Card>
+        <Card title="Time to close by severity" sub="avg days, report to closure" className="span4">
+          <HBars rows={ttcRows} empty="No closed findings yet." />
+        </Card>
       </Section>
 
       <Section title="Recent">
@@ -269,10 +285,14 @@ export function Analytics() {
     }
   })
   const csv = () => {
+    const cell = (v) => {
+      const s = String(v ?? '')
+      return `"${(/^[=+\-@\t\r]/.test(s) ? "'" : '') + s.replaceAll('"', '""')}"`
+    }
     const rows = [['id', 'title', 'severity', 'status', 'asset', 'assignee', 'created']].concat(
       ctx.reports.map(r => [r.refId, r.title, r.severity, r.status, ctx.assetName(r.assetId), ctx.userByName(r.assigneeId || 'u0').name, r.createdAt])
     )
-    download('mitigo-analytics.csv', rows.map(x => x.map(v => `"${String(v).replaceAll('"', '""')}"`).join(',')).join('\n'), 'text/csv')
+    download('mitigo-analytics.csv', '\uFEFF' + rows.map(x => x.map(cell).join(',')).join('\r\n'), 'text/csv')
     ctx.say('Analytics CSV downloaded')
   }
   return (

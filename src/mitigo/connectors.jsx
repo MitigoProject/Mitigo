@@ -1,6 +1,6 @@
-// CVE connector UI: OSV lookup (details, CVSS, CWE, references), the CISA
-// KEV known-exploited check, and the NVD recently-modified feed. All calls go
-// through the server (/api/connectors/*) - see store actions lookupCve/latestCves.
+
+
+
 import React, { useState } from 'react'
 import { useApp, SEVS } from './store.jsx'
 import { Card, Btn, F, SevPill } from './comps.jsx'
@@ -37,8 +37,8 @@ export function CveResult({ vuln, kev }) {
   )
 }
 
-// CVE id input + lookup button. Used in the report editor (with onFill to
-// pour the result into the form) and in Settings (informational).
+
+
 export function CveLookup({ value, onChange, onFill, autoLookup = false }) {
   const ctx = useApp()
   const [busy, setBusy] = useState(false)
@@ -66,7 +66,7 @@ export function CveLookup({ value, onChange, onFill, autoLookup = false }) {
   )
 }
 
-// Settings card: lookup anything + the NVD recent-CVE feed.
+
 export function ConnectorsCard() {
   const ctx = useApp()
   const [cve, setCve] = useState('')

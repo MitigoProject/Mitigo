@@ -1,6 +1,6 @@
-// Thin fetch wrapper for the Mitigo API. Sends the signed-in user's access token.
-// Guest mode (localStorage workspace, see guest.js) is detected here so the
-// entire app talks to the same api.* surface with no server involved.
+
+
+
 import { supabase } from '@/integrations/supabase/client'
 import { getGuestSession, guestRequest, guestFileBlob } from './guest.js'
 

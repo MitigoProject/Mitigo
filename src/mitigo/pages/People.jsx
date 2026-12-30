@@ -128,9 +128,9 @@ function CustomRoleEditor({ pid, role }) {
   )
 }
 
-// Who can see this project beyond its members, and how sensitive it is.
-// Saved separately from the workflow rules below (changing who can see a
-// project needs the stronger manage_settings permission, enforced server-side).
+
+
+
 function AccessCard({ pid, access }) {
   const ctx = useApp()
   const [acc, setAcc] = useState(() => normalizeAccess(access))
@@ -441,7 +441,7 @@ export function Audit({ param }) {
   const pid = param || ctx.projects[0]?.id
   const [q, setQ] = useState('')
   if (!ctx.projectOf(pid)) return <NotFound />
-  if (!ctx.can('view', pid)) return <Denied />
+  if (!(ctx.can('view_audit', pid) || ctx.can('export', pid))) return <Denied />
   let entries = ctx.audit.filter(a => a.projectId === pid)
   if (q) {
     const s = q.toLowerCase()
@@ -453,12 +453,16 @@ export function Audit({ param }) {
       <Grid>
         <Card className="wide">
           <F label="Filter by member, report or action" value={q} onChange={setQ} />
-          <p className="m" style={{ fontSize: 12, marginBottom: 10 }}>The table previews the loaded entries; the export buttons download the complete log for this project straight from the server.</p>
+          <p className="m" style={{ fontSize: 12, marginBottom: 10 }}>Showing {Math.min(60, entries.length)} of {entries.length} loaded entries, newest first. The export buttons download the complete log for this project straight from the server.</p>
           <Table cols={['When', 'Who', 'Action', 'Item']}
-            rows={entries.slice(0, 60).map(a => [
-              new Date(a.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }),
-              ctx.userByName(a.who).name, a.action, a.item
-            ])} />
+            rows={entries.slice(0, 60).map(a => {
+              const who = ctx.userByName(a.who)
+              return [
+                <span key="w"><span className="mono">{new Date(a.at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</span><br /><TimeAgo iso={a.at} /></span>,
+                <span key="u">{who.name}{who.email ? <><br /><span className="m">{who.email}</span></> : null}</span>,
+                a.action, a.item,
+              ]
+            })} />
         </Card>
       </Grid>
     </>

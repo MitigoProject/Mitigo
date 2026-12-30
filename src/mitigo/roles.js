@@ -1,7 +1,7 @@
-// Built-in roles and permissions, shared by the browser app (store.jsx) and
-// the API server (api.server.js) so the two can never drift apart.
-// Custom roles (per project, stored in the `custom_roles` table) may only
-// grant permissions from PERMS, and must always include `view`.
+
+
+
+
 
 export const PERMS = [
   'view', 'create_report', 'edit_report', 'assign', 'comment', 'change_status',
@@ -31,7 +31,7 @@ export const PERM_LABELS = {
 const ALL = [...PERMS]
 const WITHOUT = (...drop) => PERMS.filter(p => !drop.includes(p))
 
-// Order matters: this is the order roles appear in pickers.
+
 export const BUILTIN_ROLES = [
   {
     name: 'Owner',
@@ -90,5 +90,5 @@ export const ROLE_PERMS = Object.fromEntries(BUILTIN_ROLES.map(r => [r.name, r.p
 
 export const ROLE_DESCS = Object.fromEntries(BUILTIN_ROLES.map(r => [r.name, r.desc]))
 
-// Roles that count as project managers for notifications and escalations.
+
 export const MANAGER_ROLES = BUILTIN_ROLES.filter(r => r.perms.includes('manage_members')).map(r => r.name)

@@ -9,8 +9,8 @@ export const Kpi = ({ label, value, note, tone, onClick }) => {
     <div className="big">{value}</div>
     <p className="m note">{note}</p>
   </>)
-  // Clickable KPIs render as real buttons (keyboard accessible); plain
-  // ones stay passive cards.
+  
+  
   if (onClick) return <button type="button" className={cls} onClick={onClick} title={`${label}: ${value} - open`}>{inner}</button>
   return <div className={cls}>{inner}</div>
 }
@@ -43,7 +43,7 @@ export const Donut = ({ items, center, caption }) => {
   )
 }
 
-// rows: [{ label, parts: [{ value, color, name }] }]
+
 export const HBars = ({ rows, empty = 'No findings yet.' }) => {
   const sum = (r) => r.parts.reduce((a, p) => a + p.value, 0)
   const max = Math.max(1, ...rows.map(sum))

@@ -1,18 +1,18 @@
-// Connectors to free public vulnerability APIs (used server-side via
-// /api/connectors/* so the browser never calls them directly):
-//   - OSV (api.osv.dev): CVE/GHSA details - summary, CVSS, CWE, references
-//   - NVD (services.nvd.nist.gov): recently modified CVEs (no key needed)
-//   - CISA KEV catalog: whether a CVE is known-exploited in the wild
-// This module is pure mapping/validation (testable in src/test/connectors.test.ts);
-// the HTTP calls live in api.server.js.
+
+
+
+
+
+
+
 import { parseVector, scoreCvss, severityOf } from './cvss.js'
 
 export const CVE_RE = /^CVE-\d{4}-\d{4,}$/i
 export const isCveId = (s) => CVE_RE.test(String(s || '').trim().toUpperCase())
 export const normCveId = (s) => String(s || '').trim().toUpperCase()
 
-// Scores a CVSS vector string in either 3.1 or 4.0 form. Returns null when the
-// vector is incomplete or unparseable.
+
+
 export function cvssFromVectorString(vector) {
   const v = String(vector || '').trim()
   if (!v) return null

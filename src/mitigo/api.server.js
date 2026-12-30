@@ -1,7 +1,6 @@
-// Mitigo API - auth, permissions and workflow rules, all enforced here.
-// Tables are closed to the browser (RLS, no grants); only this server reads and writes them.
+
+
 import crypto from 'node:crypto'
-import dns from 'node:dns/promises'
 import { supabaseAdmin } from '@/integrations/supabase/client.server'
 import { PERMS, ROLE_PERMS, MANAGER_ROLES } from './roles.js'
 import { parseDetails, packDetails, sanitizeDetails } from './details.js'
@@ -14,7 +13,7 @@ import { outboundUrlProblem, ipIsBlocked, isIpLiteral } from './netguard.js'
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status } }
 const fail = (status, message) => { throw new HttpError(status, message) }
 
-// ---------- encryption for credential notes at rest ----------
+
 const encKey = () => {
   const k = process.env['MITIGO_ENCRYPTION_KEY']
   if (!k) throw new Error('MITIGO_ENCRYPTION_KEY is not set')
@@ -37,11 +36,11 @@ const decrypt = (blob) => {
   } catch { return '' }
 }
 
-// ---------- db helpers ----------
+
 const T = (t) => supabaseAdmin.from(t)
 const q = async (query) => { const { data, error } = await query; if (error) throw error; return data }
 const one = (query) => q(query.limit(1).maybeSingle())
-// Reads every matching row (responses are capped at 1000 rows each).
+
 const all = async (make) => {
   const out = []
   for (;;) {
@@ -51,11 +50,23 @@ const all = async (make) => {
   }
 }
 
-// ---------- helpers ----------
+
 const uid = (p) => p + '_' + crypto.randomBytes(8).toString('hex')
 const now = () => new Date().toISOString()
 const EMAIL_OK = (e) => /^\S+@\S+\.\S+$/.test(e || '')
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex')
+
+
+
+
+let dnsMod = null
+let dnsTried = false
+const loadDns = async () => {
+  if (dnsTried) return dnsMod
+  dnsTried = true
+  try { dnsMod = (await import('node:dns/promises')).default || null } catch { dnsMod = null }
+  return dnsMod
+}
 
 const SIDE = ['Reopened', 'Risk Accepted', 'Duplicate', 'False Positive']
 const SEVS = ['Critical', 'High', 'Medium', 'Low', 'Info']
@@ -72,25 +83,25 @@ const defaultRules = () => ({
   maxFileSizeMb: 2, maxFilesPerReport: 10,
   allowApiKeys: true, allowWebhooks: true,
   retentionDays: 0,
-  // Deep workflow customisation (Project settings). Defaults keep old behaviour.
-  businessDaysSla: false,           // SLA deadlines skip weekends
-  requireAssigneeBeforeFix: false,  // cannot mark Fixed while unassigned
-  preventSelfApprove: false,        // assignee/reporter cannot approve their own closure
-  allowDrafts: true,                // can be switched off to force direct submission
-  notifyOnComment: true,            // comment notifications to assignee/reporter
-  severityFromCvss: false,          // derive severity from the CVSS score on create
-  staleFixedWarnDays: 0,            // remind when a Fixed finding waits this many days (0 = off)
-  customFields: [],                 // [{ key, label, type, options, required }]
-  templates: [],                    // [{ name, fields: { type, cwe, ... } }]
+  
+  businessDaysSla: false,           
+  requireAssigneeBeforeFix: false,  
+  preventSelfApprove: false,        
+  allowDrafts: true,                
+  notifyOnComment: true,            
+  severityFromCvss: false,          
+  staleFixedWarnDays: 0,            
+  customFields: [],                 
+  templates: [],                    
   admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' },
-  // Who can see this project beyond its members (see access.js). Changing
-  // these needs manage_settings, on top of the edit_rules this endpoint needs.
+  
+  
   access: { ...DEFAULT_ACCESS }
 })
 
 const audit = (projectId, who, action, item) =>
   q(T('audit').insert({ id: uid('a'), project_id: projectId, who, action, item: item || '' }))
-// Notification kinds map to the toggles in each user's settings; unset means on.
+
 const KIND_PREF = { mention: 'mentions', assignment: 'assignments', sla: 'sla', status: 'statusChanges', closure: 'statusChanges', comment: 'statusChanges', reval: 'statusChanges' }
 const inQuietHours = (prefs) => {
   const qh = prefs?.quietHours
@@ -146,9 +157,9 @@ const needAny = async (permsList, pid, userId, message) => { if (!(await canAny(
 const rulesFor = async (pid) => ({ ...defaultRules(), ...((await one(T('rules').select('data').eq('project_id', pid)))?.data || {}) })
 const roleExists = async (pid, role) => !!ROLE_PERMS[role] || !!(await one(T('custom_roles').select('id').eq('project_id', pid).eq('name', role)))
 
-// ---------- users ----------
-// Backup connections live in prefs.backupConnections with secrets encrypted;
-// anything sent to a browser gets the masked shape (never the secret or its ciphertext).
+
+
+
 const maskConnection = (c) => ({
   id: c.id, name: c.name, type: c.type, url: c.url || '', endpoint: c.endpoint || '',
   bucket: c.bucket || '', region: c.region || '', prefix: c.prefix || '', username: c.username || '',
@@ -169,7 +180,7 @@ function publicUser(u) {
     createdAt: u.created_at
   }
 }
-// Creates the profile once, on first sign-in, from the identity provider's details.
+
 async function ensureProfile(authUser) {
   const existing = await one(T('profiles').select('*').eq('id', authUser.id))
   if (existing) return existing
@@ -183,7 +194,7 @@ async function ensureProfile(authUser) {
   return one(T('profiles').select('*').eq('id', authUser.id))
 }
 
-// ---------- tiny router ----------
+
 const routes = []
 const on = (method, pattern, handler, opts = {}) =>
   routes.push({ method, handler, public: !!opts.public, regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$') })
@@ -204,8 +215,8 @@ on('PATCH', '/api/me', async ({ user, body: b }) => {
   if (b.theme !== undefined) fields.theme = String(b.theme).slice(0, 10)
   if (b.prefs !== undefined) {
     if (JSON.stringify(b.prefs || {}).length > 100000) fail(400, 'Settings are too large to save')
-    // Backup connections are managed only through /api/me/connections so their
-    // secrets are always encrypted by the server and never round-trip in prefs.
+    
+    
     const prefs = { ...b.prefs }
     delete prefs.backupConnections
     delete prefs.connections
@@ -224,7 +235,7 @@ on('PATCH', '/api/me', async ({ user, body: b }) => {
   return { ok: true, user: publicUser(row) }
 })
 
-// ---------- projects / members / roles ----------
+
 on('POST', '/api/projects', async ({ user, body }) => {
   const name = String(body.name || '').trim()
   if (!name) fail(400, 'Project name is required')
@@ -256,8 +267,8 @@ on('PATCH', '/api/projects/:pid', async ({ user, params: { pid }, body: b }) => 
   return { ok: true, project: { id: row.id, name: row.name, description: row.description, prefix: row.prefix, ownerId: row.owner_id } }
 })
 
-// Only the current Owner can hand the project over. The new owner becomes
-// Owner; the previous owner stays on as Project Manager so nothing is stranded.
+
+
 on('POST', '/api/projects/:pid/transfer', async ({ user, params: { pid }, body }) => {
   const me = await memberOf(pid, user.id)
   if (!me || me.role !== 'Owner') fail(403, 'Only the project Owner can transfer ownership')
@@ -277,8 +288,8 @@ on('POST', '/api/projects/:pid/invite', async ({ user, params: { pid }, body }) 
   await need('manage_members', pid, user.id, 'Your role cannot manage members')
   const email = String(body.email || '').toLowerCase().trim()
   const role = String(body.role || 'Developer')
-  // Inviting straight in as Owner would bypass the transfer-only ownership
-  // rule, so only a current Owner may do it.
+  
+  
   if (role === 'Owner' && (await memberOf(pid, user.id))?.role !== 'Owner')
     fail(403, 'Only the project Owner can invite someone as Owner - invite as another role, then transfer ownership')
   if (!EMAIL_OK(email)) fail(400, 'Enter a valid email')
@@ -293,6 +304,8 @@ on('POST', '/api/invites/accept', async ({ user, profile, body }) => {
   const inv = await one(T('invites').select('*').eq('token', String(body.token || '')).eq('status', 'pending'))
   if (!inv) fail(400, 'This invite is invalid or already used')
   if (new Date(inv.expires_at) < new Date()) fail(400, 'This invite has expired')
+  if (String(inv.email).toLowerCase() !== String(user.email || '').toLowerCase())
+    fail(403, 'This invite was sent to a different email address - sign in with the invited email to accept it')
   if (!(await memberOf(inv.project_id, user.id)))
     await q(T('members').upsert({ id: uid('m'), project_id: inv.project_id, user_id: user.id, role: inv.role, status: 'active' }, { onConflict: 'project_id,user_id' }))
   await q(T('invites').update({ status: 'accepted' }).eq('id', inv.id))
@@ -321,8 +334,8 @@ const memberForManager = async (id, userId) => {
   const m = await one(T('members').select('*').eq('id', id))
   if (!m) fail(404, 'Member not found')
   await need('manage_members', m.project_id, userId, 'Your role cannot manage members')
-  // An Owner's membership can only be changed by another Owner - otherwise a
-  // Project Manager could demote or remove the Owner (and promote themself).
+  
+  
   const caller = await memberOf(m.project_id, userId)
   if (m.role === 'Owner' && caller?.role !== 'Owner')
     fail(403, 'Only the project Owner can change an Owner member - use Transfer ownership instead')
@@ -334,8 +347,8 @@ const hasOtherOwner = async (pid, excludeId) => {
 }
 on('PATCH', '/api/members/:id', async ({ user, params, body }) => {
   const m = await memberForManager(params.id, user.id)
-  // Granting the Owner role is transfer-only: without this check any member
-  // manager could promote themself to Owner.
+  
+  
   if (body.role === 'Owner' && (await memberOf(m.project_id, user.id))?.role !== 'Owner')
     fail(403, 'Only the project Owner can grant the Owner role - use Transfer ownership instead')
   const fields = {}
@@ -420,21 +433,26 @@ on('DELETE', '/api/projects/:pid/roles/:id', async ({ user, params: { pid, id } 
 })
 
 on('GET', '/api/projects/:pid/audit', async ({ user, params: { pid } }) => {
-  await needAny(['view', 'view_audit', 'export'], pid, user.id, 'Not a member of this project')
+  await needAny(['view_audit', 'export'], pid, user.id, 'Your role cannot view the audit log for this project')
   const rows = await all(() => T('audit').select('*').eq('project_id', pid).order('created_at', { ascending: false }).order('id'))
   return { audit: rows.map(a => ({ at: a.created_at, who: a.who, action: a.action, item: a.item, projectId: a.project_id })) }
 })
 
-// Every audit entry across the projects this user is an active member of -
-// powers the "export everything" downloads (the /api/state copy is capped at 300).
+
+
 on('GET', '/api/audit', async ({ user, url }) => {
   const mine = await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active'))
   let pids = [...new Set(mine.map(m => m.project_id))]
+  
+  
+  const allowed = []
+  for (const pid of pids) if ((await permsOf(pid, user.id)).some(p => p === 'view_audit' || p === 'export')) allowed.push(pid)
   const only = url?.searchParams.get('projectId')
   if (only) {
     if (!pids.includes(only)) fail(403, 'Not a member of this project')
+    if (!allowed.includes(only)) fail(403, 'Your role cannot view the audit log for this project')
     pids = [only]
-  }
+  } else pids = allowed
   if (!pids.length) return { audit: [], total: 0 }
   const limit = Math.min(10000, Math.max(1, Number(url?.searchParams.get('limit')) || 2000))
   const offset = Math.max(0, Number(url?.searchParams.get('offset')) || 0)
@@ -442,15 +460,22 @@ on('GET', '/api/audit', async ({ user, url }) => {
   return { audit: rows.map(a => ({ at: a.created_at, who: a.who, action: a.action, item: a.item, projectId: a.project_id })), total: rows.length }
 })
 
-// ---------- assets ----------
+
+const assertAssetOwner = async (pid, ownerId) => {
+  const oid = String(ownerId || '')
+  if (!oid) return ''
+  if (!(await memberOf(pid, oid))) fail(400, 'Asset owner must be a member of this project')
+  return oid
+}
 on('POST', '/api/projects/:pid/assets', async ({ user, params: { pid }, body: b }) => {
   await need('manage_assets', pid, user.id, 'Your role cannot manage assets')
   const name = String(b.name || '').trim().slice(0, 80)
   if (!name) fail(400, 'Asset name is required')
+  const ownerId = await assertAssetOwner(pid, b.ownerId)
   const id = uid('a')
   await q(T('assets').insert({
     id, project_id: pid, parent_id: b.parentId || null, name, type: String(b.type || 'Other'),
-    url: String(b.url || '').slice(0, 200), env: String(b.env || 'Production'), owner_id: b.ownerId || '',
+    url: String(b.url || '').slice(0, 200), env: String(b.env || 'Production'), owner_id: ownerId,
     criticality: String(b.criticality || 'Medium'), stack: String(b.stack || ''), scope: String(b.scope || ''), creds: encrypt(String(b.creds || ''))
   }))
   await audit(pid, user.id, 'Created asset ' + name, 'Assets')
@@ -464,9 +489,10 @@ const assetForManager = async (id, userId) => {
 }
 on('PATCH', '/api/assets/:id', async ({ user, params, body: b }) => {
   const a = await assetForManager(params.id, user.id)
+  const ownerId = b.ownerId !== undefined ? await assertAssetOwner(a.project_id, b.ownerId) : a.owner_id
   await q(T('assets').update({
     name: String(b.name || a.name).trim().slice(0, 80), type: String(b.type || a.type), url: String(b.url ?? a.url).slice(0, 200),
-    env: String(b.env || a.env), owner_id: b.ownerId !== undefined ? String(b.ownerId) : a.owner_id,
+    env: String(b.env || a.env), owner_id: ownerId,
     criticality: String(b.criticality || a.criticality), stack: String(b.stack ?? a.stack), scope: String(b.scope ?? a.scope),
     creds: b.creds !== undefined ? encrypt(String(b.creds)) : a.creds
   }).eq('id', a.id))
@@ -481,7 +507,7 @@ on('DELETE', '/api/assets/:id', async ({ user, params }) => {
   return { ok: true }
 })
 
-// ---------- reports ----------
+
 const history = (r, status, who) => q(T('report_history').insert({ id: uid('h'), project_id: r.project_id, report_id: r.id, status, who }))
 
 on('POST', '/api/projects/:pid/reports', async ({ user, params: { pid }, body: b }) => {
@@ -554,7 +580,7 @@ on('POST', '/api/projects/:pid/reports', async ({ user, params: { pid }, body: b
   return { ok: true, id, refId }
 })
 
-// Ref ids are per project (MTG-0001 can exist in several), so pick the one this user can see.
+
 async function loadReport(ref, userId, permNeeded = 'view') {
   let rows = await q(T('reports').select('*').eq('ref_id', ref))
   if (!rows.length) rows = await q(T('reports').select('*').eq('id', ref))
@@ -573,8 +599,8 @@ on('PATCH', '/api/reports/:ref', async ({ user, params, body: b }) => {
   const columns = { title: 'title', assetId: 'asset_id', endpoint: 'endpoint', type: 'type', cwe: 'cwe', owasp: 'owasp', cve: 'cve', cvss: 'cvss', cvssVersion: 'cvss_version', cvssVector: 'cvss_vector', description: 'description', impact: 'impact', steps: 'steps', poc: 'poc', remediation: 'remediation', refs: 'refs', tags: 'tags', discoveryDate: 'discovery_date', dueDate: 'due_date' }
   const fields = {}
   for (const [key, col] of Object.entries(columns)) if (b[key] !== undefined) fields[col] = String(b[key]).slice(0, key === 'title' ? 140 : 4000)
-  // Extended details (affected versions, custom fields) are packed into the
-  // description column server-side; clients always work with clean text.
+  
+  
   if (b.details !== undefined) {
     const base = fields.description !== undefined ? fields.description : parseDetails(r.description).clean
     fields.description = packDetails(base, b.details)
@@ -724,7 +750,7 @@ on('DELETE', '/api/reports/:ref', async ({ user, params }) => {
   return { ok: true }
 })
 
-// ---------- files ----------
+
 on('POST', '/api/reports/:ref/files', async ({ user, params, body: b }) => {
   const r = await loadReport(params.ref, user.id, 'comment')
   const rules = await rulesFor(r.project_id)
@@ -763,7 +789,7 @@ on('DELETE', '/api/files/:id', async ({ user, params }) => {
   return { ok: true }
 })
 
-// ---------- rules / keys / webhooks ----------
+
 on('PATCH', '/api/projects/:pid/rules', async ({ user, params: { pid }, body: b }) => {
   await need('edit_rules', pid, user.id, 'Your role cannot edit rules')
   const cur = await rulesFor(pid)
@@ -810,9 +836,9 @@ on('PATCH', '/api/projects/:pid/rules', async ({ user, params: { pid }, body: b 
       defaultAssigneeId: String(b.admin.defaultAssigneeId || '').slice(0, 64)
     }
   }
-  // Who can see this project beyond its members. Only applied when it actually
-  // changes (the settings form round-trips the whole rules object), and gated
-  // one level above edit_rules: sharing a project wider is a settings decision.
+  
+  
+  
   let accessChanged = false
   if (b.access !== undefined) {
     const wanted = normalizeAccess(b.access, cur.access)
@@ -835,19 +861,19 @@ const httpJson = async (url, payload, headers = {}, method = 'POST') => {
     return await fetch(url, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: payload === undefined ? undefined : JSON.stringify(payload), signal: ctl.signal })
   } finally { clearTimeout(timer) }
 }
-// Fire-and-forget: a dead webhook endpoint must never slow down or fail a request.
+
 async function fireWebhooks(pid, event, data) {
   try {
     const hooks = await q(T('webhooks').select('*').eq('project_id', pid))
     for (const h of hooks) {
       const events = String(h.events || '').split(',').map(s => s.trim()).filter(Boolean)
       if (!events.includes(event) && !(event === 'closure' && events.includes('status change'))) continue
-      // Re-check at delivery time: a URL saved earlier must not become an SSRF
-      // vector later (DNS changes, records written before this guard existed).
+      
+      
       try { await assertOutboundUrl(h.url) } catch { continue }
       void httpJson(h.url, { tool: 'mitigo', event, at: now(), projectId: pid, data }).catch(() => {})
     }
-  } catch { /* webhooks are best-effort */ }
+  } catch {   }
 }
 
 on('POST', '/api/projects/:pid/keys', async ({ user, params: { pid }, body }) => {
@@ -910,33 +936,35 @@ on('POST', '/api/notifications/:id/read', async ({ user, params }) => {
   return { ok: true }
 })
 
-// ---------- backup connections (your VPS / S3 / WebDAV) ----------
-// Connections are stored (encrypted) in the owner's profile prefs. Types:
-//   https  - PUT the backup JSON to any HTTPS endpoint (a VPS script, n8n, …)
-//   s3     - PUT to an S3-compatible bucket (AWS, MinIO on a VPS, R2, Backblaze)
-//   webdav - PUT to a WebDAV folder (Nextcloud, rclone serve, Apache mod_dav)
-// Outbound URL guard (SSRF): webhooks and backup destinations are fetched by
-// this server, so user-supplied URLs must never point at loopback, private,
-// link-local (cloud metadata) or reserved addresses. Static checks from
-// netguard.js plus a DNS resolution check (any resolved address blocked ->
-// reject). The DNS check is best-effort: runtimes without dns.lookup fall
-// back to the static checks, which still block every literal-IP form.
-// Residual risk: DNS rebinding between check and fetch - accepted, and the
-// check runs again at delivery/test time, not only when the URL is saved.
+
+
+
+
+
+
+
+
+
+
+
+
+
 async function assertOutboundUrl(rawUrl, { allowHttp = false } = {}) {
   const problem = outboundUrlProblem(rawUrl, { allowHttp })
   if (problem) fail(400, problem)
   let host
   try { host = new URL(String(rawUrl)).hostname } catch { fail(400, 'Enter a valid URL') }
   host = host.toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '')
-  if (isIpLiteral(host)) return // literal IPs were range-checked above
+  if (isIpLiteral(host)) return 
+  const dns = await loadDns()
+  if (!dns?.lookup) return 
   try {
     const addrs = await dns.lookup(host, { all: true, verbatim: true })
     for (const a of addrs || []) if (ipIsBlocked(a.address)) fail(400, 'That host resolves to a private or reserved address, which is blocked')
   } catch (e) {
     if (e instanceof HttpError) throw e
     if (['ENOTFOUND', 'EAI_AGAIN', 'ENODATA', 'ESERVFAIL'].includes(e?.code)) fail(400, 'That host does not resolve - check the URL')
-    // dns.lookup unavailable in this runtime: static checks already applied.
+    
   }
 }
 const destUrl = (c) => c.type === 's3'
@@ -1005,10 +1033,10 @@ const updateConn = async (userId, list, conn, patch) => {
   return next
 }
 
-// Optional passphrase encryption of the payload itself, so a backup sitting
-// on a VPS/S3 bucket is unreadable without it. Decrypt: scrypt + AES-256-GCM
-// with the salt/iv/tag in the envelope (openssl enc cannot do GCM; small
-// scripts in any language with scrypt support can).
+
+
+
+
 const encryptBackupPayload = (text, passphrase) => {
   const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12)
   const key = crypto.scryptSync(passphrase, salt, 32)
@@ -1220,10 +1248,10 @@ on('POST', '/api/me/connections/:id/run', async ({ user, profile, params, body }
   }
 })
 
-// ---------- connectors: free public vulnerability APIs ----------
-// Server-side only, fixed hosts, so no API keys ever reach the browser and
-// there is no arbitrary-URL fetching. OSV (CVE/GHSA details), CISA KEV
-// (known-exploited check, cached 6 h) and NVD (recently modified CVEs).
+
+
+
+
 let kevCache = { at: 0, vulns: [] }
 const fetchJson = async (url) => {
   const res = await httpJson(url, undefined, {}, 'GET')
@@ -1244,7 +1272,7 @@ on('GET', '/api/connectors/cve/:id', async ({ params }) => {
       kevCache = { at: Date.now(), vulns: cat.vulnerabilities || [] }
     }
     kev = findKev({ vulnerabilities: kevCache.vulns }, id)
-  } catch { /* the KEV check is best-effort */ }
+  } catch {   }
   return { vuln, kev }
 })
 on('GET', '/api/connectors/latest', async ({ url }) => {
@@ -1263,11 +1291,11 @@ on('GET', '/api/connectors/latest', async ({ url }) => {
   return { items, total: data.totalResults ?? items.length, source: 'NVD', note: 'CVEs modified in the last 7 days (NVD, no API key).' }
 })
 
-// ---------- public project views (optional auth) ----------
-// Read-only, sanitized views for non-members, driven by each project's access
-// settings (rules.data.access, see access.js). Members keep using /api/state
-// for the full workspace; these endpoints never expose PoC, steps, comments,
-// files, asset credentials or member email addresses.
+
+
+
+
+
 on('GET', '/api/public/projects', async ({ user }) => {
   const signedIn = !!user
   const memberPids = new Set(signedIn
@@ -1304,7 +1332,7 @@ on('GET', '/api/public/projects/:id', async ({ user, params }) => {
   if (!p) fail(404, 'Project not found')
   const access = accessOf(await rulesFor(p.id))
   const isMember = user ? !!(await memberOf(p.id, user.id)) : false
-  // Same 404 whether the project is private or missing: no existence oracle.
+  
   if (!isMember && !canViewNonMember(access, { signedIn: !!user })) fail(404, 'Project not found')
   const [reps, members, assets, owner] = await Promise.all([
     q(T('reports').select('ref_id,title,severity,status,type,cve,cvss,created_at,closed_at').eq('project_id', p.id).order('created_at', { ascending: false })),
@@ -1326,8 +1354,8 @@ on('GET', '/api/public/projects/:id', async ({ user, params }) => {
   }
 }, { public: true })
 
-// ---------- state ----------
-// Once per report per day, tell managers and the assignee about SLA breaches.
+
+
 async function escalate(reports, rules, members) {
   const today = now().slice(0, 10)
   const nowMs = Date.now()
@@ -1345,7 +1373,7 @@ async function escalate(reports, rules, members) {
     const left = dueOf(r) - nowMs
     return left >= 0 && left <= rl.slaWarnDays * 864e5
   })
-  // Fixed findings nobody has retested yet: remind the reporter and assignee.
+  
   const staleFixed = reports.filter(r => {
     const rl = rules[r.project_id]
     if (r.status !== 'Fixed' || !(Number(rl?.staleFixedWarnDays) > 0) || !r.fix?.at) return false
@@ -1407,9 +1435,9 @@ on('GET', '/api/state', async ({ user, profile }) => {
   await escalate(reports, rules, members)
 
   const userIds = [...new Set(members.map(m => m.user_id).concat(user.id))]
-  // Per-project permissions of the caller, reused below to keep sensitive
-  // fields (asset credential notes, webhook URLs) out of state responses for
-  // members whose role does not cover them.
+  
+  
+  
   const permsByPid = {}
   for (const m of mine) permsByPid[m.project_id] = m.role === 'custom'
     ? customRoles.find(c => c.project_id === m.project_id && c.name === m.custom_role)?.perms || []
@@ -1435,8 +1463,8 @@ on('GET', '/api/state', async ({ user, profile }) => {
     projects: projects.map(p => ({ id: p.id, name: p.name, description: p.description, prefix: p.prefix, ownerId: p.owner_id })),
     members: members.map(m => ({ id: m.id, projectId: m.project_id, userId: m.user_id, role: m.role, customRole: m.custom_role, status: m.status })),
     users,
-    // Credential notes decrypt only for members who can manage assets - other
-    // roles (auditors, clients, developers) never receive them in state.
+    
+    
     assets: assets.map(a => ({ id: a.id, projectId: a.project_id, parentId: a.parent_id, name: a.name, type: a.type, url: a.url, env: a.env, ownerId: a.owner_id, criticality: a.criticality, stack: a.stack, scope: a.scope, creds: permsByPid[a.project_id]?.includes('manage_assets') ? decrypt(a.creds) : '' })),
     reports: reports.map(r => { const pd = parseDetails(r.description); return {
       id: r.id, refId: r.ref_id, seq: r.seq, projectId: r.project_id, title: r.title, assetId: r.asset_id,
@@ -1453,19 +1481,21 @@ on('GET', '/api/state', async ({ user, profile }) => {
     rules,
     roles: Object.fromEntries(pids.map(pid => [pid, customRoles.filter(c => c.project_id === pid).map(c => ({ id: c.id, name: c.name, perms: c.perms }))])),
     invites: invites.map(invite).concat(myInvites.map(i => ({ ...invite(i), forMe: true }))),
-    audit: auditRows.map(a => ({ id: a.id, at: a.created_at, who: a.who, action: a.action, item: a.item, projectId: a.project_id })),
+    
+    
+    audit: auditRows.filter(a => permsByPid[a.project_id]?.includes('view_audit') || permsByPid[a.project_id]?.includes('export')).map(a => ({ id: a.id, at: a.created_at, who: a.who, action: a.action, item: a.item, projectId: a.project_id })),
     notifications: notifications.map(n => ({ id: n.id, userId: n.user_id, text: n.text, reportId: n.report_id, kind: n.kind, read: n.read, at: n.created_at })),
     apiKeys,
-    // Webhook URLs only for members who manage members/integrations (same gate
-    // as invites and API keys above).
+    
+    
     webhooks: webhooks.filter(w => managePids.includes(w.project_id)).map(w => ({ id: w.id, url: w.url, events: w.events, projectId: w.project_id }))
   }
 })
 
-// ---------- entry ----------
-// Best-effort per-isolate rate limiting for abuse-prone endpoints (invite
-// token guessing, webhook/connection test amplification, connector scraping).
-// Per-isolate memory only, so it blunts bursts rather than guaranteeing quotas.
+
+
+
+
 const rateWindowMs = 60000
 const rateBuckets = new Map()
 const rateHit = (key, limit) => {
@@ -1491,12 +1521,12 @@ export async function handleApi(request) {
     if (!route) return json({ error: 'Not found' }, 404)
 
     const token = (request.headers.get('authorization') || '').replace(/^Bearer /, '')
-    // Two ways in: a user's session token, or a project API key (mtg_…).
-    // getUser asks the auth server, so revoked sessions are refused.
-    // An API key acts as its creator, but only inside its own project.
-    // Public routes (route.public) treat missing/bad credentials as an
-    // anonymous visit instead of an error; their handlers re-check access
-    // against each project's settings before returning anything.
+    
+    
+    
+    
+    
+    
     let authUser = null, keyProject = null, keyProfile = null, authFailed = null
     if (!token) authFailed = json({ error: 'Sign in required' }, 401)
     else if (token.startsWith('mtg_')) {
@@ -1541,7 +1571,7 @@ export async function handleApi(request) {
       (await one(T('reports').select('project_id').eq('ref_id', ref)))?.project_id || null
     const projectOfId = async (table, id) => (await one(T(table).select('project_id').eq('id', id)))?.project_id || null
 
-    // API keys stay inside their project and out of account-level endpoints.
+    
     if (keyProject) {
       if (path === '/api/state' || path === '/api/me' || path.startsWith('/api/me/') || path.startsWith('/api/auth/'))
         return json({ error: 'API keys cannot use account endpoints - use the project endpoints' }, 403)
@@ -1556,8 +1586,8 @@ export async function handleApi(request) {
       if (targetPid && targetPid !== keyProject) return json({ error: 'This API key belongs to a different project' }, 403)
     }
 
-    // Archived projects are read-only (except rules/members admin, which stay open
-    // so a manager can unarchive). Checked here once instead of in every handler.
+    
+    
     if (['POST', 'PATCH', 'DELETE'].includes(request.method)) {
       let apid = (params_.pid && /(assets|reports)$/.test(path)) ? params_.pid : null
       if (!apid && params_.ref) apid = await projectOfRef(params_.ref)

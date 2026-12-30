@@ -21,8 +21,8 @@ export function DownloadBar({ projectIds, reportId, filter, texts }) {
       const bundle = ex.buildBundle(ctx, { projectIds, reportId, filter, texts, audit })
       download(ex.fileName(bundle, format), await ex.buildFile(format, bundle, fetchFile), ex.mimeOf(format))
       ctx.say('Download ready')
-      // Destinations marked "after every download" get a fresh backup of the
-      // same projects straight away - the download and the backup stay in sync.
+      
+      
       for (const conn of (ctx.backupConnections || []).filter(c => c.autoOnExport)) {
         try {
           const out = await api.post(`/api/me/connections/${conn.id}/run`, { projectIds })

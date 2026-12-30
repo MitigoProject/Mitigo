@@ -1,6 +1,6 @@
-// Docs content, part A: Getting started + Reports & writing.
-// Bodies are Markdown (rendered by markdown.js in DocsGuide.jsx).
-// Keep bodies free of unescaped backticks/`${}` - this is a template literal.
+
+
+
 
 export const DOCS_A = [
   {

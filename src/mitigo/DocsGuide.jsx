@@ -1,10 +1,10 @@
-// GitBook-style documentation guide for /docs.
-// Layout: left sidebar (sections + topics, collapsible), centre article
-// (Markdown from docs-content-*.js, rendered by the safe markdown.js
-// renderer), right "On this page" table of contents with scroll-spy,
-// plus prev/next navigation across the flattened topic order.
-// The active topic is encoded in the URL hash (/docs#some-topic) so guide
-// pages are deep-linkable and the browser back button works.
+
+
+
+
+
+
+
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from './store.jsx'
 import { renderMarkdown } from './markdown.js'
@@ -44,7 +44,7 @@ export const slugifyHeading = (text) => stripMd(text).toLowerCase()
   .replace(/[^a-z0-9]+/g, '-')
   .replace(/^-+|-+$/g, '') || 'section'
 
-// Headings in document order (skipping fenced code), with unique ids.
+
 const extractHeadings = (body) => {
   const out = []
   const seen = new Map()
@@ -62,8 +62,8 @@ const extractHeadings = (body) => {
   return out
 }
 
-// Inject ids into the rendered <h1>..<h4> tags, in the same order the
-// headings were extracted from the Markdown source.
+
+
 const htmlWithHeadingIds = (body, headings) => {
   let i = 0
   return renderMarkdown(body).replace(/<h([1-4])>/g, (_m, lvl) => {
@@ -82,8 +82,8 @@ const snippetFor = (body, q) => {
 
 export function DocsGuide() {
   const ctx = useApp()
-  // Start on the first topic for SSR/hydration parity; the mount effect
-  // below then syncs the active topic from the URL hash (deep links).
+  
+  
   const [activeSlug, setActiveSlug] = useState(FLAT[0].slug)
   const [query, setQuery] = useState('')
   const [expanded, setExpanded] = useState(() => ({ [FLAT[0].sectionId]: true }))
@@ -113,7 +113,7 @@ export function DocsGuide() {
     }
   }
 
-  // Keep the open topic in sync with the URL hash (deep links, back button).
+  
   useEffect(() => {
     const onHash = () => {
       const slug = slugFromHash()
@@ -125,13 +125,13 @@ export function DocsGuide() {
     return () => window.removeEventListener('hashchange', onHash)
   }, [])
 
-  // New topic: jump back to the top of the article and reset scroll-spy.
+  
   useEffect(() => {
     setActiveHeading('')
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'auto' })
   }, [activeSlug])
 
-  // ⌘K / Ctrl+K focuses guide search (GitBook-style shortcut).
+  
   useEffect(() => {
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
@@ -144,7 +144,7 @@ export function DocsGuide() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Scroll-spy for the "On this page" rail.
+  
   useEffect(() => {
     const onScroll = () => {
       const root = articleRef.current

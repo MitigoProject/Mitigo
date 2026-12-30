@@ -1,4 +1,4 @@
-// CVSS base score from the picked options (3.1 and 4.0).
+
 import { CVSS31, CVSS40 } from '@pandatix/js-cvss'
 
 const levels = { N: 'None', L: 'Low', H: 'High' }
@@ -24,7 +24,7 @@ export function parseVector(version, vector = '') {
 
 export const severityOf = (score) => score === 0 ? 'Info' : score < 4 ? 'Low' : score < 7 ? 'Medium' : score < 9 ? 'High' : 'Critical'
 
-// Returns { vector } while options are missing, and { vector, score, severity } once all are picked.
+
 export function scoreCvss(version, picked) {
   const set = METRICS[version].filter(([key]) => picked[key])
   const vector = [`CVSS:${version}`, ...set.map(([key]) => `${key}:${picked[key]}`)].join('/')

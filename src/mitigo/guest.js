@@ -1,19 +1,19 @@
-// Guest mode: a local-only Mitigo workspace that lives entirely in this
-// browser's localStorage. No account, no server, no sync. The guest engine
-// below mirrors the server API surface the store uses (same state shape as
-// GET /api/state, same workflow gates) backed by one JSON blob per guest ID,
-// so the whole UI - dashboard, tracker, editor, exports - works unchanged.
-// Honest boundaries: backup destinations need a real account (their payload
-// is built and sent server-side), and invite links / API keys created here
-// only exist in this browser.
+
+
+
+
+
+
+
+
 import { packDetails, parseDetails, sanitizeDetails } from './details.js'
 import { ROLE_PERMS, PERMS } from './roles.js'
 import { DEFAULT_ACCESS, VISIBILITY_LABELS, accessOf, canViewNonMember, normalizeAccess, publicReportSummary, sameAccess } from './access.js'
 
-// cvss.js (via @pandatix/js-cvss) and connectors.js are loaded lazily: this
-// module is imported by api.js on every page including SSR, and the CVSS
-// package uses extensionless ESM imports that Node's SSR loader rejects.
-// Guest handlers only ever run in the browser, so dynamic import is safe.
+
+
+
+
 let connectorsMod = null
 let cvssMod = null
 const loadConnectors = async () => (connectorsMod ??= await import('./connectors.js'))
@@ -39,7 +39,7 @@ const randFrom = (n, alpha) => {
 
 export const newGuestId = () => 'GUEST-' + randFrom(6, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789')
 
-// Accepts "GUEST-AB12CD", "guest-ab12cd" or just the "AB12CD" part.
+
 export const normalizeGuestId = (v) => {
   const s = String(v || '').trim().toUpperCase().replace(/\s+/g, '')
   const core = s.replace(/^GUEST-?/, '')
@@ -109,8 +109,8 @@ export function resumeGuestSession(input, name) {
   if (guestId.length < 10) throw new Error('Enter the full guest ID (like GUEST-AB12CD)')
   const existing = loadBlob(guestId)
   if (existing) { setSession(guestId); return { guestId, resumed: true, created: false } }
-  // Unknown in this browser: start a fresh workspace under that ID. The data
-  // still lives only here - an ID typed into another browser starts empty.
+  
+  
   saveBlob(guestId, emptyGuestWorkspace(makeGuestUser(guestId, name)))
   setSession(guestId)
   return { guestId, resumed: false, created: true }
@@ -144,7 +144,7 @@ const publicUser = (u) => ({
   createdAt: u.createdAt, isGuest: true
 })
 
-// Same shape as GET /api/state on the server.
+
 export function guestStateForUi(blob) {
   const me = blob.user.id
   const pids = blob.members.filter(m => m.userId === me && m.status === 'active').map(m => m.projectId)
@@ -209,7 +209,7 @@ async function guestConnector(method, path, params) {
         if (r.ok) { const cat = await r.json(); kevCache = { at: Date.now(), vulns: cat.vulnerabilities || [] } }
       }
       kev = findKev({ vulnerabilities: kevCache.vulns }, id)
-    } catch { /* KEV is best-effort */ }
+    } catch {   }
     return { vuln, kev }
   }
   if (method === 'GET' && path === '/api/connectors/latest') {
@@ -254,6 +254,7 @@ export async function guestRequest(method, url, body = {}) {
     blob.notifications.push({ id: uid('n'), userId, text, reportId, kind, read: false, at: nowISO() })
   }
   const memberOf = (pid, userId = me) => blob.members.find(m => m.projectId === pid && m.userId === userId && m.status === 'active')
+  const assertAssetOwner = (pid, ownerId) => { const o = String(ownerId || ''); if (o && !memberOf(pid, o)) fail('Asset owner must be a member of this project'); return o }
   const permsOf = (pid, userId = me) => {
     const m = memberOf(pid, userId)
     if (!m) return []
@@ -292,7 +293,7 @@ export async function guestRequest(method, url, body = {}) {
   const seg = (re) => { const m = path.match(re); return m ? m.slice(1).map(decodeURIComponent) : null }
   const b = body || {}
 
-  // --- account ---
+  
   if (method === 'GET' && path === '/api/me') { saveBlob(me, blob); return { user: publicUser(blob.user) } }
   if (method === 'PATCH' && path === '/api/me') {
     const u = blob.user
@@ -315,7 +316,7 @@ export async function guestRequest(method, url, body = {}) {
   }
   if (method === 'GET' && path === '/api/state') return guestStateForUi(blob)
 
-  // --- projects ---
+  
   if (method === 'POST' && path === '/api/projects') {
     const name = String(b.name || '').trim()
     if (!name) fail('Project name is required')
@@ -420,7 +421,7 @@ export async function guestRequest(method, url, body = {}) {
       need('manage_assets', pAssets[0], 'Your role cannot manage assets')
       const name = String(b.name || '').trim()
       if (!name) fail('Asset name is required')
-      const a = { id: uid('a'), projectId: pAssets[0], parentId: b.parentId || null, name: name.slice(0, 80), type: String(b.type || 'Other'), url: String(b.url || '').slice(0, 200), env: String(b.env || 'Production'), ownerId: b.ownerId || '', criticality: String(b.criticality || 'Medium'), stack: String(b.stack || ''), scope: String(b.scope || ''), creds: String(b.creds || '') }
+      const a = { id: uid('a'), projectId: pAssets[0], parentId: b.parentId || null, name: name.slice(0, 80), type: String(b.type || 'Other'), url: String(b.url || '').slice(0, 200), env: String(b.env || 'Production'), ownerId: assertAssetOwner(pAssets[0], b.ownerId), criticality: String(b.criticality || 'Medium'), stack: String(b.stack || ''), scope: String(b.scope || ''), creds: String(b.creds || '') }
       blob.assets.push(a)
       audit(pAssets[0], 'Created asset ' + name, 'Assets')
       saveBlob(me, blob)
@@ -521,9 +522,9 @@ export async function guestRequest(method, url, body = {}) {
       saveBlob(me, blob)
       return { ok: true }
     }
-    // --- public project views (local mirror of the server endpoints) ---
-    // The guest viewer counts as anonymous here: only projects marked public
-    // with guest access on are listed, exactly as a signed-out visitor sees.
+    
+    
+    
     if (method === 'GET' && path === '/api/public/projects') {
       const projects = []
       for (const p of blob.projects) {
@@ -575,15 +576,18 @@ export async function guestRequest(method, url, body = {}) {
     }
     const pAudit = seg(/^\/api\/projects\/([^/]+)\/audit$/)
     if (method === 'GET' && pAudit) {
+      needAny(['view_audit', 'export'], pAudit[0], 'Your role cannot view the audit log for this project')
       return { audit: blob.audit.filter(a => a.projectId === pAudit[0]).slice().reverse().map(a => ({ id: a.id, at: a.at, who: a.who, action: a.action, item: a.item, projectId: a.projectId })) }
     }
   }
 
-  // --- invites / members ---
+  
   if (method === 'POST' && path === '/api/invites/accept') {
     const inv = blob.invites.find(i => i.token === String(b.token || '') && i.status === 'pending')
     if (!inv) fail('This invite is invalid or already used')
     if (new Date(inv.expiresAt) < new Date()) fail('This invite has expired')
+    const myEmail = String(blob.user.email || '').toLowerCase()
+    if (myEmail && String(inv.email).toLowerCase() !== myEmail) fail('This invite was sent to a different email address - sign in with the invited email to accept it')
     if (!memberOf(inv.projectId, me)) blob.members.push({ id: uid('m'), projectId: inv.projectId, userId: me, role: inv.role, customRole: '', status: 'active', invitedAt: nowISO() })
     inv.status = 'accepted'
     audit(inv.projectId, 'Accepted invite', 'Members')
@@ -658,7 +662,7 @@ export async function guestRequest(method, url, body = {}) {
       } else {
         a.name = String(b.name || a.name).trim().slice(0, 80)
         a.type = String(b.type || a.type); a.url = String(b.url ?? a.url).slice(0, 200)
-        a.env = String(b.env || a.env); a.ownerId = b.ownerId !== undefined ? String(b.ownerId) : a.ownerId
+        a.env = String(b.env || a.env); a.ownerId = b.ownerId !== undefined ? assertAssetOwner(a.projectId, b.ownerId) : a.ownerId
         a.criticality = String(b.criticality || a.criticality); a.stack = String(b.stack ?? a.stack); a.scope = String(b.scope ?? a.scope)
         if (b.creds !== undefined) a.creds = String(b.creds)
         audit(a.projectId, 'Updated asset', a.name)
@@ -668,7 +672,7 @@ export async function guestRequest(method, url, body = {}) {
     }
   }
 
-  // --- reports ---
+  
   {
     const rep = seg(/^\/api\/reports\/([^/]+)$/)
     if (method === 'PATCH' && rep) {
@@ -829,7 +833,7 @@ export async function guestRequest(method, url, body = {}) {
     }
   }
 
-  // --- audit / notifications / keys / webhooks / connections ---
+  
   if (method === 'GET' && path === '/api/audit') {
     const limit = Math.min(10000, Math.max(1, Number(parsed.searchParams.get('limit')) || 2000))
     const offset = Math.max(0, Number(parsed.searchParams.get('offset')) || 0)
