@@ -60,10 +60,15 @@ function withSecurityHeaders(response: Response, pathname = ""): Response {
     headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
   if (!headers.has("strict-transport-security"))
     headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
-  // Hashed client assets never change under their URL; cache them long. HTML
-  // and API responses keep whatever cache policy they already declared.
+  // Hashed client assets never change under their URL; cache them long.
+  // HTML documents declare no policy by default - without one, browsers
+  // heuristically cache the page and can be left pointing at chunk files
+  // that no longer exist after a deploy (blank app, dead buttons).
+  // Always revalidate HTML; API responses keep their declared policy.
   if (pathname.startsWith("/assets/") && !headers.has("cache-control"))
     headers.set("Cache-Control", "public, max-age=31536000, immutable");
+  else if ((headers.get("content-type") ?? "").includes("text/html") && !headers.has("cache-control"))
+    headers.set("Cache-Control", "no-cache");
   return new Response(response.body, {
     status: response.status,
     statusText: response.statusText,

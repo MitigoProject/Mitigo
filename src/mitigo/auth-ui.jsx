@@ -136,14 +136,16 @@ export function LoginPage({ next }) {
   const startGuest = async () => {
     if (guestBusy) return
     setGuestBusy(true); setErr('')
-    await ctx.guestSignUp(guestName.trim() || undefined)
-    setGuestBusy(false)
+    try { await ctx.guestSignUp(guestName.trim() || undefined) }
+    catch (e) { setErr(e?.message || 'Guest sign-up failed in this browser - storage may be blocked') }
+    finally { setGuestBusy(false) }
   }
   const resumeGuest = async () => {
     if (guestBusy || !guestIdInput.trim()) return
     setGuestBusy(true); setErr('')
-    await ctx.guestResume(guestIdInput.trim(), guestName.trim() || undefined)
-    setGuestBusy(false)
+    try { await ctx.guestResume(guestIdInput.trim(), guestName.trim() || undefined) }
+    catch (e) { setErr(e?.message || 'Could not resume guest workspace in this browser') }
+    finally { setGuestBusy(false) }
   }
 
   const verify = async (e) => {
