@@ -8,18 +8,18 @@ Project API keys (mtg_…) let scripts-ci systems act inside one project.
 
 ## Create
 
-Settings → API keys (or Project settings flow): name the key, create it, **copy it immediately** — it is shown once. The list afterwards shows only a prefix (mtg_ab12cd…). Revocation is instant.
+Settings → API keys (or Project settings flow): name the key, create it, **copy it immediately** - it is shown once. The list afterwards shows only a prefix (mtg_ab12cd…). Revocation is instant.
 
 ## What a key can do
 
-A key authenticates **as its creator**, with that person's permissions — but only inside its own project:
+A key authenticates **as its creator**, with that person's permissions - but only inside its own project:
 
 - Project endpoints: reports (create/patch/comment/files/fix/closure/…), assets, members, rules, invites, audit
 - Never: /api/state, /api/me, account or cross-project endpoints (403 by design)
 
 ## Gates
 
-Keys obey project rules (required fields, retest gates…) and die instantly when the project disables API keys or the key is revoked. At most one project per key — mint per project.
+Keys obey project rules (required fields, retest gates…) and die instantly when the project disables API keys or the key is revoked. At most one project per key - mint per project.
 ` },
       { slug: 'api-key-security', title: 'API key security rules', body: `
 Treat keys like passwords with an expiry attitude.
@@ -28,13 +28,13 @@ Treat keys like passwords with an expiry attitude.
 
 1. **One key per system**, named for its owner and purpose (“CI nightly”, “SIEM sync”)
 2. **Store in your secrets manager**, never in repos, tickets or screenshots
-3. **Least privilege by creator**: the key inherits its creator's role — use a dedicated automation account with the narrowest role that works, not your personal Owner key
+3. **Least privilege by creator**: the key inherits its creator's role - use a dedicated automation account with the narrowest role that works, not your personal Owner key
 4. **Rotate** on a schedule and on suspicion; revoke first, investigate after
 5. **Audit** regularly: API-key creations/deletions are audit-logged per project
 
 ## What keys cannot do
 
-Escape their project, read account state, or outlive the project's API-key switch. If a key misbehaves, revoke it — sessions are untouched.
+Escape their project, read account state, or outlive the project's API-key switch. If a key misbehaves, revoke it - sessions are untouched.
 ` },
       { slug: 'rest-api-tour', title: 'REST API tour', body: `
 All endpoints live under \`/api\` and require a bearer token (session or mtg_ key). JSON in, JSON out; errors are \`{"error": "…"}\` with honest status codes.
@@ -86,18 +86,18 @@ curl -X POST $MITIGO/api/me/connections/DESTINATION_ID/run \\
   -H "Authorization: Bearer SESSION_TOKEN" -d '{}'
 \`\`\`
 
-Replace $MITIGO with your host. Keys need the matching permissions on their creator — a Viewer-created key cannot comment.
+Replace $MITIGO with your host. Keys need the matching permissions on their creator - a Viewer-created key cannot comment.
 ` },
       { slug: 'webhooks', title: 'Webhooks: events & payloads', body: `
 Webhooks POST JSON to your HTTPS endpoint when things happen. Add them in Settings with per-hook event selection.
 
 ## Events
 
-- **status change** — any lifecycle move
-- **closure** — a finding closes
-- **report created** — a new (non-draft) finding
-- **comment** — new chat message
-- **sla breach** — overdue/due-soon escalation sweeps
+- **status change** - any lifecycle move
+- **closure** - a finding closes
+- **report created** - a new (non-draft) finding
+- **comment** - new chat message
+- **sla breach** - overdue/due-soon escalation sweeps
 
 ## Payload
 
@@ -120,16 +120,16 @@ Every webhook row has a **Test** button that POSTs a \`ping\` event to the endpo
 
 ## Reading results
 
-- **Delivered (HTTP 2xx)** — endpoint accepted; check your receiver logs for the body
-- **HTTP 4xx/5xx** — your endpoint answered with an error; fix the handler and retest
-- **Timeout / unreachable** — DNS, TLS or routing issue between Mitigo's server and you
+- **Delivered (HTTP 2xx)** - endpoint accepted; check your receiver logs for the body
+- **HTTP 4xx/5xx** - your endpoint answered with an error; fix the handler and retest
+- **Timeout / unreachable** - DNS, TLS or routing issue between Mitigo's server and you
 
 ## Debugging checklist
 
 1. Confirm the URL is publicly reachable over HTTPS from the internet
 2. Log raw bodies first; parse later
 3. Return 2xx quickly and process asynchronously
-4. Verify your TLS certificate chain — expired certs look exactly like outages
+4. Verify your TLS certificate chain - expired certs look exactly like outages
 
 Webhooks can also be removed by integrators with manage permissions, not only their creator.
 ` },
@@ -138,7 +138,7 @@ Settings → **Developer settings** is the API cockpit:
 
 ## What's there
 
-- Your **user ID** (copy button) — the stable identifier in payloads and audit trails
+- Your **user ID** (copy button) - the stable identifier in payloads and audit trails
 - **curl examples** tailored to your host (create-report, comment, audit, backup-run)
 - One-click **audit log exports** (JSON/CSV) for your whole account
 - A session summary: projects, visible API keys, webhooks, backup destinations
@@ -157,15 +157,15 @@ Two doors to the same truth:
 
 ## Per-project
 
-\`GET /api/projects/:id/audit\` — complete history for one project, newest first. Needs view (or export/view-audit) on that project. The Audit page sits on this.
+\`GET /api/projects/:id/audit\` - complete history for one project, newest first. Needs view (or export/view-audit) on that project. The Audit page sits on this.
 
 ## Cross-project (yours)
 
-\`GET /api/audit?limit=10000&offset=0\` — everything across projects where you are an **active** member; optional \`projectId\` narrows it. Paginate with limit/offset for very large estates.
+\`GET /api/audit?limit=10000&offset=0\` - everything across projects where you are an **active** member; optional \`projectId\` narrows it. Paginate with limit/offset for very large estates.
 
 ## Entry shape
 
-\`{ at, who, action, item, projectId }\` — who is a user ID; resolve names via /api/state's users map (session) or keep IDs for SIEM joins.
+\`{ at, who, action, item, projectId }\` - who is a user ID; resolve names via /api/state's users map (session) or keep IDs for SIEM joins.
 
 ## Notes
 
@@ -178,7 +178,7 @@ Every failure is \`{"error": "human sentence"}\` with a matching HTTP status: 40
 
 ## Reading 403s
 
-Mitigo's 403s name the gate: “Your role cannot…”, “Project rules: …”, “This project is archived…”. The message is the documentation — read it literally before escalating.
+Mitigo's 403s name the gate: “Your role cannot…”, “Project rules: …”, “This project is archived…”. The message is the documentation - read it literally before escalating.
 
 ## Size limits
 
@@ -215,7 +215,7 @@ You see this when a request arrives without a valid session (or the session was 
 
 ## Prevention
 
-“Sign out everywhere” is a deliberate nuclear option — if you did not press it, treat unexpected sign-outs as a security signal and review Security settings.
+“Sign out everywhere” is a deliberate nuclear option - if you did not press it, treat unexpected sign-outs as a security signal and review Security settings.
 ` },
       { slug: 'err-access-denied', title: '“Access denied” on a page', body: `
 A friendly page, a precise cause: your role in this project lacks the permission the screen needs.
@@ -223,20 +223,20 @@ A friendly page, a precise cause: your role in this project lacks the permission
 ## Diagnose in 30 seconds
 
 1. Note the page (Members needs manage-members; Project settings needs edit-rules; Export needs export…)
-2. Open **Members** (ask a manager) and check your role row — or compare against the permission matrix in Docs
+2. Open **Members** (ask a manager) and check your role row - or compare against the permission matrix in Docs
 3. Custom role? Its permission list is editable by managers on the same page
 
 ## Common mismatches
 
-- “I can see the project but not members” — you are not a manager-role; expected for most roles
-- “Export button missing” — your role lacks export (Auditor/Client/Pentester have it; Developer does not)
+- “I can see the project but not members” - you are not a manager-role; expected for most roles
+- “Export button missing” - your role lacks export (Auditor/Client/Pentester have it; Developer does not)
 
 ## Escalation path
 
 Ask a Project Manager/Owner to adjust your role or grant a custom role. Role changes apply immediately.
 ` },
       { slug: 'err-required-fields', title: 'Report won’t submit', body: `
-Submission refused with “Required fields missing: …” means the project's required list is not satisfied — drafts bypass this, submissions do not.
+Submission refused with “Required fields missing: …” means the project's required list is not satisfied - drafts bypass this, submissions do not.
 
 ## Triage the error
 
@@ -245,7 +245,7 @@ The message names the missing fields. Fill exactly those (in the editor, require
 ## Hidden gotchas
 
 - A **space-only** value does not count as filled
-- PoC/Steps requirements only check non-empty text — a link to evidence counts, an empty promise does not
+- PoC/Steps requirements only check non-empty text - a link to evidence counts, an empty promise does not
 - **Affected versions required** reads the dedicated field, not the description
 - Custom-field requirements apply on submit only, never on draft saves
 
@@ -258,8 +258,8 @@ Uploads refuse when they cross project limits (defaults: 2 MB each, 10 per findi
 
 ## The errors, translated
 
-- “Files must be under N MB (project setting)” — shrink or ask a manager to raise the cap (up to 25 MB)
-- “Max N files per report” — remove old files (uploader or managers can delete) or consolidate evidence into fewer, better files
+- “Files must be under N MB (project setting)” - shrink or ask a manager to raise the cap (up to 25 MB)
+- “Max N files per report” - remove old files (uploader or managers can delete) or consolidate evidence into fewer, better files
 
 ## Shrinking fast
 
@@ -268,7 +268,7 @@ Uploads refuse when they cross project limits (defaults: 2 MB each, 10 per findi
 
 ## Large-estate note
 
-Backup file inclusion caps at 20 MB total per backup regardless of project limits — big evidence libraries belong in your own storage with upload links instead.
+Backup file inclusion caps at 20 MB total per backup regardless of project limits - big evidence libraries belong in your own storage with upload links instead.
 ` },
       { slug: 'err-archived', title: '“Project is archived” errors', body: `
 Archived projects are read-only for findings and assets. The error can be attached to almost any write.
@@ -283,7 +283,7 @@ Project settings → Administration → untick **Archive this project** → Save
 
 ## Who archives
 
-Managers archive finished engagements. If you hit this mid-engagement, someone archived it — check the audit log (“Changed project rules”) for the when/who.
+Managers archive finished engagements. If you hit this mid-engagement, someone archived it - check the audit log (“Changed project rules”) for the when/who.
 
 ## API keys
 
@@ -296,7 +296,7 @@ The token does not match a pending invite: copied incompletely, revoked, or alre
 
 ## Expired
 
-Links live 7 days. There is no extension — issue a new invite (revoke the stale row first for tidiness).
+Links live 7 days. There is no extension - issue a new invite (revoke the stale row first for tidiness).
 
 ## Wrong account
 
@@ -313,11 +313,11 @@ Format check. Four-plus digits after the second dash; no spaces or URLs (paste t
 
 ## “No OSV record found”
 
-Verify the ID on nvd.nist.gov or cve.org. Fresh CVEs can lag in OSV — wait and retry, or fill fields manually from the NVD page.
+Verify the ID on nvd.nist.gov or cve.org. Fresh CVEs can lag in OSV - wait and retry, or fill fields manually from the NVD page.
 
 ## “CVE lookup failed: upstream…”
 
-Transient or OSV outage. Retry once; if persistent, score manually — the calculator and NVD quick link are right there.
+Transient or OSV outage. Retry once; if persistent, score manually - the calculator and NVD quick link are right there.
 
 ## KEV badge missing
 
@@ -343,9 +343,9 @@ By design: Mitigo needs zero configuration to be useful. Power users can still s
       { slug: 'err-webhook', title: 'Webhook delivery failing', body: `
 ## Test button verdicts
 
-- **Timeout** — your endpoint did not answer in 10 s (or never will from the internet)
-- **HTTP 4xx/5xx** — it answered, unhappily: read your server logs for that request
-- **Delivered** — then check your handler actually records the body (many frameworks swallow raw POSTs silently)
+- **Timeout** - your endpoint did not answer in 10 s (or never will from the internet)
+- **HTTP 4xx/5xx** - it answered, unhappily: read your server logs for that request
+- **Delivered** - then check your handler actually records the body (many frameworks swallow raw POSTs silently)
 
 ## Checklist
 
@@ -356,7 +356,7 @@ By design: Mitigo needs zero configuration to be useful. Power users can still s
 
 ## Project switches
 
-If the project disabled webhooks in settings, new hooks cannot be added and events stop — check Project settings → Advanced before debugging your receiver.
+If the project disabled webhooks in settings, new hooks cannot be added and events stop - check Project settings → Advanced before debugging your receiver.
 ` },
       { slug: 'err-live-updates', title: 'Live updates seem delayed', body: `
 Mitigo pushes data-free “refresh” pings over each user's private realtime channel; the client then refetches state.
@@ -367,7 +367,7 @@ Comments, status changes and new findings typically appear within a second for o
 
 ## When it lags
 
-- Backgrounded/slept tabs throttle timers (by design) — returning to the tab refreshes
+- Backgrounded/slept tabs throttle timers (by design) - returning to the tab refreshes
 - Reconnect after network loss triggers a catch-up refetch automatically
 - Very large projects refetch a bigger state payload; expect seconds, not instants
 
@@ -377,7 +377,7 @@ Reload the page. If a manager's change never appears, verify you are both lookin
 
 ## Data safety note
 
-Pings carry no content — a lagging client can only be stale, never wrong-permissioned. Server checks still gate every read.
+Pings carry no content - a lagging client can only be stale, never wrong-permissioned. Server checks still gate every read.
 ` },
     ]
   },
@@ -401,22 +401,22 @@ HTTPS everywhere; API responses are no-store. Downloads are generated in your br
 
 ## External calls
 
-Connectors call fixed public hosts with only the CVE ID — no tracker content leaves. Backup destinations are your choice, with cloud metadata endpoints blocked against SSRF-style abuse.
+Connectors call fixed public hosts with only the CVE ID - no tracker content leaves. Backup destinations are your choice, with cloud metadata endpoints blocked against SSRF-style abuse.
 ` },
       { slug: 'export-exclusions', title: 'What exports never contain', body: `
 Exports are powerful, so they are deliberately incomplete in exactly three places:
 
 ## Never exported
 
-- **Asset credential notes** — encrypted at rest, excluded from every format and backup (the asset row is inert without them)
-- **Invite tokens** — invites carry email/role/status/expiry only
-- **Secrets** — API key values and hashes, webhook/backup credentials, session material
+- **Asset credential notes** - encrypted at rest, excluded from every format and backup (the asset row is inert without them)
+- **Invite tokens** - invites carry email/role/status/expiry only
+- **Secrets** - API key values and hashes, webhook/backup credentials, session material
 
 ## Present but safe
 
 - API key **prefixes** (mtg_ab12…) for inventory matching
 - Webhook URLs (they are configuration, visible in-app to managers)
-- Audit entries with actor names — that is their purpose
+- Audit entries with actor names - that is their purpose
 
 ## Verified
 
@@ -425,7 +425,7 @@ Automated tests seed canary secrets into fixtures and assert absence across all 
       { slug: 'secret-hygiene', title: 'Secret hygiene (keys, tokens, webhooks)', body: `
 ## API keys
 
-Named, per-system, purpose-scoped, rotated, revoked on suspicion. The settings list shows prefixes and creation dates so audits are easy. Keys act as their creator — use automation accounts.
+Named, per-system, purpose-scoped, rotated, revoked on suspicion. The settings list shows prefixes and creation dates so audits are easy. Keys act as their creator - use automation accounts.
 
 ## Webhook endpoints
 
@@ -437,7 +437,7 @@ Dedicated bucket users / app passwords, scoped to the backup folder only. Mitigo
 
 ## Personal tokens
 
-Session tokens power cron backups — keep them in your server's secret store, rotate by signing in afresh elsewhere for a personal account.
+Session tokens power cron backups - keep them in your server's secret store, rotate by signing in afresh elsewhere for a personal account.
 
 ## People
 
@@ -452,7 +452,7 @@ Project created/updated/transferred; member invited/accepted/removed/role-change
 
 ## Shape
 
-\`{ at, who, action, item, projectId }\` — item is a compact reference (MTG-0042, asset name, email). Full content lives in the finding history and exports.
+\`{ at, who, action, item, projectId }\` - item is a compact reference (MTG-0042, asset name, email). Full content lives in the finding history and exports.
 
 ## Access
 
@@ -463,34 +463,34 @@ Trusted places Mitigo leans on (also cited inline in relevant guides):
 
 ## Vulnerability data
 
-- **NVD** — nvd.nist.gov — CVE records, CVSS enrichment, feeds
-- **OSV** — osv.dev — open vulnerability database and API (GHSA, PYSEC, RUSTSEC, Go, and more)
-- **CISA KEV** — cisa.gov/known-exploited-vulnerabilities-catalog — exploited-in-the-wild list
-- **CVE.org** — cve.org — the CVE Program and record search
-- **CWE** — cwe.mitre.org — weakness taxonomy behind CWE ids
+- **NVD** - nvd.nist.gov - CVE records, CVSS enrichment, feeds
+- **OSV** - osv.dev - open vulnerability database and API (GHSA, PYSEC, RUSTSEC, Go, and more)
+- **CISA KEV** - cisa.gov/known-exploited-vulnerabilities-catalog - exploited-in-the-wild list
+- **CVE.org** - cve.org - the CVE Program and record search
+- **CWE** - cwe.mitre.org - weakness taxonomy behind CWE ids
 
 ## Standards & methodology
 
-- **CVSS** — first.org/cvss — specification and calculators for 3.1 and 4.0
-- **OWASP** — owasp.org — Top 10 and testing guidance
-- **MITRE ATT&CK** — attack.mitre.org — adversary behaviour context for impact writing
+- **CVSS** - first.org/cvss - specification and calculators for 3.1 and 4.0
+- **OWASP** - owasp.org - Top 10 and testing guidance
+- **MITRE ATT&CK** - attack.mitre.org - adversary behaviour context for impact writing
 
 ## Platform docs
 
-- **Supabase** — supabase.com/docs (the database/auth substrate)
-- **TanStack Start/Router** — tanstack.com (the app framework)
-- **GitBook** — gitbook.com/docs (the documentation UX pattern this guide follows)
+- **Supabase** - supabase.com/docs (the database/auth substrate)
+- **TanStack Start/Router** - tanstack.com (the app framework)
+- **GitBook** - gitbook.com/docs (the documentation UX pattern this guide follows)
 
-Open links from Mitigo always land on the publisher's own site — verify high-stakes facts there.
+Open links from Mitigo always land on the publisher's own site - verify high-stakes facts there.
 ` },
       { slug: 'security-reporting', title: 'Reporting a security issue', body: `
-Found something that looks like a Mitigo security problem — an authorisation bypass, a leak, a broken redaction?
+Found something that looks like a Mitigo security problem - an authorisation bypass, a leak, a broken redaction?
 
 ## Do this first
 
 1. **Stop probing** other users' data the moment you realise you can see it
 2. Preserve evidence privately (screenshots, timestamps, your user ID from Developer settings)
-3. Notify the operator through your organisation's security channel — or, for this open codebase, a **private** GitHub security advisory on the repository (never a public issue with exploit details)
+3. Notify the operator through your organisation's security channel - or, for this open codebase, a **private** GitHub security advisory on the repository (never a public issue with exploit details)
 
 ## Include
 
@@ -501,7 +501,7 @@ Found something that looks like a Mitigo security problem — an authorisation b
 
 ## What happens next
 
-Expect acknowledgement, a fix or mitigation window, and credit in release notes if you want it. Exports/backups exclude secrets by design and are covered by tests — a canary leak report is taken at critical severity.
+Expect acknowledgement, a fix or mitigation window, and credit in release notes if you want it. Exports/backups exclude secrets by design and are covered by tests - a canary leak report is taken at critical severity.
 
 ## Scope discipline
 

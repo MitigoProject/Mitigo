@@ -1,4 +1,4 @@
-// Mitigo API — auth, permissions and workflow rules, all enforced here.
+// Mitigo API - auth, permissions and workflow rules, all enforced here.
 // Tables are closed to the browser (RLS, no grants); only this server reads and writes them.
 import crypto from 'node:crypto'
 import { supabaseAdmin } from '@/integrations/supabase/client.server'
@@ -184,7 +184,7 @@ const on = (method, pattern, handler) =>
 
 on('POST', '/api/auth/signout-everywhere', async ({ token }) => {
   const { error } = await supabaseAdmin.auth.admin.signOut(token, 'global')
-  if (error) fail(500, 'Could not sign out everywhere — try again')
+  if (error) fail(500, 'Could not sign out everywhere - try again')
   return { ok: true }
 })
 on('GET', '/api/me', async ({ profile }) => ({ user: publicUser(profile) }))
@@ -322,9 +322,9 @@ on('PATCH', '/api/members/:id', async ({ user, params, body }) => {
   let action = ''
   if (body.status !== undefined) {
     if (!['active', 'suspended'].includes(body.status)) fail(400, 'Status must be active or suspended')
-    if (body.status === 'suspended' && m.user_id === user.id) fail(400, 'You cannot suspend yourself — ask another manager')
+    if (body.status === 'suspended' && m.user_id === user.id) fail(400, 'You cannot suspend yourself - ask another manager')
     if (body.status === 'suspended' && m.role === 'Owner' && !(await hasOtherOwner(m.project_id, m.id)))
-      fail(400, 'This is the last active Owner — transfer ownership first')
+      fail(400, 'This is the last active Owner - transfer ownership first')
     fields.status = body.status
     action = body.status === 'suspended' ? 'Suspended member' : 'Reactivated member'
   }
@@ -337,7 +337,7 @@ on('PATCH', '/api/members/:id', async ({ user, params, body }) => {
       fields.custom_role = name
     } else if (ROLE_PERMS[role]) {
       if (m.role === 'Owner' && role !== 'Owner' && !(await hasOtherOwner(m.project_id, m.id)))
-        fail(400, 'This is the last Owner — transfer ownership first')
+        fail(400, 'This is the last Owner - transfer ownership first')
       fields.role = role
       fields.custom_role = ''
     } else fail(400, 'Unknown role')
@@ -351,7 +351,7 @@ on('PATCH', '/api/members/:id', async ({ user, params, body }) => {
 on('DELETE', '/api/members/:id', async ({ user, params }) => {
   const m = await memberForManager(params.id, user.id)
   if (m.role === 'Owner' && !(await hasOtherOwner(m.project_id, m.id)))
-    fail(400, 'This is the last Owner — transfer ownership before removing them')
+    fail(400, 'This is the last Owner - transfer ownership before removing them')
   await q(T('members').delete().eq('id', m.id))
   await audit(m.project_id, user.id, 'Removed member', await userName(m.user_id))
   return { ok: true }
@@ -393,7 +393,7 @@ on('DELETE', '/api/projects/:pid/roles/:id', async ({ user, params: { pid, id } 
   const role = await one(T('custom_roles').select('*').eq('id', id).eq('project_id', pid))
   if (!role) fail(404, 'Custom role not found')
   const inUse = await q(T('members').select('id').eq('project_id', pid).eq('role', 'custom').eq('custom_role', role.name))
-  if (inUse.length) fail(400, `Role is used by ${inUse.length} member(s) — reassign them first`)
+  if (inUse.length) fail(400, `Role is used by ${inUse.length} member(s) - reassign them first`)
   await q(T('custom_roles').delete().eq('id', id))
   await audit(pid, user.id, 'Deleted custom role ' + role.name, 'Roles')
   return { ok: true }
@@ -405,7 +405,7 @@ on('GET', '/api/projects/:pid/audit', async ({ user, params: { pid } }) => {
   return { audit: rows.map(a => ({ at: a.created_at, who: a.who, action: a.action, item: a.item, projectId: a.project_id })) }
 })
 
-// Every audit entry across the projects this user is an active member of —
+// Every audit entry across the projects this user is an active member of -
 // powers the "export everything" downloads (the /api/state copy is capped at 300).
 on('GET', '/api/audit', async ({ user, url }) => {
   const mine = await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active'))
@@ -469,7 +469,7 @@ on('POST', '/api/projects/:pid/reports', async ({ user, params: { pid }, body: b
   if (!perms.includes('view')) fail(403, 'Not a member of this project')
   const rules = await rulesFor(pid)
   const draft = !!b.draft
-  if (draft && rules.allowDrafts === false) fail(403, 'Drafts are turned off in this project\'s settings — submit the report directly')
+  if (draft && rules.allowDrafts === false) fail(403, 'Drafts are turned off in this project\'s settings - submit the report directly')
   if (!perms.includes('create_report') && !draft) fail(403, 'Your role cannot create reports')
   const details = sanitizeDetails(b.details)
   const keys = { 'Title required': 'title', 'Impact required': 'impact', 'Steps required': 'steps', 'PoC required': 'poc', 'Remediation required': 'remediation', 'CVE required': 'cve', 'References required': 'refs', 'Endpoint required': 'endpoint', 'CVSS required': 'cvss' }
@@ -602,7 +602,7 @@ on('POST', '/api/reports/:ref/fix', async ({ user, profile, params, body }) => {
   const rules = await rulesFor(r.project_id)
   const commit = String(body.commit || '')
   if (rules.commitRequired && !commit.trim()) fail(400, 'Project rules require a commit or PR link')
-  if (rules.requireAssigneeBeforeFix && !r.assignee_id) fail(400, 'Project rules: this finding has no assignee — assign someone before marking it fixed')
+  if (rules.requireAssigneeBeforeFix && !r.assignee_id) fail(400, 'Project rules: this finding has no assignee - assign someone before marking it fixed')
   await q(T('reports').update({ fix: { commit, notes: String(body.notes || ''), at: now(), by: user.id } }).eq('id', r.id))
   await setStatus(r, 'Fixed', user.id)
   if (r.reporter_id !== user.id) await notify(r.reporter_id, `${profile.name} marked ${r.ref_id} fixed`, r.id, 'status')
@@ -653,7 +653,7 @@ on('POST', '/api/reports/:ref/approve', async ({ user, params }) => {
   const r = await loadReport(params.ref, user.id, 'approve_closure')
   if (r.status !== 'Closure Requested') fail(400, 'This finding is not awaiting closure')
   if ((await rulesFor(r.project_id)).preventSelfApprove && [r.assignee_id, r.reporter_id].includes(user.id))
-    fail(403, 'Project rules: the assignee or reporter cannot approve closure of their own finding — another approver must do it')
+    fail(403, 'Project rules: the assignee or reporter cannot approve closure of their own finding - another approver must do it')
   await setStatus(r, 'Closed', user.id)
   if (r.assignee_id !== user.id) await notify(r.assignee_id, `Closure approved for ${r.ref_id}`, r.id, 'closure')
   return { ok: true }
@@ -873,9 +873,9 @@ on('POST', '/api/notifications/:id/read', async ({ user, params }) => {
 
 // ---------- backup connections (your VPS / S3 / WebDAV) ----------
 // Connections are stored (encrypted) in the owner's profile prefs. Types:
-//   https  — PUT the backup JSON to any HTTPS endpoint (a VPS script, n8n, …)
-//   s3     — PUT to an S3-compatible bucket (AWS, MinIO on a VPS, R2, Backblaze)
-//   webdav — PUT to a WebDAV folder (Nextcloud, rclone serve, Apache mod_dav)
+//   https  - PUT the backup JSON to any HTTPS endpoint (a VPS script, n8n, …)
+//   s3     - PUT to an S3-compatible bucket (AWS, MinIO on a VPS, R2, Backblaze)
+//   webdav - PUT to a WebDAV folder (Nextcloud, rclone serve, Apache mod_dav)
 const BLOCKED_HOSTS = ['169.254.169.254', '100.100.100.200', 'metadata.google.internal', 'metadata']
 const destHost = (c) => {
   try {
@@ -1030,8 +1030,8 @@ const testConn = async (conn) => {
   const headers = s3Sign(conn, 'HEAD', urlObj, sha256(''), {})
   const res = await fetchTimed(urlObj.toString(), { method: 'HEAD', headers }, 15000)
   if (res.ok) return { ok: true, message: 'Bucket reachable with these credentials' }
-  if (res.status === 404) return { ok: false, message: 'Bucket not found — check the bucket name, region and endpoint' }
-  if (res.status === 403) return { ok: false, message: 'Access denied (403) — check the access key, secret and bucket policy' }
+  if (res.status === 404) return { ok: false, message: 'Bucket not found - check the bucket name, region and endpoint' }
+  if (res.status === 403) return { ok: false, message: 'Access denied (403) - check the access key, secret and bucket policy' }
   return { ok: false, message: `Storage answered HTTP ${res.status}` }
 }
 
@@ -1153,7 +1153,7 @@ on('POST', '/api/me/connections/:id/run', async ({ user, profile, params, body }
     await deliverBackup(conn, `mitigo-backup-${stamp}.json`, text)
     await updateConn(user.id, list, conn, { lastRunAt: now(), lastStatus: 'OK', lastError: '' })
     for (const pid of pids) await audit(pid, user.id, 'Backup sent to ' + conn.name, 'Backup')
-    return { ok: true, message: `Backup sent to ${conn.name} — ${(text.length / 1024).toFixed(0)} KB, ${pids.length} project(s)${conn.passphraseEnc ? ', payload encrypted with your passphrase' : ''}`, bytes: text.length, projects: pids }
+    return { ok: true, message: `Backup sent to ${conn.name} - ${(text.length / 1024).toFixed(0)} KB, ${pids.length} project(s)${conn.passphraseEnc ? ', payload encrypted with your passphrase' : ''}`, bytes: text.length, projects: pids }
   } catch (e) {
     const msg = e.name === 'AbortError' ? 'Destination timed out' : (e.message || 'Backup failed')
     await updateConn(user.id, list, conn, { lastRunAt: now(), lastStatus: 'Failed', lastError: msg }).catch(() => {})
@@ -1195,7 +1195,7 @@ on('GET', '/api/connectors/latest', async ({ url }) => {
   const q = `?lastModStartDate=${encodeURIComponent(start)}&lastModEndDate=${encodeURIComponent(end)}&resultsPerPage=${n}`
   let data
   try { data = await fetchJson('https://services.nvd.nist.gov/rest/json/cves/2.0' + q) }
-  catch (e) { fail(502, 'NVD feed is unavailable right now (unauthenticated calls are rate-limited — try again in a minute): ' + e.message) }
+  catch (e) { fail(502, 'NVD feed is unavailable right now (unauthenticated calls are rate-limited - try again in a minute): ' + e.message) }
   const items = (data.vulnerabilities || [])
     .map(v => mapNvdCve(v.cve))
     .filter(Boolean)
@@ -1380,7 +1380,7 @@ export async function handleApi(request) {
     // API keys stay inside their project and out of account-level endpoints.
     if (keyProject) {
       if (path === '/api/state' || path === '/api/me' || path.startsWith('/api/me/') || path.startsWith('/api/auth/'))
-        return json({ error: 'API keys cannot use account endpoints — use the project endpoints' }, 403)
+        return json({ error: 'API keys cannot use account endpoints - use the project endpoints' }, 403)
       let targetPid = params_.pid || null
       if (!targetPid && params_.ref) targetPid = await projectOfRef(params_.ref)
       if (!targetPid && params_.id && path.startsWith('/api/files/')) targetPid = await projectOfId('files', params_.id)
@@ -1400,7 +1400,7 @@ export async function handleApi(request) {
       if (!apid && params_.id && path.startsWith('/api/files/')) apid = await projectOfId('files', params_.id)
       if (!apid && params_.id && path.startsWith('/api/assets/')) apid = await projectOfId('assets', params_.id)
       if (apid && (await rulesFor(apid)).admin?.archived)
-        return json({ error: 'This project is archived — a manager can unarchive it in Project settings' }, 403)
+        return json({ error: 'This project is archived - a manager can unarchive it in Project settings' }, 403)
     }
 
     const out = await route.handler({ user: authUser, profile, token, params: params_, body, url: urlObj })
@@ -1408,6 +1408,6 @@ export async function handleApi(request) {
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.message }, e.status)
     console.error('API error', request.method, e?.code || '', e?.message)
-    return json({ error: 'Server error — please try again' }, 500)
+    return json({ error: 'Server error - please try again' }, 500)
   }
 }

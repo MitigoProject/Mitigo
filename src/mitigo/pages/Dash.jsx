@@ -1,8 +1,8 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { useApp, slaDaysLeft, SEVS } from '../store.jsx'
-import { Card, Grid, Btn, Head, Table, SevPill, StPill, Chart, Heat, List, heatBuckets, download, refCell } from '../comps.jsx'
+import { Card, Grid, Btn, Head, Table, SevPill, Chart, Heat, List, heatBuckets, download, refCell } from '../comps.jsx'
 import { Kpi, Donut, HBars, VBars, SEV_COLOR } from '../charts.jsx'
-import { dashboardMetrics, isOpen } from '../metrics.js'
+import { dashboardMetrics, isOpen, attentionQueues } from '../metrics.js'
 import { CumulativeChart } from '../tracker-viz.jsx'
 
 // Trend buckets per period: [how many, size of each in ms]
@@ -36,20 +36,41 @@ const Section = ({ title, children }) => (
 export function Dashboard() {
   const ctx = useApp()
   const { period, reports } = ctx
-  const m = dashboardMetrics(reports, ctx.rulesFor, period)
-  const t = trend(reports, period)
-  const heat = heatBuckets(reports)
+  const [projectFilter, setProjectFilter] = useState('all')
+  const [startedDismissed, setStartedDismissed] = useState(() => {
+    try { return localStorage.getItem('mitigo-dash-started') === '1' } catch { return false }
+  })
+  const dismissStarted = () => {
+    setStartedDismissed(true)
+    try { localStorage.setItem('mitigo-dash-started', '1') } catch {}
+  }
+  // Everything under the header (KPIs, charts, attention queue) follows the
+  // project filter; notifications stay personal and unfiltered.
+  const scopedReports = projectFilter === 'all' ? reports : reports.filter(r => r.projectId === projectFilter)
+  const scopedProjects = projectFilter === 'all' ? ctx.projects : ctx.projects.filter(p => p.id === projectFilter)
+  const scopedAssets = projectFilter === 'all' ? ctx.assets : ctx.assets.filter(a => a.projectId === projectFilter)
+  const m = dashboardMetrics(scopedReports, ctx.rulesFor, period)
+  const t = trend(scopedReports, period)
+  const heat = heatBuckets(scopedReports)
   const per = period.toLowerCase()
+
+  const exportCsv = () => {
+    const rows = [['id', 'title', 'severity', 'status', 'asset', 'assignee', 'created']].concat(
+      scopedReports.map(r => [r.refId, r.title, r.severity, r.status, ctx.assetName(r.assetId), ctx.userByName(r.assigneeId || 'u0').name, r.createdAt])
+    )
+    download('mitigo-dashboard.csv', rows.map(x => x.map(v => `"${String(v).replaceAll('"', '""')}"`).join(',')).join('\n'), 'text/csv')
+    ctx.say('Dashboard CSV downloaded')
+  }
 
   const sevItems = m.bySeverity.map(s => ({ ...s, color: SEV_COLOR[s.label] }))
 
-  const assetRows = ctx.assets.map(a => {
-    const rs = reports.filter(r => r.assetId === a.id && isOpen(r))
+  const assetRows = scopedAssets.map(a => {
+    const rs = scopedReports.filter(r => r.assetId === a.id && isOpen(r))
     return { label: a.name, count: rs.length, parts: SEVS.map(s => ({ name: s, color: SEV_COLOR[s], value: rs.filter(r => r.severity === s).length })) }
   }).filter(a => a.count).sort((a, b) => b.count - a.count).slice(0, 6)
 
-  const projectRows = ctx.projects.map(p => {
-    const rs = reports.filter(r => r.projectId === p.id && r.status !== 'Draft')
+  const projectRows = scopedProjects.map(p => {
+    const rs = scopedReports.filter(r => r.projectId === p.id && r.status !== 'Draft')
     return { label: p.name, parts: [
       { name: 'Open', color: 'var(--pur)', value: rs.filter(isOpen).length },
       { name: 'Closed or dismissed', color: 'var(--lime)', value: rs.filter(r => !isOpen(r)).length }
@@ -62,29 +83,91 @@ export function Dashboard() {
     if (s.overdue) return <span style={{ color: 'var(--red)' }}>Overdue</span>
     return s.left + ' days'
   }
-  const mine = reports.filter(r => isOpen(r) && r.assigneeId === ctx.user.id)
-  const lateOthers = reports.filter(r => isOpen(r) && r.assigneeId !== ctx.user.id && slaDaysLeft(r, ctx.rulesFor(r.projectId)).overdue)
-  const workRows = [...mine, ...lateOthers].map(r => [
-    refCell(r), r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />,
-    ctx.userByName(r.assigneeId || 'u0').name, slaLabel(r)
-  ])
-  const recent = [...reports].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 6)
+  // --- Needs attention: actionable queues (pure helper in metrics.js) --
+  const { groups: attentionGroups, total: attentionCount } = attentionQueues(scopedReports, ctx.rulesFor, ctx.user.id)
+  const visibleGroups = attentionGroups.filter(g => g.rows.length)
+
+  // --- Getting-started checklist (new accounts) -------------------------
+  const teamCount = ctx.members.filter(mb => ctx.projects.some(p => p.id === mb.projectId)).length
+  const startSteps = [
+    { label: 'Create your first project', done: ctx.projects.length > 0, go: 'projects', cta: 'Projects' },
+    { label: 'Invite your team', done: teamCount > 1, go: 'members', cta: 'Invite member' },
+    { label: 'File your first finding', done: reports.some(r => r.status !== 'Draft'), go: 'editor', cta: 'New report' },
+  ]
+  const showStarted = !startedDismissed && startSteps.some(s => !s.done)
+
+  const recent = [...scopedReports].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 6)
   const notes = ctx.notifications.filter(n => n.userId === ctx.user.id).slice(0, 5)
+  const teamActivity = (ctx.audit || []).filter(a => projectFilter === 'all' || a.projectId === projectFilter).slice(0, 6)
 
   return (
     <>
       <Head title="Welcome back," muted={ctx.user.name.split(' ')[0]} actions={<>
+        <select aria-label="Filter dashboard by project" value={projectFilter} style={{ width: 'auto' }}
+          onChange={e => setProjectFilter(e.target.value)}>
+          <option value="all">All projects</option>
+          {ctx.projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
         {['Day', 'Week', 'Month', 'Year'].map(p => <Btn key={p} kind={p === period ? 'on' : ''} onClick={() => ctx.setPeriod(p)}>{p}</Btn>)}
+        <Btn onClick={exportCsv}>Export CSV</Btn>
         <Btn kind="pri" go="editor">New report</Btn>
         <Btn go="members">Invite member</Btn>
       </>} />
 
+      {showStarted && (
+        <div style={{ marginBottom: 22 }}>
+          <Card title="Getting started" sub="three steps to a useful dashboard">
+            {startSteps.map(s => (
+              <div key={s.label} className={'start-step' + (s.done ? ' done' : '')}>
+                <span className="start-mark">{s.done ? '✓' : ''}</span>
+                <span className="start-label">{s.label}</span>
+                {!s.done && <span className="start-action"><Btn go={s.go}>{s.cta}</Btn></span>}
+              </div>
+            ))}
+            <div className="row dash-foot-link">
+              <a className="btnlink" href="/docs">Read the guide</a>
+              <Btn onClick={dismissStarted}>Dismiss</Btn>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      <Section title="Needs attention">
+        <Card className="span12"
+          title={attentionCount ? `${attentionCount} finding${attentionCount === 1 ? '' : 's'} need${attentionCount === 1 ? 's' : ''} attention` : 'All clear'}
+          sub={projectFilter === 'all' ? 'across your projects' : 'in this project'}>
+          {visibleGroups.length === 0
+            ? <p className="m">Nothing overdue, unassigned or waiting on you. Enjoy the calm.</p>
+            : (
+              <div className="attn-grid">
+                {visibleGroups.map(g => (
+                  <div key={g.key} className={'attn-group' + (g.bad ? ' bad' : '')}>
+                    <div className="attn-head"><b>{g.label}</b><span className="pillnum">{g.rows.length}</span></div>
+                    {g.rows.slice(0, 4).map(r => (
+                      <button key={r.id} type="button" className="attn-item" onClick={() => ctx.nav('report/' + r.id)}>
+                        <span className="attn-title">{r.refId} · {r.title}</span>
+                        <span className="attn-meta"><span className={r.severity}>{r.severity}</span> · {r.status} · {slaLabel(r)} · {ctx.userByName(r.assigneeId || 'u0').name}</span>
+                      </button>
+                    ))}
+                    {g.rows.length > 4 && (
+                      <button type="button" className="attn-item" onClick={() => ctx.nav('reports')}>
+                        <span className="attn-meta">+ {g.rows.length - 4} more in the tracker →</span>
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          {visibleGroups.length > 0 && <div className="dash-foot-link"><Btn go="reports">Open the tracker</Btn></div>}
+        </Card>
+      </Section>
+
       <div className="kpis">
-        <Kpi label={`Reported this ${per}`} value={m.inWindow} note={`${m.change >= 0 ? 'Up' : 'Down'} ${Math.abs(m.change)}% on the ${per} before`} />
-        <Kpi label="Open now" value={m.open} note={`of ${m.total} findings`} />
-        <Kpi label="Overdue SLA" value={m.overdue} tone={m.overdue ? 'bad' : ''} note={m.overdue ? 'Past the fix deadline' : 'Nothing past deadline'} />
-        <Kpi label="Closed" value={m.closed} tone="good" note={`${m.closureRate}% closure rate`} />
-        <Kpi label="Average time to fix" value={m.avgFix === null ? '—' : m.avgFix < 1 ? '<1d' : m.avgFix + 'd'} note={m.avgFix === null ? 'No closed findings yet' : 'From report to closure'} />
+        <Kpi label={`Reported this ${per}`} value={m.inWindow} onClick={() => ctx.nav('reports')} note={`${m.change >= 0 ? 'Up' : 'Down'} ${Math.abs(m.change)}% on the ${per} before`} />
+        <Kpi label="Open now" value={m.open} onClick={() => ctx.nav('reports')} note={`of ${m.total} findings`} />
+        <Kpi label="Overdue SLA" value={m.overdue} tone={m.overdue ? 'bad' : ''} onClick={() => ctx.nav('reports')} note={m.overdue ? 'Past the fix deadline' : 'Nothing past deadline'} />
+        <Kpi label="Closed" value={m.closed} tone="good" onClick={() => ctx.nav('reports')} note={`${m.closureRate}% closure rate`} />
+        <Kpi label="Average time to fix" value={m.avgFix === null ? '-' : m.avgFix < 1 ? '<1d' : m.avgFix + 'd'} note={m.avgFix === null ? 'No closed findings yet' : 'From report to closure'} />
       </div>
 
       <Section title="Trends">
@@ -96,22 +179,24 @@ export function Dashboard() {
           ]} />
         </Card>
         <Card title="Open by severity" className="span4">
-          <Donut items={sevItems} caption="open" />
+          {m.open ? <Donut items={sevItems} caption="open" /> : <p className="m">No open findings yet.</p>}
         </Card>
       </Section>
 
       <Section title="Risk breakdown">
         <Card title="SLA health" className="span4">
-          <Donut caption="on time" center={m.open ? Math.round((m.onTrack / m.open) * 100) + '%' : '—'} items={[
-            { label: 'On track', value: m.onTrack, color: 'var(--ok)' },
-            { label: 'Overdue', value: m.overdue, color: 'var(--red)' }
-          ]} />
+          {m.open
+            ? <Donut caption="on time" center={Math.round((m.onTrack / m.open) * 100) + '%'} items={[
+                { label: 'On track', value: m.onTrack, color: 'var(--ok)' },
+                { label: 'Overdue', value: m.overdue, color: 'var(--red)' }
+              ]} />
+            : <p className="m">No open findings to measure yet.</p>}
         </Card>
         <Card title="Findings by status" className="span4">
-          <HBars rows={m.byStatus.map(s => ({ label: s.label, parts: [{ name: s.label, value: s.value, color: 'var(--pur)' }] }))} />
+          <HBars rows={m.byStatus.map(s => ({ label: s.label, parts: [{ name: s.label, value: s.value, color: 'var(--pur)' }] }))} empty="No findings yet." />
         </Card>
         <Card title="Age of open findings" className="span4">
-          <VBars items={m.ageing} />
+          {m.open ? <VBars items={m.ageing} /> : <p className="m">No open findings yet.</p>}
         </Card>
         <Card title="Top vulnerability types" className="span4">
           <HBars rows={m.byType.map(s => ({ label: s.label, parts: [{ name: s.label, value: s.value, color: 'var(--lil)' }] }))} />
@@ -124,16 +209,17 @@ export function Dashboard() {
         </Card>
       </Section>
 
-      <Section title="Your work">
-        <Card title="My assigned items and overdue SLA" className="span12">
-          {workRows.length === 0
-            ? <p className="m">Nothing assigned to you and no SLA breaches. Enjoy the calm.</p>
-            : <Table cols={['ID', 'Title', 'Severity', 'Status', 'Assignee', 'SLA']} rows={workRows}
-              onRow={(r) => ctx.nav('report/' + r[0].props['data-id'])} />}
-        </Card>
+      <Section title="Recent">
         <Card title="Recent vulnerabilities" className="span6">
-          <Table cols={['ID', 'Title', 'Severity']} rows={recent.map(r => [refCell(r), r.title, <SevPill key="s" sev={r.severity} />])}
-            onRow={(r) => ctx.nav('report/' + r[0].props['data-id'])} />
+          {recent.length === 0
+            ? <p className="m">No findings yet{projectFilter !== 'all' ? ' in this project' : ''}{ctx.projects.length === 0 ? ' - create a project, then file your first report.' : '.'}</p>
+            : (
+              <>
+                <Table cols={['ID', 'Title', 'Severity']} rows={recent.map(r => [refCell(r), r.title, <SevPill key="s" sev={r.severity} />])}
+                  onRow={(r) => ctx.nav('report/' + r[0].props['data-id'])} />
+                <div className="dash-foot-link"><Btn go="reports">Open the tracker</Btn></div>
+              </>
+            )}
         </Card>
         <Card title="Recent notifications" className="span6">
           {notes.map(n => (
@@ -142,6 +228,7 @@ export function Dashboard() {
             </p>
           ))}
           {notes.length === 0 && <p className="m">No notifications yet.</p>}
+          <div className="dash-foot-link"><Btn go="notifications">View all notifications</Btn></div>
         </Card>
       </Section>
 
@@ -149,12 +236,13 @@ export function Dashboard() {
         <Card title="Reports by day and time" className="span6">
           <Heat matrix={heat.m} rowLabels={heat.rows} colLabels={heat.cols} peak={heat.peak} />
           <div className="key" style={{ justifyContent: 'flex-end', margin: '8px 0 0' }}>
-            Less to more. <span><i />Peak: {heat.peak ? heat.cols[heat.peak[0]] + ' ' + heat.rows[heat.peak[1]] : '—'}</span>
+            Less to more. <span><i />Peak: {heat.peak ? heat.cols[heat.peak[0]] + ' ' + heat.rows[heat.peak[1]] : '-'}</span>
           </div>
         </Card>
         <Card title="Team activity" className="span6">
-          {ctx.audit.length === 0 && <p className="m">No activity yet.</p>}
-          <List items={ctx.audit.slice(0, 6).map(a => `${ctx.userByName(a.who).name} ${a.action.toLowerCase()} ${a.item}`)} />
+          {teamActivity.length === 0 && <p className="m">No activity yet{projectFilter !== 'all' ? ' in this project' : ''}.</p>}
+          <List items={teamActivity.map(a => `${ctx.userByName(a.who).name} ${a.action.toLowerCase()} ${a.item}`)} />
+          {teamActivity.length > 0 && <div className="dash-foot-link"><Btn go="audit">Open audit log</Btn></div>}
         </Card>
       </Section>
     </>
@@ -166,7 +254,7 @@ export function Analytics() {
   const closed = ctx.reports.filter(r => r.closedAt)
   const ttf = (sev) => {
     const rs = closed.filter(r => r.severity === sev)
-    if (!rs.length) return ['—', ctx.rulesFor(ctx.projects[0]?.id || '').sla[sev] + ' days']
+    if (!rs.length) return ['-', ctx.rulesFor(ctx.projects[0]?.id || '').sla[sev] + ' days']
     const avg = Math.round(rs.reduce((a, r) => a + (new Date(r.closedAt) - new Date(r.createdAt)) / 864e5, 0) / rs.length)
     return [avg + ' days', (ctx.rulesFor(ctx.projects[0]?.id || '').sla[sev] || 30) + ' days']
   }
@@ -207,9 +295,9 @@ export function Analytics() {
             ))}
           </div>
         </Card>
-        <Card title="Cumulative timeline — reported vs closed (D3)" className="wide">
+        <Card title="Cumulative timeline - reported vs closed (D3)" className="wide">
           <CumulativeChart reports={ctx.reports} />
-          <p className="m" style={{ fontSize: 12 }}>Last 180 days across every finding you can see. The widening gap between the lines is the open backlog — open the tracker Timeline for per-finding lifecycles.</p>
+          <p className="m" style={{ fontSize: 12 }}>Last 180 days across every finding you can see. The widening gap between the lines is the open backlog - open the tracker Timeline for per-finding lifecycles.</p>
         </Card>
       </Grid>
     </>

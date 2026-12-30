@@ -7,7 +7,6 @@
 // pages are deep-linkable and the browser back button works.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from './store.jsx'
-import { Btn } from './comps.jsx'
 import { renderMarkdown } from './markdown.js'
 import { DOCS_A } from './docs-content-a.js'
 import { DOCS_B } from './docs-content-b.js'
@@ -196,8 +195,8 @@ export function DocsGuide() {
         <span className="guide-top-right row">
           <a href="/terms">Terms</a>
           <a href="/privacy">Privacy</a>
-          <Btn go="login">Sign in</Btn>
-          <Btn kind="pri" go="dashboard">Open the app</Btn>
+          <a className="btnlink" href="/login">Sign in</a>
+          <a className="btnlink pri" href="/dashboard">Open the app</a>
         </span>
       </div>
 
@@ -228,7 +227,7 @@ export function DocsGuide() {
               ))}
               {!results.length && (
                 <p className="m" style={{ fontSize: 12.5 }}>
-                  Try “CVSS”, “backup”, “export”, “invite” or “webhook” — or browse
+                  Try “CVSS”, “backup”, “export”, “invite” or “webhook” - or browse
                   Troubleshooting in the sidebar.
                 </p>
               )}
@@ -272,8 +271,12 @@ export function DocsGuide() {
             <button type="button" className="guide-ext-more" onClick={() => selectTopic('external-resources')}>
               All external resources in the guide →
             </button>
+            <div className="guide-ext-title" style={{ marginTop: 14 }}>Contribute & support</div>
+            <a href="https://github.com/alham-rizvi/swift-shield-launchpad/fork" target="_blank" rel="noopener noreferrer">Contribute: fork on GitHub ↗</a>
+            <a href="https://github.com/alham-rizvi/swift-shield-launchpad/issues/new" target="_blank" rel="noopener noreferrer">Report an issue ↗</a>
+            <a href="https://github.com/alham-rizvi/swift-shield-launchpad/issues" target="_blank" rel="noopener noreferrer">Browse open issues ↗</a>
             <p className="m" style={{ fontSize: 12, marginTop: 10 }}>
-              {FLAT.length} topics across {DOC_SECTIONS.length} sections — including
+              {FLAT.length} topics across {DOC_SECTIONS.length} sections - including
               troubleshooting for the errors you are most likely to meet.
             </p>
           </div>
@@ -343,7 +346,7 @@ export function DocsGuide() {
             </nav>
             {!next && (
               <p className="m" style={{ fontSize: 13, marginTop: 12 }}>
-                That is the end of the guide — back to{' '}
+                That is the end of the guide - back to{' '}
                 <button type="button" className="guide-crumb-link" onClick={() => selectTopic(FLAT[0].slug)}>the beginning</button>{' '}
                 or into the app.</p>
             )}

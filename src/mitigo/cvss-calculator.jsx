@@ -19,7 +19,7 @@ export function CvssCalculator({ version, vector, onChange }) {
         ))}
       </div>
       <p role="status" className="m">
-        {result.score === undefined ? 'Choose every option to get the score.' : <>Score <b style={{ color: 'var(--txt)' }}>{result.score}</b> — <span className={result.severity}>{result.severity}</span></>}
+        {result.score === undefined ? 'Choose every option to get the score.' : <>Score <b style={{ color: 'var(--txt)' }}>{result.score}</b> - <span className={result.severity}>{result.severity}</span></>}
       </p>
     </fieldset>
   )

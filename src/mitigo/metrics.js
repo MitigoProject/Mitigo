@@ -47,10 +47,38 @@ export function dashboardMetrics(reports, rulesFor, period, now = Date.now()) {
       .filter(s => status[s]).map(s => ({ label: s, value: status[s] })),
     byType: Object.entries(types).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([label, value]) => ({ label, value })),
     ageing: [
-      { label: '0–7 days', value: ageDays.filter(d => d <= 7).length },
-      { label: '8–30', value: ageDays.filter(d => d > 7 && d <= 30).length },
-      { label: '31–90', value: ageDays.filter(d => d > 30 && d <= 90).length },
+      { label: '0-7 days', value: ageDays.filter(d => d <= 7).length },
+      { label: '8-30', value: ageDays.filter(d => d > 7 && d <= 30).length },
+      { label: '31-90', value: ageDays.filter(d => d > 30 && d <= 90).length },
       { label: '90+', value: ageDays.filter(d => d > 90).length }
     ]
   }
+}
+
+// The dashboard "Needs attention" queues: actionable groups, worst first.
+// Pure (given rulesFor + the signed-in user's id) so it is unit-testable.
+// `total` counts distinct findings - a finding can sit in several queues
+// (e.g. mine *and* overdue) but should only be counted once in headlines.
+export function attentionQueues(reports, rulesFor, userId) {
+  const slaOf = (r) => slaDaysLeft(r, rulesFor(r.projectId))
+  const sevRank = { Critical: 0, High: 1, Medium: 2, Low: 3, Info: 4 }
+  const bySeverity = (a, b) => (sevRank[a.severity] ?? 9) - (sevRank[b.severity] ?? 9)
+  const bySla = (a, b) => (slaOf(a).left - slaOf(b).left) || bySeverity(a, b)
+  const open = reports.filter(isOpen)
+  const groups = [
+    { key: 'overdue', label: 'Overdue SLA', bad: true, rows: open.filter(r => slaOf(r).overdue).sort(bySla) },
+    { key: 'due', label: 'Due soon', rows: open.filter(r => { const s = slaOf(r); const w = rulesFor(r.projectId).slaWarnDays ?? 2; return !s.overdue && s.left >= 0 && s.left <= Math.max(0, w) }).sort(bySla) },
+    { key: 'mine', label: 'Assigned to me', rows: open.filter(r => r.assigneeId === userId).sort(bySeverity) },
+    { key: 'unassigned', label: 'Unassigned', rows: open.filter(r => !r.assigneeId).sort(bySeverity) },
+    { key: 'retest', label: 'Awaiting revalidation', rows: reports.filter(r => r.status === 'Revalidation Requested').sort(bySeverity) },
+    { key: 'closure', label: 'Awaiting closure approval', rows: reports.filter(r => r.status === 'Closure Requested').sort(bySeverity) },
+    { key: 'stale', label: 'Fixed, going stale', rows: reports.filter(r => {
+        if (r.status !== 'Fixed') return false
+        const w = rulesFor(r.projectId).staleFixedWarnDays || 0
+        if (!w) return false
+        const at = r.history?.length ? r.history[r.history.length - 1].at : (r.updatedAt || r.createdAt)
+        return Date.now() - new Date(at).getTime() > w * DAY
+      }).sort(bySeverity) },
+  ]
+  return { groups, total: new Set(groups.flatMap(g => g.rows.map(r => r.id))).size }
 }

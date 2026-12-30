@@ -2,7 +2,7 @@
 // project-defined custom fields). The database has no generic JSON column on
 // reports, so the server packs these into the description column inside a
 // delimited block and hands them back parsed (see api.server.js /api/state),
-// which keeps every other part of the app — exports included — working with
+// which keeps every other part of the app - exports included - working with
 // clean text. This codec is shared by the server, the editor and exports.
 
 export const DETAILS_OPEN = '<!--mitigo-details-->'

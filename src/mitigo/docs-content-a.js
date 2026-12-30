@@ -1,12 +1,12 @@
 // Docs content, part A: Getting started + Reports & writing.
 // Bodies are Markdown (rendered by markdown.js in DocsGuide.jsx).
-// Keep bodies free of unescaped backticks/`${}` — this is a template literal.
+// Keep bodies free of unescaped backticks/`${}` - this is a template literal.
 
 export const DOCS_A = [
   {
     id: 'getting-started', title: 'Getting started', topics: [
       { slug: 'welcome', title: 'Welcome to Mitigo', body: `
-Mitigo is a vulnerability tracker built around one idea: a finding should travel a clear, auditable path from discovery to verified closure — and every step should be enforceable by rules, not goodwill.
+Mitigo is a vulnerability tracker built around one idea: a finding should travel a clear, auditable path from discovery to verified closure - and every step should be enforceable by rules, not goodwill.
 
 ## What you can do here
 
@@ -14,7 +14,7 @@ Mitigo is a vulnerability tracker built around one idea: a finding should travel
 - Track work in table, board, graph and timeline views
 - Assign owners, set SLA deadlines, request retests and approve closures
 - Enrich reports with live CVE data (OSV, CISA KEV, NVD)
-- Export everything — eight formats, full audit logs, complete snapshots
+- Export everything - eight formats, full audit logs, complete snapshots
 - Back up to your own VPS, S3-compatible bucket or WebDAV server
 
 ## The shape of the work
@@ -33,14 +33,14 @@ Mitigo uses passwordless sign-in. There is nothing to install and no password to
 
 ## Ways to sign in
 
-- **Google or Microsoft** — one click with your existing account
-- **Email code** — we email you a one-time code; no password ever exists
+- **Google or Microsoft** - one click with your existing account
+- **Email code** - we email you a one-time code; no password ever exists
 
 ## Create an account
 
 1. Open the landing page and choose **Create an account**
 2. Pick Google, Microsoft, or email code (enter your work email and confirm the code)
-3. Complete the short profile setup — name, job role, organisation, timezone, skills
+3. Complete the short profile setup - name, job role, organisation, timezone, skills
 4. You land on your dashboard
 
 ## Notes
@@ -54,12 +54,12 @@ Your profile is how teammates recognise you in assignee lists, chats and the aud
 
 ## What is on it
 
-- **Name** — shown everywhere; keep it recognisable (mentions use first names)
-- **Job role** — a label (Pentester, Developer, Project Manager, QA, Other). Permissions come from project roles, not this field
-- **Organisation** — your company or client name
-- **Timezone** — used for display defaults
-- **Skills** — free text (“SSRF, cloud, mobile”) that helps managers route work
-- **Avatar** — PNG/JPG/GIF/WebP up to 300 KB
+- **Name** - shown everywhere; keep it recognisable (mentions use first names)
+- **Job role** - a label (Pentester, Developer, Project Manager, QA, Other). Permissions come from project roles, not this field
+- **Organisation** - your company or client name
+- **Timezone** - used for display defaults
+- **Skills** - free text (“SSRF, cloud, mobile”) that helps managers route work
+- **Avatar** - PNG/JPG/GIF/WebP up to 300 KB
 
 ## Keeping it useful
 
@@ -76,7 +76,7 @@ A project is the container for everything: findings, assets, members, roles, rul
 2. Enter a name (for example the client or system under test) and a shortdescription
 3. Press **Create project**
 
-You become its **Project Manager** automatically — full control except deleting reports, which is reserved to the Owner role (transfer ownership later if you need that power).
+You become its **Project Manager** automatically - full control except deleting reports, which is reserved to the Owner role (transfer ownership later if you need that power).
 
 ## What gets created for you
 
@@ -93,22 +93,22 @@ The project overview is the home page of a project. You reach it from **Projects
 
 ## What you see
 
-- **Open findings** — everything not yet closed or dismissed
-- **SLA health** — percentage of open findings still inside their deadline
-- **Members and assets** — quick counts
-- **Latest findings** — newest first; click any row to open it
+- **Open findings** - everything not yet closed or dismissed
+- **SLA health** - percentage of open findings still inside their deadline
+- **Members and assets** - quick counts
+- **Latest findings** - newest first; click any row to open it
 - An **archived banner** when the project is archived (read-only)
 
 ## Header actions
 
-Assets, Members, Project settings, Audit log, Reports, Graph and Timeline take you straight to each workspace. The name in the header is the project — when left unlabelled, pages default to your first project.
+Assets, Members, Project settings, Audit log, Reports, Graph and Timeline take you straight to each workspace. The name in the header is the project - when left unlabelled, pages default to your first project.
 
 ## Tip
 
 Pin the overview in your routine: it answers “are we healthy?” in five seconds: open count, SLA health, and the newest findings.
 ` },
       { slug: 'inviting-teammates', title: 'Inviting teammates', body: `
-People join projects through invite links. There is no email server required — you share the link, they sign in with that email, and they land in the project.
+People join projects through invite links. There is no email server required - you share the link, they sign in with that email, and they land in the project.
 
 ## Invite someone
 
@@ -120,7 +120,7 @@ People join projects through invite links. There is no email server required —
 
 - Links expire in **7 days** and can be revoked any time
 - The invitee must sign in with the **invited email address**
-- Bulk invites accept one email per line — handy for onboarding a whole team
+- Bulk invites accept one email per line - handy for onboarding a whole team
 - Roles at invite time can be changed immediately from the Team table
 
 See **Members & invites** for expiry, revocation and troubleshooting.
@@ -140,7 +140,7 @@ Day / Week / Month / Year controls the trend windows and headline deltas.
 
 ## Breakdowns
 
-Trends (reported vs patched, severity donut), SLA health, findings by status, ageing buckets, top vulnerability types, busiest assets — then your assigned work, recent findings, notifications and team activity.
+Trends (reported vs patched, severity donut), SLA health, findings by status, ageing buckets, top vulnerability types, busiest assets - then your assigned work, recent findings, notifications and team activity.
 
 ## Analytics page
 
@@ -173,10 +173,10 @@ Many pages accept an optional project: without one they default to your first pr
 
 1. **Reports → New report** (or the dashboard button)
 2. Pick the project and **asset**, give the finding a precise title (“IDOR on invoice download”, not “Bug in invoices”)
-3. Fill Description, Impact, Steps, PoC and Remediation — Markdown is welcome in most of them
+3. Fill Description, Impact, Steps, PoC and Remediation - Markdown is welcome in most of them
 4. Score it: open the CVSS calculator, or hit **Look up CVE** if there is a CVE
 5. Set severity and assignee (or leave auto-assign to the project rules)
-6. **Submit report** — or **Save draft** to finish later
+6. **Submit report** - or **Save draft** to finish later
 
 ## What happens next
 
@@ -184,7 +184,7 @@ Status becomes **Reported**, the team is notified, and (depending on rules) an a
 
 ## Required fields
 
-Projects can require specific fields at submit time. If submission is refused, the error names the missing fields — drafts are your friend while gathering evidence.
+Projects can require specific fields at submit time. If submission is refused, the error names the missing fields - drafts are your friend while gathering evidence.
 ` },
       { slug: 'markdown-headings', title: 'Markdown: headings & structure', body: `
 Good structure is kindness to the reader. Mitigo renders a Markdown subset safely (raw HTML is escaped).
@@ -193,7 +193,7 @@ Good structure is kindness to the reader. Mitigo renders a Markdown subset safel
 
 Lines starting with # become headings. Use them like an outline:
 
-- \`#\` top-level title (rarely needed — the page already has one)
+- \`#\` top-level title (rarely needed - the page already has one)
 - \`##\` main sections: Summary, Evidence, Impact
 - \`###\` subsections inside those
 
@@ -214,14 +214,14 @@ Steps or PoC below.
 What an attacker gains.
 \`\`\`
 
-Keep headings descriptive — they double as skimmable navigation in long reports and exports.
+Keep headings descriptive - they double as skimmable navigation in long reports and exports.
 ` },
       { slug: 'markdown-emphasis-links', title: 'Markdown: emphasis & links', body: `
 ## Emphasis
 
-- **Bold** with double asterisks — for the one thing the reader must not miss
-- *Italic* with single asterisks — for terms, filenames or gentle emphasis
-- Inline code with backticks — for endpoints, parameters, flags and file names
+- **Bold** with double asterisks - for the one thing the reader must not miss
+- *Italic* with single asterisks - for terms, filenames or gentle emphasis
+- Inline code with backticks - for endpoints, parameters, flags and file names
 
 ## Links
 
@@ -263,7 +263,7 @@ Numbered lists renumber automatically:
 - Name the exact parameter, header or button
 - End with the observable result, not your interpretation
 
-Checklist-style lines with brackets are rendered as plain text bullets — fine for evidence notes, just do not expect tick-box interactivity.
+Checklist-style lines with brackets are rendered as plain text bullets - fine for evidence notes, just do not expect tick-box interactivity.
 ` },
       { slug: 'markdown-code', title: 'Markdown: code & proof of concept', body: `
 ## Inline code
@@ -284,7 +284,7 @@ Content-Type: application/json
 
 ## PoC field
 
-The **Proof of concept** field is deliberately literal text — paste the exact request and response there. Description and Steps can use fences too, but keep the PoC field as the canonical evidence; exports preserve it verbatim.
+The **Proof of concept** field is deliberately literal text - paste the exact request and response there. Description and Steps can use fences too, but keep the PoC field as the canonical evidence; exports preserve it verbatim.
 ` },
       { slug: 'markdown-tables', title: 'Markdown: tables', body: `
 Pipe tables render when a header row is followed by a separator row of dashes.
@@ -300,7 +300,7 @@ Pipe tables render when a header row is followed by a separator row of dashes.
 
 ## Rules that matter
 
-- Header, then a dashes row, then data rows — in that order
+- Header, then a dashes row, then data rows - in that order
 - Cells cannot contain line breaks; keep them short
 - Alignment colons in the separator row are accepted and ignored
 
@@ -313,7 +313,7 @@ Tables shine in test matrices (“role × endpoint → result”), environment i
 
 ## Blockquotes
 
-Lines starting with \`>\` become quoted blocks — handy for quoting vendor statements or log excerpts:
+Lines starting with \`>\` become quoted blocks - handy for quoting vendor statements or log excerpts:
 
 \`\`\`
 > Vendor confirms the endpoint was unauthenticated in builds < 2.3.4.
@@ -332,7 +332,7 @@ A PoC should let a stranger reproduce your finding and convince a sceptic. Treat
 
 ## Include
 
-- The **exact request** — method, path, headers that matter, body
+- The **exact request** - method, path, headers that matter, body
 - The **response** that proves impact (status, revealing fields)
 - **Both sides** when authorisation is the issue: your account getting someone else's data
 - Timestamps or build/env notes when behaviour is version-specific
@@ -340,7 +340,7 @@ A PoC should let a stranger reproduce your finding and convince a sceptic. Treat
 ## Exclude
 
 - Live credentials or tokens (redact; describe what was redacted instead)
-- Personal data of real users — use your own test accounts
+- Personal data of real users - use your own test accounts
 - Volume: one clean request beats forty screenshots
 
 ## Format
@@ -352,16 +352,16 @@ Steps are a script another engineer can perform. Write them for a competent stra
 
 ## A reliable shape
 
-1. **Precondition** — account, role, build, feature flag
-2. **Action** — one per item, exact values where it matters
-3. **Observation** — what you saw, verbatim where possible
-4. **Expected vs actual** — one crisp sentence each
+1. **Precondition** - account, role, build, feature flag
+2. **Action** - one per item, exact values where it matters
+3. **Observation** - what you saw, verbatim where possible
+4. **Expected vs actual** - one crisp sentence each
 
 ## Anti-patterns
 
-- “Hack around until it breaks” — no starting point
-- Steps that only work with your browser state — name the session/role
-- Screenshots without the matching request — pair them via the PoC field
+- “Hack around until it breaks” - no starting point
+- Steps that only work with your browser state - name the session/role
+- Screenshots without the matching request - pair them via the PoC field
 
 ## Markdown help
 
@@ -376,13 +376,13 @@ What an attacker gains, in system terms: data read/written, privileges reached, 
 
 ## Business impact
 
-What the organisation loses: regulatory exposure, fraud potential, downtime, support load, contractual penalties. This text lands in executive-facing exports — write it plainly.
+What the organisation loses: regulatory exposure, fraud potential, downtime, support load, contractual penalties. This text lands in executive-facing exports - write it plainly.
 
 ## Calibration
 
 Match words to severity. A Critical with a business impact paragraph that says “minor inconvenience” reads as inflated; align the story with the CVSS score and the technical facts.
 
-Both boxes support Markdown — short paragraphs and bullets beat walls of text.
+Both boxes support Markdown - short paragraphs and bullets beat walls of text.
 ` },
       { slug: 'remediation-writing', title: 'Remediation that gets followed', body: `
 Remediation text decides whether the fix is right or merely plausible. Write for the engineer who opens it at 9 a.m. with three other tickets.
@@ -390,9 +390,9 @@ Remediation text decides whether the fix is right or merely plausible. Write for
 ## Include
 
 - **Root cause**, one sentence (“object IDs were not ownership-checked”)
-- **The fix pattern** — parameterised queries, output encoding, server-side authorisation check
-- **Where** — files, functions or config keys when you know them
-- **Verification** — exactly what the retest will try
+- **The fix pattern** - parameterised queries, output encoding, server-side authorisation check
+- **Where** - files, functions or config keys when you know them
+- **Verification** - exactly what the retest will try
 
 ## Avoid
 
@@ -421,12 +421,12 @@ The **Everything (.zip)** download includes every attachment organised by projec
 
 - Name files meaningfully: \`01-session-cookie-reuse.png\` beats \`screenshot.png\`
 - Redact real user data and live tokens before attaching
-- Keep the PoC field textual — attachments complement it, they do not replace it
+- Keep the PoC field textual - attachments complement it, they do not replace it
 ` },
       { slug: 'templates-drafts', title: 'Templates & drafts', body: `
 ## Finding templates
 
-Start from a built-in template (SQL injection, XSS, IDOR) or your project's own templates in the editor's **Template** picker. Templates prefill type, CWE/OWASP, description, steps, PoC and remediation skeletons — edit everything afterwards.
+Start from a built-in template (SQL injection, XSS, IDOR) or your project's own templates in the editor's **Template** picker. Templates prefill type, CWE/OWASP, description, steps, PoC and remediation skeletons - edit everything afterwards.
 
 Projects define templates in **Project settings → Project templates**, cloned from a built-in and then tailored to your stack.
 
@@ -436,7 +436,7 @@ Projects define templates in **Project settings → Project templates**, cloned 
 
 ## When drafts are off
 
-A project can disable drafts entirely: the button disappears and submissions must be complete. Plan evidence gathering accordingly — the error message names missing fields precisely.
+A project can disable drafts entirely: the button disappears and submissions must be complete. Plan evidence gathering accordingly - the error message names missing fields precisely.
 ` },
     ]
   }

@@ -43,7 +43,7 @@ export const fmtAgo = (iso) => {
   return Math.round(days / 30) + ' month' + (days >= 60 ? 's' : '') + ' ago'
 }
 export const fmtDate = (iso) => {
-  if (!iso) return '—'
+  if (!iso) return '-'
   const d = new Date(iso)
   let fmt = ''
   try { fmt = localStorage.getItem('mitigo-date-format') || '' } catch {}
@@ -194,7 +194,7 @@ export default function StoreProvider({ children }) {
   const assetsIn = (pid) => (data?.assets || []).filter(a => a.projectId === pid)
   const rulesFor = (pid) => (data?.rules && data.rules[pid]) || defaultRules
   const unread = (data?.notifications || []).filter(n => n.userId === user?.id && !n.read).length
-  const assetName = (aid) => data?.assets.find(x => x.id === aid)?.name || '—'
+  const assetName = (aid) => data?.assets.find(x => x.id === aid)?.name || '-'
   const projectMembers = (pid) => (data?.members || []).filter(m => m.projectId === pid && m.status === 'active')
 
   // ---------- actions (all server-backed) ----------
@@ -229,31 +229,31 @@ export default function StoreProvider({ children }) {
     },
 
     createProject({ name, description }) {
-      return run(a => a.post('/api/projects', { name, description }), 'Project created — you are its Project Manager')
+      return run(a => a.post('/api/projects', { name, description }), 'Project created - you are its Project Manager')
         .then(out => { if (out?.id) nav('overview/' + out.id) })
     },
     openProject(pid) { nav('overview/' + pid) },
 
-    inviteMember(pid, email, role) { return run(a => a.post(`/api/projects/${pid}/invite`, { email, role }), 'Invite created — copy the link or the invitee can sign in with that email') },
+    inviteMember(pid, email, role) { return run(a => a.post(`/api/projects/${pid}/invite`, { email, role }), 'Invite created - copy the link or the invitee can sign in with that email') },
     copyInviteLink(pid, email) {
       const inv = (data?.invites || []).find(i => i.projectId === pid && i.email === email && i.status === 'pending')
       const link = `${location.origin}/invite/${inv ? inv.token : 'invalid'}`
       navigator.clipboard?.writeText(link).then(() => say('Invite link copied'), () => say('Copy failed', true))
     },
     acceptInvite(token) {
-      return run(a => a.post('/api/invites/accept', { token }), 'Invite accepted — welcome aboard')
+      return run(a => a.post('/api/invites/accept', { token }), 'Invite accepted - welcome aboard')
         .then(out => { if (out?.projectId) nav('overview/' + out.projectId) })
     },
     declineInvite(id) { return run(a => a.post(`/api/invites/${id}/decline`), 'Invite declined').then(() => nav('landing')) },
     changeRole(pid, memberId, role, customRole) { return run(a => a.patch(`/api/members/${memberId}`, { role, customRole }), 'Role updated') },
-    removeMember(pid, memberId) { return run(a => a.del(`/api/members/${memberId}`), 'Member removed — past activity kept') },
+    removeMember(pid, memberId) { return run(a => a.del(`/api/members/${memberId}`), 'Member removed - past activity kept') },
     createCustomRole(pid, { name, perms }) { return run(a => a.post(`/api/projects/${pid}/roles`, { name, perms }), 'Custom role saved') },
     updateCustomRole(pid, id, patch) { return run(a => a.patch(`/api/projects/${pid}/roles/${id}`, patch), 'Role updated') },
     deleteCustomRole(pid, id) { return run(a => a.del(`/api/projects/${pid}/roles/${id}`), 'Custom role deleted') },
-    revokeInvite(id) { return run(a => a.del(`/api/invites/${id}`), 'Invite revoked — the link no longer works') },
-    setMemberStatus(memberId, status) { return run(a => a.patch(`/api/members/${memberId}`, { status }), status === 'suspended' ? 'Member suspended — access paused until reactivated' : 'Member reactivated') },
+    revokeInvite(id) { return run(a => a.del(`/api/invites/${id}`), 'Invite revoked - the link no longer works') },
+    setMemberStatus(memberId, status) { return run(a => a.patch(`/api/members/${memberId}`, { status }), status === 'suspended' ? 'Member suspended - access paused until reactivated' : 'Member reactivated') },
     updateProject(pid, patch) { return run(a => a.patch(`/api/projects/${pid}`, patch), 'Project saved') },
-    transferOwnership(pid, userId) { return run(a => a.post(`/api/projects/${pid}/transfer`, { userId }), 'Ownership transferred — you are now Project Manager') },
+    transferOwnership(pid, userId) { return run(a => a.post(`/api/projects/${pid}/transfer`, { userId }), 'Ownership transferred - you are now Project Manager') },
     deleteReport(r) { return run(a => a.del(`/api/reports/${r.id}`), 'Report deleted') },
 
     saveAsset(pid, asset) {
@@ -293,16 +293,16 @@ export default function StoreProvider({ children }) {
       }, 'File uploaded')
     },
     deleteFile(r, fileId) { return run(a => a.del(`/api/files/${fileId}`), 'File deleted') },
-    markFixed(r, { commit, notes }) { return run(a => a.post(`/api/reports/${r.id}/fix`, { commit, notes }), 'Marked fixed — awaiting retest') },
+    markFixed(r, { commit, notes }) { return run(a => a.post(`/api/reports/${r.id}/fix`, { commit, notes }), 'Marked fixed - awaiting retest') },
     applyClosure(r) { return run(a => a.post(`/api/reports/${r.id}/closure`), 'Closure requested') },
-    requestRevalidation(r, payload) { return run(a => a.post(`/api/reports/${r.id}/revalidation`, payload), 'Revalidation requested — added to the retest queue') },
-    revalResult(r, passed, evidence) { return run(a => a.post(`/api/reports/${r.id}/reval-result`, { passed, evidence }), passed ? 'Revalidation passed — ready for closure' : 'Finding reopened with notes') },
+    requestRevalidation(r, payload) { return run(a => a.post(`/api/reports/${r.id}/revalidation`, payload), 'Revalidation requested - added to the retest queue') },
+    revalResult(r, passed, evidence) { return run(a => a.post(`/api/reports/${r.id}/reval-result`, { passed, evidence }), passed ? 'Revalidation passed - ready for closure' : 'Finding reopened with notes') },
     approveClosure(r) { return run(a => a.post(`/api/reports/${r.id}/approve`), 'Finding closed') },
-    rejectClosure(r, reason) { return run(a => a.post(`/api/reports/${r.id}/reject`, { reason }), 'Closure rejected — moved back to In Progress') },
+    rejectClosure(r, reason) { return run(a => a.post(`/api/reports/${r.id}/reject`, { reason }), 'Closure rejected - moved back to In Progress') },
     sideAction(r, action, reason) { return run(a => a.post(`/api/reports/${r.id}/side`, { action, reason }), 'Status set to ' + action) },
     assign(r, userId) { return run(a => a.post(`/api/reports/${r.id}/assign`, { userId }), 'Assignee updated') },
     setSeverity(r, severity) { return run(a => a.post(`/api/reports/${r.id}/severity`, { severity }), 'Severity updated') },
-    saveRules(pid, rules) { return run(a => a.patch(`/api/projects/${pid}/rules`, rules), 'Settings saved — the server enforces them') },
+    saveRules(pid, rules) { return run(a => a.patch(`/api/projects/${pid}/rules`, rules), 'Settings saved - the server enforces them') },
 
     // Full audit log (not the 300-entry copy in /api/state), as CSV or JSON.
     async exportAuditLog(pid, format = 'csv') {
@@ -335,7 +335,7 @@ export default function StoreProvider({ children }) {
       return run(async a => {
         const out = await a.post(`/api/projects/${pid}/keys`, { name })
         return out.token
-      }).then(tok => { if (tok) say('Key created — copy it now, shown once'); return tok })
+      }).then(tok => { if (tok) say('Key created - copy it now, shown once'); return tok })
     },
     revokeApiKey(id) { return run(a => a.del(`/api/keys/${id}`), 'Key revoked') },
     addWebhook(url, pid, events) { return run(a => a.post('/api/webhooks', { url, projectId: pid, events }), 'Webhook added') },
@@ -345,7 +345,7 @@ export default function StoreProvider({ children }) {
     // Backup destinations: your own VPS/any HTTPS endpoint, S3-compatible
     // storage (AWS/MinIO/R2/…) or WebDAV. Secrets are sent once and stored
     // encrypted on the server; the UI only ever sees masked copies.
-    createConnection(conn) { return run(a => a.post('/api/me/connections', conn), 'Backup destination saved — secret encrypted on the server') },
+    createConnection(conn) { return run(a => a.post('/api/me/connections', conn), 'Backup destination saved - secret encrypted on the server') },
     updateConnection(id, conn) { return run(a => a.patch(`/api/me/connections/${id}`, conn), 'Backup destination updated') },
     deleteConnection(id) { return run(a => a.del(`/api/me/connections/${id}`), 'Backup destination removed') },
     testConnection(id) { return run(a => a.post(`/api/me/connections/${id}/test`, {})) },
