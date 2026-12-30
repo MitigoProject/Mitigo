@@ -1335,7 +1335,7 @@ on('PATCH', '/api/projects/:pid/rules', async ({ user, params: { pid }, body: b 
   if (b.requiredByStatus && typeof b.requiredByStatus === 'object') next.requiredByStatus = Object.fromEntries(Object.entries(b.requiredByStatus).slice(0, 20).map(([k, v]) => [String(k).slice(0, 40), Array.isArray(v) ? v.map(x => String(x).slice(0, 40)).slice(0, 12) : []]))
   if (b.branding && typeof b.branding === 'object') next.branding = { name: String(b.branding.name || '').slice(0, 80), color: String(b.branding.color || '').slice(0, 20), footer: String(b.branding.footer || '').slice(0, 200), logoUrl: String(b.branding.logoUrl || '').slice(0, 500) }
   if (b.digest && typeof b.digest === 'object') next.digest = { to: String(b.digest.to || '').slice(0, 200), every: ['weekly', 'monthly', ''].includes(b.digest.every) ? b.digest.every : '', lastSent: String(b.digest.lastSent || '').slice(0, 40) }
-  if (b.integrations && typeof b.integrations === 'object') next.integrations = { jira: !!(b.integrations.jira), githubIssues: !!(b.integrations.githubIssues), ...(cur.integrations || {}) }
+  if (b.integrations && typeof b.integrations === 'object') next.integrations = { ...(cur.integrations || {}), ...(b.integrations.jira !== undefined ? { jira: !!b.integrations.jira } : {}), ...(b.integrations.githubIssues !== undefined ? { githubIssues: !!b.integrations.githubIssues } : {}) }
   if (Array.isArray(b.customFields)) {
     const seen = new Set()
     next.customFields = b.customFields.slice(0, 12)
