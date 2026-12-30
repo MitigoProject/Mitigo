@@ -1,6 +1,6 @@
 # Mitigo codebase map
 
-Last updated: 2026-12-30 (guest mode and public pages removed; Docker kit, SECURITY.md and todo.md added; no preset packages, no hardcoded config).
+Last updated: 2026-12-30 (guest/public removed; Lovable-free plain Vite build; todo.md roadmap items shipped: status page, EPSS, webhook formats+retries, SARIF/CSV import, magic link, PWA manifest).
 
 ## What this repo contains
 
@@ -36,9 +36,9 @@ A TanStack Start (SSR React) application for security finding management, plus a
 | `auth-ui.jsx` | login page (Supabase native OAuth Google/Azure + email OTP sign-in) and callback page (PKCE session exchange) |
 | `api.js` | browser-side API client (`api.get/post/patch/del`, file download) |
 | `ui.jsx`, `ui2.jsx`, `advanced.jsx` | design-system primitives, cards, modals, charts |
-| `pages/*.jsx` | route pages: landing (`Auth.jsx`), dashboard, work/reports, project admin, people, settings, templates, audit, notifications, docs viewer, exports, API center, tracker, terms/privacy |
+| `pages/*.jsx` | route pages: landing (`Auth.jsx`), dashboard, work/reports (with findings import), project admin, people, settings, templates, audit, notifications, docs viewer, exports, API center, tracker, terms/privacy, public status (`Status.jsx` at `/status`) |
 | `docs-content-a..e.js` | the 130-topic in-app guide data rendered to `/docs` |
-| `access.js`, `permissions.jsx`, `roles.js`, `lifecycle.js`, `workflow.jsx`, `details.js`, `files.js`, `rules.jsx`, `markdown.js`, `cvss.js`, `connectors.js`, `structured.jsx` | shared pure logic, permissions, Markdown/CVSS/CVE helpers |
+| `access.js`, `permissions.jsx`, `roles.js`, `lifecycle.js`, `workflow.jsx`, `details.js`, `files.js`, `rules.jsx`, `markdown.js`, `cvss.js`, `connectors.js`, `structured.jsx`, `importers.js`, `webhook-format.js` | shared pure logic, permissions, Markdown/CVSS/CVE helpers, SARIF/CSV importers, webhook payload formats (Slack/Teams/Discord/generic) |
 | `netguard.js` | SSRF validation for webhook/backup outbound URLs |
 | `audit.jsx` | audit log page helpers |
 
@@ -50,7 +50,8 @@ Single Nitro server handler behind `/api/*` (registered in `src/routes/api/$.ts`
 - Access & confidentiality model: visibility (private / signed_in / public) with confidentiality ceilings (confidential → private, internal → signed_in); sanitized public endpoints `GET /api/public/projects[/:id]` (optional auth, 404 oracle-free)
 - Lifecycle: fix/closure/revalidation/approve/reject, status history, notifications, auto-assign, severity-from-CVSS
 - Integrations: webhooks (SSRF-guarded), backup destinations, API keys, CVE lookup (OSV + CISA KEV + NVD, shared with the public endpoint)
-- Health: `GET /api/health` (auth), `GET /api/public/health`, `GET /api/public/stats`, `GET /api/public/cve/:id`; per-isolate rate limits; `private, no-store` cache headers
+- Health: `GET /api/health` (auth), `GET /api/public/health` (feeds the public `/status` page), `GET /api/public/stats`, `GET /api/public/cve/:id` (OSV + KEV + EPSS); per-isolate rate limits; `private, no-store` cache headers
+- Webhooks: format-aware payloads (generic/Slack/Teams/Discord) with bounded retry/backoff on delivery
 
 ## Routes (`src/routes`)
 
@@ -72,7 +73,7 @@ Supabase Postgres schema in `drizzle/schema.ts` + `supabase/migrations` (profile
 
 ## Tests
 
-Vitest suite in `src/test/` (~60 tests): markdown, cvss, access, netguard, docs content, connector/cve, audit, reports helpers, structured data, rules, workflow. Run `npm test`.
+Vitest suite in `src/test/` (74 tests): markdown, cvss, access, netguard, docs content, connector/cve (+EPSS), audit, reports helpers, structured data, rules, workflow, webhook formats, SARIF/CSV importers. Run `npm test`.
 
 ## Deployment
 

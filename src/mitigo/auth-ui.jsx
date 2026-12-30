@@ -107,6 +107,18 @@ export function LoginPage({ next }) {
   
   
   
+  const sendLink = async () => {
+    if (busy || wait > 0) return
+    if (!/^\\S+@\\S+\\.\\S+$/.test(email.trim())) return setErr('Enter a valid email address')
+    setBusy(true); setErr('')
+    const { error } = await supabase.auth.signInWithOtp({
+      email: email.trim(), options: { shouldCreateUser: true, emailRedirectTo: `${window.location.origin}/auth/callback` }
+    })
+    setBusy(false)
+    if (error) return setErr(error.status === 429 ? 'Too many requests. Wait a minute and try again.' : describe(error.message))
+    setStep('link'); setWait(60)
+  }
+
   const verify = async (e) => {
     e.preventDefault()
     if (busy) return
@@ -132,8 +144,20 @@ export function LoginPage({ next }) {
             <form onSubmit={sendCode}>
               <F label="Email" type="email" value={email} onChange={setEmail} placeholder="you@company.com" />
               <button className="pri" type="submit" disabled={busy} style={{ width: '100%' }}>{busy ? 'Sending…' : 'Email me a code'}</button>
+              <button type="button" disabled={busy} onClick={sendLink} style={{ width: '100%', marginTop: 8 }}>
+                Email me a sign-in link instead
+              </button>
             </form>
           </>
+        ) : step === 'link' ? (
+          <div>
+            <p className="m" style={{ marginBottom: 12 }}>We emailed a sign-in link to <b style={{ color: 'var(--txt)' }}>{email}</b>. Click it on this device to finish signing in - it expires in an hour.</p>
+            <div className="row">
+              <button type="button" disabled={wait > 0 || busy} onClick={sendLink}>{wait > 0 ? `Resend in ${wait}s` : 'Resend link'}</button>
+              <button type="button" disabled={busy} onClick={sendCode}>Use a code instead</button>
+              <button type="button" onClick={() => { setStep('start'); setErr('') }}>Change email</button>
+            </div>
+          </div>
         ) : (
           <form onSubmit={verify}>
             <p className="m" style={{ marginBottom: 12 }}>We emailed a code to <b style={{ color: 'var(--txt)' }}>{email}</b>.</p>

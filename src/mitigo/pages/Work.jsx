@@ -1,4 +1,5 @@
-import { downloadFile } from '../api.js'
+import { downloadFile, api } from '../api.js'
+import { parseImportFile } from '../importers.js'
 import { DownloadBar } from '../download.jsx'
 import { CvssCalculator } from '../cvss-calculator.jsx'
 import React, { useMemo, useState } from 'react'
@@ -225,6 +226,30 @@ function ReportsView({ param }) {
   const [sev, setSev] = useState('All severities')
   const [status, setStatus] = useState('All statuses')
   const [asset, setAsset] = useState('All assets')
+  const [importing, setImporting] = useState(false)
+  const onImportFile = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file || !pid) return
+    setImporting(true)
+    try {
+      const text = await file.text()
+      const findings = parseImportFile(file.name, text)
+      let done = 0
+      for (const f of findings) {
+        await api.post(`/api/projects/${pid}/reports`, {
+          title: f.title, severity: f.severity, impact: f.description || f.title,
+          cve: f.cve || '', endpoint: f.assetName || '', draft: true,
+        })
+        done++
+      }
+      ctx.say(`Imported ${done} finding${done === 1 ? '' : 's'} as drafts`)
+    } catch (err) {
+      ctx.say('Import failed: ' + err.message, true)
+    } finally {
+      setImporting(false)
+    }
+  }
   
   React.useEffect(() => {
     const dv = ctx.user?.prefs?.defaultView
@@ -255,6 +280,10 @@ function ReportsView({ param }) {
       <Head title="Reports" actions={
         <>
           <Btn kind="pri" onClick={() => ctx.nav('editor/' + pid)}>New report</Btn>
+          <label className="btnlink" style={{ cursor: 'pointer' }}>
+            {importing ? 'Importing…' : 'Import findings'}
+            <input type="file" accept=".sarif,.json,.csv" hidden disabled={importing} onChange={onImportFile} />
+          </label>
           <Btn onClick={() => ctx.nav('kanban/' + pid)}>Kanban view</Btn>
           <Btn onClick={() => ctx.nav('graph/' + pid)}>Graph view</Btn>
           <Btn onClick={() => ctx.nav('timeline/' + pid)}>Timeline view</Btn>

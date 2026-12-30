@@ -537,6 +537,7 @@ export function Settings() {
   const [keyName, setKeyName] = useState('')
   const [hookUrl, setHookUrl] = useState('')
   const [hookEvents, setHookEvents] = useState(['status change', 'closure'])
+  const [hookFormat, setHookFormat] = useState('generic')
   const [newKey, setNewKey] = useState(null)
   const [showApi, setShowApi] = useState(false)
   const pid = ctx.projects[0]?.id
@@ -571,6 +572,8 @@ export function Settings() {
               <Btn key="b" className="danger" onClick={() => ctx.revokeApiKey(k.id)}>Revoke</Btn>])} />}
           <hr className="sep" />
           <F label="Webhook URL" value={hookUrl} onChange={setHookUrl} placeholder="https://hooks.example.com/mitigo" />
+          <Sel label="Payload format" value={hookFormat} onChange={setHookFormat}
+            options={['generic|Generic JSON', 'slack|Slack incoming webhook', 'teams|Microsoft Teams webhook', 'discord|Discord webhook']} />
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 12 }}>
             {['status change', 'closure', 'report created', 'comment', 'sla breach'].map(ev => (
               <ChkOne key={ev} label={ev} checked={hookEvents.includes(ev)}
@@ -578,14 +581,14 @@ export function Settings() {
             ))}
           </div>
           <div className="row">
-            <Btn onClick={() => { ctx.addWebhook(hookUrl, pid, hookEvents); setHookUrl('') }}>Add webhook</Btn>
+            <Btn onClick={() => { ctx.addWebhook(hookUrl, pid, hookEvents, hookFormat); setHookUrl('') }}>Add webhook</Btn>
           </div>
           {!!ctx.webhooks.length && <List items={ctx.webhooks.map(w => (
-            <span key={w.id}>{w.url} <span className="m">({w.events})</span>{' '}
+            <span key={w.id}>{w.url} <span className="m">({w.events} · {w.format || 'generic'})</span>{' '}
               <Btn onClick={async () => { const out = await ctx.testWebhook(w.id); if (out) ctx.say(out.message || (out.ok ? 'Delivered' : 'Delivery failed'), !out.ok) }}>Test</Btn>{' '}
               <Btn className="danger" onClick={() => ctx.removeWebhook(w.id)}>Remove</Btn></span>
           ))} />}
-          <p className="m" style={{ fontSize: 12, marginTop: 8 }}>Webhooks fire for real now: status changes, closures, new findings and SLA breaches POST a JSON payload ({`{tool, event, at, projectId, data}`}).</p>
+          <p className="m" style={{ fontSize: 12, marginTop: 8 }}>Webhooks fire for real now: status changes, closures, new findings and SLA breaches POST a JSON payload ({`{tool, event, at, projectId, data}`} for Generic, or Slack/Teams/Discord-shaped messages) with automatic retries on failure.</p>
         </Card>
         <Card title="System">
           <List items={[

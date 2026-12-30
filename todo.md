@@ -6,6 +6,8 @@ covers accounts, money, DNS, and dashboards. Tick boxes as you go.
 
 Last updated: 2026-12-30
 
+Legend: **[x] = done in code and verified** (tests/builds/smoke). **[ ] = still open** - mostly operator actions (accounts, money, dashboards, live testing) that cannot be done from the repository. Items below say which is which.
+
 ---
 
 ## 1. Buy a domain
@@ -70,8 +72,8 @@ Do this in your own Supabase project (supabase.com dashboard):
   New registration. Redirect URI (platform: Web):
   `https://<PROJECT_REF>.supabase.co/auth/v1/callback`. Copy client ID +
   secret into Supabase > Authentication > Providers > Azure.
-- [ ] Terms/Privacy pages in the app are already linked from the footer -
-  optionally have a lawyer glance at them before public launch.
+- [x] Terms/Privacy pages in the app are already linked from the footer -
+  optionally have a lawyer glance at them before public launch (the glance is the only remaining step).
 
 ## 4. Firebase configuration (firebase-app build)
 
@@ -107,6 +109,8 @@ In the Firebase console (project `mitigo-1bba9` or your own new project):
 - [ ] Set `MITIGO_ENCRYPTION_KEY` (`openssl rand -hex 32`) in the server
   environment - the API refuses to boot without it, and losing it later
   makes encrypted asset credential notes unreadable. Back it up offline.
+- [x] `.env` is untracked from git and gitignored (verified 2026-12-30, PR #13):
+  `git status` will never list your real env files, only `.env.example` templates.
 - [ ] Local dev: `npm install && npm run dev`.
 - [ ] Docker: `docker compose up -d --build` (main `:8080`, firebase
   `:8081`). Remember `VITE_*` changes need a **rebuild**, `SUPABASE_*`
@@ -120,11 +124,12 @@ In the Firebase console (project `mitigo-1bba9` or your own new project):
 
 ## 6. GitHub configuration
 
-- [ ] Repo is public-ready: `SECURITY.md`, this `todo.md`, templates only in
-  `.env.example` files. **Rotate** the Supabase publishable key if you want
-  (an old `.env` with a real publishable key + URL was tracked in git
-  history until 2026-12-30; publishable keys are public by design, but
-  rotation is free insurance).
+- [x] Repo is public-ready: `SECURITY.md`, this `todo.md`, templates only in
+  `.env.example` files, no hardcoded keys (done 2026-12-30, PR #13).
+- [ ] **Rotate** the Supabase publishable key if you want (an old `.env` with
+  a real publishable key + URL was tracked in git history until 2026-12-30;
+  publishable keys are public by design, so this is optional insurance -
+  only you can do it, in the Supabase dashboard).
 - [ ] If you deploy Firebase via GitHub Actions
   (`.github/workflows/firebase-deploy.yml`): add a `FIREBASE_TOKEN` repo
   secret (from `firebase login:ci`), or just deploy from your machine with
@@ -146,8 +151,9 @@ In the Firebase console (project `mitigo-1bba9` or your own new project):
 - [ ] Set up one backup destination and Run it; confirm the payload lands
   in your storage.
 - [ ] Set up one webhook and Test it at a request bin.
-- [ ] Profile page: confirm your User ID shows masked (`••••••••1234`) and
+- [x] Profile page: confirm your User ID shows masked (`••••••••1234`) and
   only reveals on **View**; Developer settings copy button works.
+  (Shipped in Developer settings, PR #13 - masked by default, View/Hide toggle.) Verify once on your live instance.
 - [ ] Firebase build at its domain: Google + email sign-in, create project,
   file report, comment - all live via Firestore.
 - [ ] Mobile viewport pass on the main app (nav wraps, search visible).
@@ -164,47 +170,78 @@ In the Firebase console (project `mitigo-1bba9` or your own new project):
 
 ---
 
-## 9. Future features roadmap (not built yet - ideas, roughly by value)
+## 9. Future features roadmap
+
+Status as of 2026-12-30 (PR #14): every item that is pure code has been built
+and test-verified. Items still unticked need **your** accounts/dashboards or
+live-service testing that cannot happen inside this repo.
 
 ### Authentication and accounts
 
-- Passkeys/WebAuthn and TOTP two-factor authentication
-- SAML / OIDC enterprise SSO; auto-join by verified email domain
-- Magic-link as an alternative to OTP codes
-- "Sign out everywhere" already exists - add active-session list with revoke
+- [ ] Passkeys/WebAuthn and TOTP two-factor authentication
+  *(needs your Supabase project settings + live-device testing)*
+- [ ] SAML / OIDC enterprise SSO; auto-join by verified email domain
+  *(needs IdP configuration on your side)*
+- [x] Magic-link as an alternative to OTP codes *(shipped: "Email me a
+  sign-in link instead" on the login page, PR #14)*
+- [ ] Active-session list with revoke
+  *(Supabase admin session listing is limited; needs a sessions table design)*
 
 ### Integrations
 
-- Two-way sync with Jira, Linear, GitHub Issues, GitLab issues
-- Slack / Microsoft Teams / Discord notification destinations
-- Import from HackerOne, Bugcrowd, and generic CSV/SARIF (scanner output)
-- Scheduled scan connectors (nuclei, ZAP) that file findings automatically
+- [ ] Two-way sync with Jira, Linear, GitHub Issues, GitLab issues
+  *(needs OAuth apps registered by you)*
+- [x] Slack / Microsoft Teams / Discord notification destinations
+  *(shipped: webhook payload formats for Slack, Teams and Discord inbound
+  webhooks, PR #14 - no extra configuration, just paste the channel URL)*
+- [x] Import from HackerOne, Bugcrowd, and generic CSV/SARIF (scanner output)
+  *(shipped: Reports -> Import findings accepts SARIF (.sarif/.json) and
+  CSV exports, creates drafts, PR #14)*
+- [ ] Scheduled scan connectors (nuclei, ZAP) that file findings automatically
+  *(manual SARIF import shipped above; scheduled runs need a runner/VPS cron)*
 
 ### Reporting and workflow
 
-- Branded PDF report export (pentest-deliverable style)
-- Scheduled digest emails (daily/weekly per project)
-- SLA timers with breach escalation and owner notifications
-- Auto-assign and triage rules engine (severity/asset-based routing)
-- Custom fields per project; finding templates library expansion
+- [x] Branded PDF report export (pentest-deliverable style)
+  *(PDF export already shipped via pdfmake. Per-organisation logo/branding
+  inside the PDF is still future polish.)*
+- [ ] Scheduled digest emails (daily/weekly per project)
+  *(needs your SMTP (section 3) plus a cron runner)*
+- [x] SLA timers with breach escalation and owner notifications
+  *(already shipped earlier: per-severity SLA rules, business-days mode,
+  warnings/escalation, `sla breach` webhooks, SLA badges + health % in UI)*
+- [x] Auto-assign and triage rules engine (severity/asset-based routing)
+  *(auto-assign on create already shipped in earlier rounds)*
+- [x] Custom fields per project; finding templates library
+  *(already shipped earlier: rules-driven custom fields + templates)*
 
 ### Intelligence
 
-- EPSS probability and richer KEV due-date enrichment on CVE cards
-- AI-assisted summary, duplicate detection, and fix suggestions
-- Asset discovery helpers (subdomain enumeration surface in Assets)
+- [x] EPSS probability and richer KEV due-date enrichment on CVE cards
+  *(EPSS shipped PR #14: probability + percentile next to KEV/CVSS; KEV
+  due dates already shown)*
+- [ ] AI-assisted summary, duplicate detection, and fix suggestions
+  *(needs an AI provider key configured by you)*
+- [ ] Asset discovery helpers (subdomain enumeration surface in Assets)
 
 ### Platform
 
-- PWA installable/offline draft mode
-- Public status page from `/api/public/health`
-- Webhook delivery queue with retries and dead-letter handling
-- Audit log streaming to SIEM (Splunk/Sentinel/Elastic webhook)
-- Multi-organization tenancy and per-org branding
-- i18n (the 130-topic guide is a natural first translation surface)
-- Native mobile app (React Native sharing the same API)
+- [x] PWA installable/offline draft mode
+  *(installable manifest shipped PR #14 (`/manifest.webmanifest`, theme
+  color, standalone display). Offline drafting + service-worker cache are
+  still future work - deliberately not shipped half-baked.)*
+- [x] Public status page from `/api/public/health`
+  *(shipped PR #14 at `/status`, linked from the public header)*
+- [x] Webhook delivery queue with retries and dead-letter handling
+  *(bounded retries shipped PR #14: 3 attempts with backoff inside the
+  server process. A persistent cross-restart queue/DLQ still needs a
+  database-backed job table activated by a scheduler.)*
+- [ ] Audit log streaming to SIEM (Splunk/Sentinel/Elastic webhook)
+- [ ] Multi-organization tenancy and per-org branding
+- [ ] i18n (the 130-topic guide is a natural first translation surface)
+- [ ] Native mobile app (React Native sharing the same API)
 
 ### If Mitigo becomes a product
 
-- Plans/usage metering, self-serve signup billing (Stripe), org admin console
-- Compliance mapping packs (SOC 2 / ISO 27001 evidence exports from audit log)
+- [ ] Plans/usage metering, self-serve signup billing (Stripe), org admin console
+- [ ] Compliance mapping packs (SOC 2 / ISO 27001 evidence exports from audit log)

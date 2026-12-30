@@ -5,7 +5,7 @@ import React, { useState } from 'react'
 import { useApp, SEVS } from './store.jsx'
 import { Card, Btn, F, SevPill } from './comps.jsx'
 
-export function CveResult({ vuln, kev }) {
+export function CveResult({ vuln, kev, epss }) {
   const ctx = useApp()
   if (!vuln) return null
   const copy = (t) => navigator.clipboard?.writeText(t).then(() => ctx.say('Copied'), () => ctx.say('Copy failed', true))
@@ -20,6 +20,11 @@ export function CveResult({ vuln, kev }) {
         <p style={{ marginTop: 8, color: 'var(--red)' }}>
           ⚠ Known exploited (CISA KEV): {kev.vendorProject} {kev.product} - added {kev.dateAdded}, federal due {kev.dueDate}
           {kev.ransomware === 'Known' ? ', ransomware campaign use known' : ''}. {kev.requiredAction}
+        </p>
+      )}
+      {epss && (
+        <p className="m" style={{ fontSize: 12.5, marginTop: 6 }}>
+          EPSS: {(epss.score * 100).toFixed(1)}% predicted exploitation probability{epss.percentile != null ? ` (percentile ${epss.percentile})` : ''}{epss.date ? `, scored ${epss.date}` : ''}
         </p>
       )}
       {!!vuln.references?.length && (
@@ -44,14 +49,15 @@ export function CveLookup({ value, onChange, onFill, autoLookup = false }) {
   const [busy, setBusy] = useState(false)
   const [result, setResult] = useState(null)
   const [kev, setKev] = useState(null)
+  const [epss, setEpss] = useState(null)
   const run = async () => {
     const id = String(value || '').trim()
     if (!/^CVE-\d{4}-\d{4,}$/i.test(id)) return ctx.say('Enter a CVE id like CVE-2024-3094 first', true)
     setBusy(true)
     const out = await ctx.lookupCve(id)
     setBusy(false)
-    if (!out) { setResult(null); setKev(null); return }
-    setResult(out.vuln); setKev(out.kev)
+    if (!out) { setResult(null); setKev(null); setEpss(null); return }
+    setResult(out.vuln); setKev(out.kev); setEpss(out.epss || null)
     if (onFill) onFill(out.vuln, out.kev)
   }
   return (
@@ -60,8 +66,8 @@ export function CveLookup({ value, onChange, onFill, autoLookup = false }) {
         <F label="CVE ID" value={value} onChange={onChange} placeholder="CVE-2024-3094" />
         <Btn kind="pri" disabled={busy} onClick={run}>{busy ? 'Looking up…' : 'Look up CVE'}</Btn>
       </div>
-      <p className="m" style={{ fontSize: 12 }}>Free lookup via OSV + CISA KEV check (server-side, no key).</p>
-      {result && <CveResult vuln={result} kev={kev} />}
+      <p className="m" style={{ fontSize: 12 }}>Free lookup via OSV + CISA KEV + EPSS (server-side, no key).</p>
+      {result && <CveResult vuln={result} kev={kev} epss={epss} />}
     </div>
   )
 }
