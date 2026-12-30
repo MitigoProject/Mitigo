@@ -20,6 +20,7 @@ function Header() {
         <Btn go="reports" kind={on('reports')}>Reports</Btn>
         <Btn go="projects" kind={on('projects')}>Projects</Btn>
         <Btn go="settings" kind={on('settings')}>Settings</Btn>
+        <Btn go="docs" kind={on('docs')}>Docs</Btn>
       </nav>
       <div className="right">
         <input placeholder="Search" aria-label="Search" style={{ width: 140 }}

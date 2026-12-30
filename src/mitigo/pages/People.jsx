@@ -169,7 +169,7 @@ export function Rules({ param }) {
         </Card>
         <Card title="Reporting">
           <div style={{ display: 'grid', gap: 6, marginBottom: 12 }}>
-            {['Title required', 'Impact required', 'Steps required', 'PoC required', 'Remediation required'].map(req => (
+            {['Title required', 'Impact required', 'Steps required', 'PoC required', 'Remediation required', 'CVE required', 'Endpoint required', 'References required', 'CVSS required', 'Affected versions required'].map(req => (
               <ChkOne key={req} label={req} checked={rules.required.includes(req)}
                 onChange={on => setRules(o => ({ ...o, required: on ? [...o.required, req] : o.required.filter(x => x !== req) }))} />
             ))}
@@ -202,6 +202,9 @@ export function Rules({ param }) {
             Attachment limits are enforced on upload; retention guidance is stamped into exports and backups so your deletion jobs can use it.
           </p>
         </Card>
+        <DeepWorkflowCard rules={rules} setRules={setRules} />
+        <CustomFieldsCard rules={rules} setRules={setRules} />
+        <TemplatesCard rules={rules} setRules={setRules} />
         <Card title="Administration">
           <F label="Engagement / client code" value={rules.admin?.code || ''} onChange={setAdmin('code')} placeholder="ACME-2026-014" />
           <F label="Project timezone (IANA name)" value={rules.admin?.timezone || ''} onChange={setAdmin('timezone')} placeholder="Asia/Kolkata" />
@@ -219,6 +222,95 @@ export function Rules({ param }) {
         SLA warnings and escalation, upload limits, API-key and webhook switches, cooldowns and archiving.
       </p>
     </>
+  )
+}
+
+function DeepWorkflowCard({ rules, setRules }) {
+  const set = (k) => (v) => setRules(o => ({ ...o, [k]: v }))
+  return (
+    <Card title="Advanced workflow — deep customisation">
+      <div style={{ display: 'grid', gap: 6, marginBottom: 12 }}>
+        <ChkOne label="SLA deadlines count business days only (skip weekends)" checked={!!rules.businessDaysSla} onChange={set('businessDaysSla')} />
+        <ChkOne label="Require an assignee before a finding can be marked Fixed" checked={!!rules.requireAssigneeBeforeFix} onChange={set('requireAssigneeBeforeFix')} />
+        <ChkOne label="Assignee/reporter cannot approve closure of their own finding" checked={!!rules.preventSelfApprove} onChange={set('preventSelfApprove')} />
+        <ChkOne label="Allow saving drafts" checked={rules.allowDrafts !== false} onChange={set('allowDrafts')} />
+        <ChkOne label="Notify assignee/reporter on new comments" checked={rules.notifyOnComment !== false} onChange={set('notifyOnComment')} />
+        <ChkOne label="Derive severity from the CVSS score at submission" checked={!!rules.severityFromCvss} onChange={set('severityFromCvss')} />
+      </div>
+      <F label="Remind when a Fixed finding waits for retest more than this many days (0 = off)" type="number"
+        value={rules.staleFixedWarnDays ?? 0} onChange={v => setRules(o => ({ ...o, staleFixedWarnDays: Number(v) || 0 }))} />
+      <p className="m" style={{ fontSize: 12 }}>
+        Business-day SLAs move every due date in the tracker, dashboard and alerts together.
+        Turning drafts off also removes the Save draft button. Every switch here is enforced by the server,
+        including for API-key calls.
+      </p>
+    </Card>
+  )
+}
+
+function CustomFieldsCard({ rules, setRules }) {
+  const [label, setLabel] = useState('')
+  const [type, setType] = useState('text')
+  const [options, setOptions] = useState('')
+  const [required, setRequired] = useState(false)
+  const fields = rules.customFields || []
+  const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30) || 'field'
+  const add = () => {
+    if (!label.trim()) return
+    let key = slug(label)
+    let n = 2
+    while (fields.some(f => f.key === key)) key = slug(label) + '_' + (n++)
+    setRules(o => ({ ...o, customFields: [...(o.customFields || []), { key, label: label.trim(), type, options, required }] }))
+    setLabel(''); setOptions(''); setRequired(false)
+  }
+  const remove = (key) => setRules(o => ({ ...o, customFields: (o.customFields || []).filter(f => f.key !== key) }))
+  return (
+    <Card title="Custom report fields">
+      <p className="m" style={{ fontSize: 12.5, marginBottom: 10 }}>
+        Extra per-finding fields your team always collects (e.g. “Affected versions”, “Customer impact”, “Jira ticket”).
+        They appear in the report editor, can be required at submission, show on the finding page and land in every export.
+      </p>
+      {fields.length === 0 && <p className="m">None defined yet.</p>}
+      {fields.map(f => (
+        <p className="folder" key={f.key}>{f.label} <span className="p">{f.type}</span>{f.required && <span className="p">required</span>}{' '}
+          <Btn className="danger" onClick={() => remove(f.key)}>Remove</Btn></p>
+      ))}
+      <hr className="sep" />
+      <F label="Field label" value={label} onChange={setLabel} placeholder="Customer impact" />
+      <Sel label="Input type" value={type} onChange={setType} options={['text', 'textarea', 'number', 'select']} />
+      {type === 'select' && <F label="Options (comma separated)" value={options} onChange={setOptions} placeholder="Low, Medium, High" />}
+      <ChkOne label="Required at submission" checked={required} onChange={setRequired} />
+      <Btn kind="pri" onClick={add}>Add field</Btn>
+      <p className="m" style={{ fontSize: 12, marginTop: 8 }}>Remember to press “Save project settings” below — field keys are generated from the label and never change afterwards.</p>
+    </Card>
+  )
+}
+
+function TemplatesCard({ rules, setRules }) {
+  const [name, setName] = useState('')
+  const [base, setBase] = useState('SQL injection')
+  const templates = rules.templates || []
+  const add = () => {
+    if (!name.trim()) return
+    setRules(o => ({ ...o, templates: [...(o.templates || []), { name: name.trim(), fields: structuredClone(REPORT_TEMPLATES[base] || {}) }] }))
+    setName('')
+  }
+  const remove = (n) => setRules(o => ({ ...o, templates: (o.templates || []).filter(t => t.name !== n) }))
+  return (
+    <Card title="Project report templates">
+      <p className="m" style={{ fontSize: 12.5, marginBottom: 10 }}>
+        Templates appear in the report editor’s Template picker alongside the built-ins.
+        Start one from a built-in, then edit the prefilled text per report as usual.
+      </p>
+      {templates.length === 0 && <p className="m">No project templates yet.</p>}
+      {templates.map(t => (
+        <p className="folder" key={t.name}>{t.name} <Btn className="danger" onClick={() => remove(t.name)}>Remove</Btn></p>
+      ))}
+      <hr className="sep" />
+      <F label="Template name" value={name} onChange={setName} placeholder="SSRF (internal)" />
+      <Sel label="Start from built-in" value={base} onChange={setBase} options={Object.keys(REPORT_TEMPLATES)} />
+      <Btn kind="pri" onClick={add}>Add template</Btn>
+    </Card>
   )
 }
 
@@ -460,6 +552,7 @@ export function Settings() {
             'All permissions and workflow rules enforced server-side'
           ]} />
         </Card>
+        <ConnectorsCard />
         <BackupConnectionsCard />
         <ExportEverythingCard />
         <DeveloperCard />

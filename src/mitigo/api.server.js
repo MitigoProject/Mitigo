@@ -3,6 +3,10 @@
 import crypto from 'node:crypto'
 import { supabaseAdmin } from '@/integrations/supabase/client.server'
 import { PERMS, ROLE_PERMS, MANAGER_ROLES } from './roles.js'
+import { parseDetails, packDetails, sanitizeDetails } from './details.js'
+import { isCveId, normCveId, mapOsvVuln, mapNvdCve, findKev } from './connectors.js'
+import { severityOf } from './cvss.js'
+import { addBusinessDays } from './tracker-data.js'
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status } }
 const fail = (status, message) => { throw new HttpError(status, message) }
@@ -65,6 +69,16 @@ const defaultRules = () => ({
   maxFileSizeMb: 2, maxFilesPerReport: 10,
   allowApiKeys: true, allowWebhooks: true,
   retentionDays: 0,
+  // Deep workflow customisation (Project settings). Defaults keep old behaviour.
+  businessDaysSla: false,           // SLA deadlines skip weekends
+  requireAssigneeBeforeFix: false,  // cannot mark Fixed while unassigned
+  preventSelfApprove: false,        // assignee/reporter cannot approve their own closure
+  allowDrafts: true,                // can be switched off to force direct submission
+  notifyOnComment: true,            // comment notifications to assignee/reporter
+  severityFromCvss: false,          // derive severity from the CVSS score on create
+  staleFixedWarnDays: 0,            // remind when a Fixed finding waits this many days (0 = off)
+  customFields: [],                 // [{ key, label, type, options, required }]
+  templates: [],                    // [{ name, fields: { type, cwe, ... } }]
   admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' }
 })
 
@@ -455,10 +469,21 @@ on('POST', '/api/projects/:pid/reports', async ({ user, params: { pid }, body: b
   if (!perms.includes('view')) fail(403, 'Not a member of this project')
   const rules = await rulesFor(pid)
   const draft = !!b.draft
+  if (draft && rules.allowDrafts === false) fail(403, 'Drafts are turned off in this project\'s settings — submit the report directly')
   if (!perms.includes('create_report') && !draft) fail(403, 'Your role cannot create reports')
-  const keys = { 'Title required': 'title', 'Impact required': 'impact', 'Steps required': 'steps', 'PoC required': 'poc', 'Remediation required': 'remediation' }
+  const details = sanitizeDetails(b.details)
+  const keys = { 'Title required': 'title', 'Impact required': 'impact', 'Steps required': 'steps', 'PoC required': 'poc', 'Remediation required': 'remediation', 'CVE required': 'cve', 'References required': 'refs', 'Endpoint required': 'endpoint', 'CVSS required': 'cvss' }
   const missing = rules.required.filter(x => keys[x] && !String(b[keys[x]] || '').trim()).map(x => x.replace(' required', ''))
+  if ((rules.required || []).includes('Affected versions required') && !details.affectedVersions.trim()) missing.push('Affected versions')
+  if (!draft) for (const cf of rules.customFields || []) {
+    if (cf.required && !String(details.custom[cf.key] || '').trim()) missing.push(cf.label || cf.key)
+  }
   if (!draft && missing.length) fail(400, 'Required fields missing: ' + missing.join(', '))
+  let severity = SEVS.includes(b.severity) ? b.severity : 'Medium'
+  if (!draft && rules.severityFromCvss) {
+    const sc = Number(b.cvss)
+    if (Number.isFinite(sc) && sc >= 0 && sc <= 10) severity = severityOf(sc)
+  }
   if (!draft && rules.whoCanReport === 'Pentesters') {
     const m = await memberOf(pid, user.id)
     const pentLike = ['Pentester', 'Security Lead', 'Project Manager', 'Owner'].includes(m?.role) || (m?.role === 'custom' && perms.includes('edit_report'))
@@ -488,8 +513,8 @@ on('POST', '/api/projects/:pid/reports', async ({ user, params: { pid }, body: b
     const { error } = await T('reports').insert({
       id, project_id: pid, ref_id: refId, seq, title: s(b.title).trim().slice(0, 140), asset_id: s(b.assetId), endpoint: s(b.endpoint),
       type: s(b.type), cwe: s(b.cwe), owasp: s(b.owasp), cve: s(b.cve), cvss: s(b.cvss), cvss_version: s(b.cvssVersion) || '3.1',
-      cvss_vector: s(b.cvssVector), severity: SEVS.includes(b.severity) ? b.severity : 'Medium', status,
-      description: s(b.description), impact: s(b.impact), steps: s(b.steps), poc: s(b.poc), remediation: s(b.remediation),
+      cvss_vector: s(b.cvssVector), severity, status,
+      description: packDetails(s(b.description), details), impact: s(b.impact), steps: s(b.steps), poc: s(b.poc), remediation: s(b.remediation),
       refs: s(b.refs), tags: s(b.tags), reporter_id: user.id, assignee_id: assignee,
       discovery_date: b.discoveryDate || null, due_date: b.dueDate || null
     })
@@ -498,11 +523,11 @@ on('POST', '/api/projects/:pid/reports', async ({ user, params: { pid }, body: b
   }
   await history({ id, project_id: pid }, status, user.id)
   await audit(pid, user.id, draft ? 'Saved draft' : 'Created report', refId)
-  if (!draft) void fireWebhooks(pid, 'report created', { refId, title: String(b.title || ''), severity: b.severity || 'Medium', status })
+  if (!draft) void fireWebhooks(pid, 'report created', { refId, title: String(b.title || ''), severity, status })
   if (!draft) {
     const title = String(b.title || '').slice(0, 60)
     const list = (await projectMembers(pid)).filter(m => m.user_id !== user.id)
-      .map(m => ({ userId: m.user_id, text: `New ${b.severity || 'Medium'} finding ${refId}: ${title}`, reportId: id, kind: 'status' }))
+      .map(m => ({ userId: m.user_id, text: `New ${severity} finding ${refId}: ${title}`, reportId: id, kind: 'status' }))
     if (assignee && assignee !== user.id) list.push({ userId: assignee, text: `${refId} reported: ${title}`, reportId: id, kind: 'assignment' })
     await notifyMany(list)
   }
@@ -528,6 +553,12 @@ on('PATCH', '/api/reports/:ref', async ({ user, params, body: b }) => {
   const columns = { title: 'title', assetId: 'asset_id', endpoint: 'endpoint', type: 'type', cwe: 'cwe', owasp: 'owasp', cve: 'cve', cvss: 'cvss', cvssVersion: 'cvss_version', cvssVector: 'cvss_vector', description: 'description', impact: 'impact', steps: 'steps', poc: 'poc', remediation: 'remediation', refs: 'refs', tags: 'tags', discoveryDate: 'discovery_date', dueDate: 'due_date' }
   const fields = {}
   for (const [key, col] of Object.entries(columns)) if (b[key] !== undefined) fields[col] = String(b[key]).slice(0, key === 'title' ? 140 : 4000)
+  // Extended details (affected versions, custom fields) are packed into the
+  // description column server-side; clients always work with clean text.
+  if (b.details !== undefined) {
+    const base = fields.description !== undefined ? fields.description : parseDetails(r.description).clean
+    fields.description = packDetails(base, b.details)
+  }
   if (SEVS.includes(b.severity)) fields.severity = b.severity
   if (Object.keys(fields).length) await q(T('reports').update(fields).eq('id', r.id))
   await audit(r.project_id, user.id, 'Updated report', r.ref_id)
@@ -544,9 +575,10 @@ on('POST', '/api/reports/:ref/comments', async ({ user, profile, params, body })
   const ids = (await projectMembers(r.project_id)).map(m => m.user_id).filter(id => id !== user.id)
   const names = ids.length ? await q(T('profiles').select('id,name').in('id', ids)) : []
   const mentioned = new Set([...text.matchAll(/@(\w+)/g)].map(m => m[1].toLowerCase()))
+  const commentNotesOn = (await rulesFor(r.project_id)).notifyOnComment !== false
   await notifyMany(names.flatMap(u => {
     if (mentioned.has(u.name.toLowerCase().split(' ')[0])) return [{ userId: u.id, text: `${profile.name} mentioned you on ${r.ref_id}`, reportId: r.id, kind: 'mention' }]
-    if ([r.assignee_id, r.reporter_id].includes(u.id)) return [{ userId: u.id, text: `${profile.name} commented on ${r.ref_id}`, reportId: r.id, kind: 'comment' }]
+    if (commentNotesOn && [r.assignee_id, r.reporter_id].includes(u.id)) return [{ userId: u.id, text: `${profile.name} commented on ${r.ref_id}`, reportId: r.id, kind: 'comment' }]
     return []
   }))
   return { ok: true }
@@ -570,6 +602,7 @@ on('POST', '/api/reports/:ref/fix', async ({ user, profile, params, body }) => {
   const rules = await rulesFor(r.project_id)
   const commit = String(body.commit || '')
   if (rules.commitRequired && !commit.trim()) fail(400, 'Project rules require a commit or PR link')
+  if (rules.requireAssigneeBeforeFix && !r.assignee_id) fail(400, 'Project rules: this finding has no assignee — assign someone before marking it fixed')
   await q(T('reports').update({ fix: { commit, notes: String(body.notes || ''), at: now(), by: user.id } }).eq('id', r.id))
   await setStatus(r, 'Fixed', user.id)
   if (r.reporter_id !== user.id) await notify(r.reporter_id, `${profile.name} marked ${r.ref_id} fixed`, r.id, 'status')
@@ -619,6 +652,8 @@ on('POST', '/api/reports/:ref/reval-result', async ({ user, params, body }) => {
 on('POST', '/api/reports/:ref/approve', async ({ user, params }) => {
   const r = await loadReport(params.ref, user.id, 'approve_closure')
   if (r.status !== 'Closure Requested') fail(400, 'This finding is not awaiting closure')
+  if ((await rulesFor(r.project_id)).preventSelfApprove && [r.assignee_id, r.reporter_id].includes(user.id))
+    fail(403, 'Project rules: the assignee or reporter cannot approve closure of their own finding — another approver must do it')
   await setStatus(r, 'Closed', user.id)
   if (r.assignee_id !== user.id) await notify(r.assignee_id, `Closure approved for ${r.ref_id}`, r.id, 'closure')
   return { ok: true }
@@ -716,13 +751,35 @@ on('PATCH', '/api/projects/:pid/rules', async ({ user, params: { pid }, body: b 
   const next = { ...cur, sla: { ...cur.sla } }
   if (b.sla) for (const s of SEVS) if (b.sla[s] !== undefined) next.sla[s] = num(b.sla[s], 0, 3650, cur.sla[s] ?? 30)
   for (const k of ['scheme', 'whoCanReport', 'autoAssign', 'approveBy', 'revalWho']) if (b[k]) next[k] = String(b[k]).slice(0, 40)
-  for (const k of ['retestMandatory', 'commitRequired', 'evidenceRequired', 'escalateOverdue', 'notifyStatus', 'slaWarn', 'allowApiKeys', 'allowWebhooks']) if (b[k] !== undefined) next[k] = !!b[k]
+  for (const k of ['retestMandatory', 'commitRequired', 'evidenceRequired', 'escalateOverdue', 'notifyStatus', 'slaWarn', 'allowApiKeys', 'allowWebhooks', 'businessDaysSla', 'requireAssigneeBeforeFix', 'preventSelfApprove', 'allowDrafts', 'notifyOnComment', 'severityFromCvss']) if (b[k] !== undefined) next[k] = !!b[k]
   if (Array.isArray(b.required)) next.required = b.required.filter(x => typeof x === 'string').slice(0, 20)
   if (b.revalCooldownDays !== undefined) next.revalCooldownDays = num(b.revalCooldownDays, 0, 365, 0)
   if (b.slaWarnDays !== undefined) next.slaWarnDays = num(b.slaWarnDays, 0, 90, 2)
   if (b.maxFileSizeMb !== undefined) next.maxFileSizeMb = num(b.maxFileSizeMb, 0, 25, 2)
   if (b.maxFilesPerReport !== undefined) next.maxFilesPerReport = Math.round(num(b.maxFilesPerReport, 0, 50, 10))
   if (b.retentionDays !== undefined) next.retentionDays = Math.round(num(b.retentionDays, 0, 3650, 0))
+  if (b.staleFixedWarnDays !== undefined) next.staleFixedWarnDays = Math.round(num(b.staleFixedWarnDays, 0, 365, 0))
+  if (Array.isArray(b.customFields)) {
+    const seen = new Set()
+    next.customFields = b.customFields.slice(0, 12)
+      .map((f, i2) => ({
+        key: /^[a-z0-9_-]{1,30}$/.test(String(f?.key || '')) ? String(f.key) : `field_${i2 + 1}`,
+        label: String(f?.label || 'Field').slice(0, 50),
+        type: ['text', 'textarea', 'number', 'select'].includes(f?.type) ? f.type : 'text',
+        options: String(f?.options || '').slice(0, 300),
+        required: !!f?.required
+      }))
+      .filter(f => f.label.trim() && !seen.has(f.key) && seen.add(f.key))
+  }
+  if (Array.isArray(b.templates)) {
+    const TF = ['type', 'cwe', 'owasp', 'description', 'impact', 'steps', 'poc', 'remediation']
+    next.templates = b.templates.slice(0, 10)
+      .map(t => ({
+        name: String(t?.name || 'Template').slice(0, 40),
+        fields: Object.fromEntries(TF.filter(k => typeof t?.fields?.[k] === 'string').map(k => [k, String(t.fields[k]).slice(0, 4000)]))
+      }))
+      .filter(t => t.name.trim())
+  }
   if (b.admin && typeof b.admin === 'object') {
     let tz = String(b.admin.timezone || '').slice(0, 60)
     if (tz) { try { Intl.DateTimeFormat(undefined, { timeZone: tz }) } catch { fail(400, 'Unknown timezone: ' + tz) } }
@@ -1009,10 +1066,11 @@ const buildBackupPayload = async (user, profile, conn, pids) => {
           ? q(T('files').select('id,name,mime,size,b64,uploaded_by,created_at').eq('report_id', r.id)).catch(() => [])
           : q(T('files').select('id,name,mime,size,uploaded_by,created_at').eq('report_id', r.id)).catch(() => [])
       ])
+      const pd = parseDetails(r.description)
       findings.push({
         id: r.id, refId: r.ref_id, seq: r.seq, title: r.title, assetId: r.asset_id, endpoint: r.endpoint,
         type: r.type, cwe: r.cwe, owasp: r.owasp, cve: r.cve, cvss: r.cvss, cvssVersion: r.cvss_version,
-        cvssVector: r.cvss_vector, severity: r.severity, status: r.status, description: r.description,
+        cvssVector: r.cvss_vector, severity: r.severity, status: r.status, description: pd.clean, details: pd.details,
         impact: r.impact, steps: r.steps, poc: r.poc, remediation: r.remediation, refs: r.refs, tags: r.tags,
         reporterId: r.reporter_id, reporter: await uname(r.reporter_id), assigneeId: r.assignee_id, assignee: await uname(r.assignee_id),
         discoveryDate: r.discovery_date, dueDate: r.due_date, fix: r.fix, reval: r.reval,
@@ -1103,12 +1161,60 @@ on('POST', '/api/me/connections/:id/run', async ({ user, profile, params, body }
   }
 })
 
+// ---------- connectors: free public vulnerability APIs ----------
+// Server-side only, fixed hosts, so no API keys ever reach the browser and
+// there is no arbitrary-URL fetching. OSV (CVE/GHSA details), CISA KEV
+// (known-exploited check, cached 6 h) and NVD (recently modified CVEs).
+let kevCache = { at: 0, vulns: [] }
+const fetchJson = async (url) => {
+  const res = await httpJson(url, undefined, {}, 'GET')
+  if (!res.ok) throw new Error(`upstream answered HTTP ${res.status}`)
+  return res.json()
+}
+on('GET', '/api/connectors/cve/:id', async ({ params }) => {
+  const id = normCveId(params.id)
+  if (!isCveId(id)) fail(400, 'Enter a CVE id like CVE-2024-3094')
+  let vuln
+  try { vuln = mapOsvVuln(await fetchJson(`https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`)) }
+  catch (e) { fail(502, 'CVE lookup failed: ' + e.message) }
+  if (!vuln) fail(404, 'No OSV record found for ' + id)
+  let kev = null
+  try {
+    if (!kevCache.vulns.length || Date.now() - kevCache.at > 6 * 3600e3) {
+      const cat = await fetchJson('https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json')
+      kevCache = { at: Date.now(), vulns: cat.vulnerabilities || [] }
+    }
+    kev = findKev({ vulnerabilities: kevCache.vulns }, id)
+  } catch { /* the KEV check is best-effort */ }
+  return { vuln, kev }
+})
+on('GET', '/api/connectors/latest', async ({ url }) => {
+  const n = Math.min(30, Math.max(1, Number(url?.searchParams.get('n')) || 20))
+  const start = new Date(Date.now() - 7 * 864e5).toISOString()
+  const end = new Date().toISOString()
+  const q = `?lastModStartDate=${encodeURIComponent(start)}&lastModEndDate=${encodeURIComponent(end)}&resultsPerPage=${n}`
+  let data
+  try { data = await fetchJson('https://services.nvd.nist.gov/rest/json/cves/2.0' + q) }
+  catch (e) { fail(502, 'NVD feed is unavailable right now (unauthenticated calls are rate-limited — try again in a minute): ' + e.message) }
+  const items = (data.vulnerabilities || [])
+    .map(v => mapNvdCve(v.cve))
+    .filter(Boolean)
+    .sort((a, b) => new Date(b.modified || b.published) - new Date(a.modified || a.published))
+    .slice(0, n)
+  return { items, total: data.totalResults ?? items.length, source: 'NVD', note: 'CVEs modified in the last 7 days (NVD, no API key).' }
+})
+
 // ---------- state ----------
 // Once per report per day, tell managers and the assignee about SLA breaches.
 async function escalate(reports, rules, members) {
   const today = now().slice(0, 10)
   const nowMs = Date.now()
-  const dueOf = (r) => new Date(r.created_at).getTime() + (rules[r.project_id]?.sla?.[r.severity] ?? 30) * 864e5
+  const dueOf = (r) => {
+    const rl = rules[r.project_id]
+    const created = new Date(r.created_at).getTime()
+    const sla = rl?.sla?.[r.severity] ?? 30
+    return rl?.businessDaysSla ? addBusinessDays(created, sla) : created + sla * 864e5
+  }
   const active = reports.filter(r => !CLOSED_SET.includes(r.status) && r.status !== 'Draft')
   const overdue = active.filter(r => rules[r.project_id]?.escalateOverdue && dueOf(r) < nowMs)
   const dueSoon = active.filter(r => {
@@ -1117,13 +1223,31 @@ async function escalate(reports, rules, members) {
     const left = dueOf(r) - nowMs
     return left >= 0 && left <= rl.slaWarnDays * 864e5
   })
-  const candidates = [...overdue.map(r => ({ r, warn: false })), ...dueSoon.map(r => ({ r, warn: true }))]
+  // Fixed findings nobody has retested yet: remind the reporter and assignee.
+  const staleFixed = reports.filter(r => {
+    const rl = rules[r.project_id]
+    if (r.status !== 'Fixed' || !(Number(rl?.staleFixedWarnDays) > 0) || !r.fix?.at) return false
+    return nowMs - new Date(r.fix.at).getTime() > rl.staleFixedWarnDays * 864e5
+  })
+  const candidates = [
+    ...overdue.map(r => ({ r, warn: false })),
+    ...dueSoon.map(r => ({ r, warn: true })),
+    ...staleFixed.map(r => ({ r, warn: false, stale: true }))
+  ]
   if (!candidates.length) return
   const fresh = await q(T('sla_log').upsert(candidates.map(({ r }) => ({ report_id: r.id, day: today })), { onConflict: 'report_id,day', ignoreDuplicates: true }).select())
   const ids = new Set(fresh.map(x => x.report_id))
-  await notifyMany(candidates.filter(({ r }) => ids.has(r.id)).flatMap(({ r, warn }) => {
+  await notifyMany(candidates.filter(({ r }) => ids.has(r.id)).flatMap(({ r, warn, stale }) => {
     const sla = rules[r.project_id].sla[r.severity] ?? 30
     const managers = members.filter(m => m.project_id === r.project_id && m.status === 'active' && MANAGER_ROLES.includes(m.role))
+    if (stale) {
+      const days = Math.floor((nowMs - new Date(r.fix.at).getTime()) / 864e5)
+      const text = `${r.ref_id} was marked fixed ${days} day(s) ago and is still waiting for retest`
+      return [
+        { userId: r.reporter_id, text, reportId: r.id, kind: 'sla' },
+        ...(r.assignee_id && r.assignee_id !== r.reporter_id ? [{ userId: r.assignee_id, text, reportId: r.id, kind: 'sla' }] : [])
+      ]
+    }
     const text = warn
       ? `SLA due soon: ${r.ref_id} (${r.severity}) is due in ${Math.max(0, Math.ceil((dueOf(r) - nowMs) / 864e5))} day(s)`
       : `SLA overdue: ${r.ref_id} is past its ${sla}-day ${r.severity} SLA`
@@ -1186,18 +1310,18 @@ on('GET', '/api/state', async ({ user, profile }) => {
     members: members.map(m => ({ id: m.id, projectId: m.project_id, userId: m.user_id, role: m.role, customRole: m.custom_role, status: m.status })),
     users,
     assets: assets.map(a => ({ id: a.id, projectId: a.project_id, parentId: a.parent_id, name: a.name, type: a.type, url: a.url, env: a.env, ownerId: a.owner_id, criticality: a.criticality, stack: a.stack, scope: a.scope, creds: decrypt(a.creds) })),
-    reports: reports.map(r => ({
+    reports: reports.map(r => { const pd = parseDetails(r.description); return {
       id: r.id, refId: r.ref_id, seq: r.seq, projectId: r.project_id, title: r.title, assetId: r.asset_id,
       endpoint: r.endpoint, type: r.type, cwe: r.cwe, owasp: r.owasp, cve: r.cve, cvss: r.cvss,
       cvssVersion: r.cvss_version, cvssVector: r.cvss_vector, severity: r.severity, status: r.status,
-      description: r.description, impact: r.impact, steps: r.steps, poc: r.poc, remediation: r.remediation,
+      description: pd.clean, details: pd.details, impact: r.impact, steps: r.steps, poc: r.poc, remediation: r.remediation,
       refs: r.refs, tags: r.tags, reporterId: r.reporter_id, assigneeId: r.assignee_id,
       discoveryDate: r.discovery_date, dueDate: r.due_date, fix: r.fix, reval: r.reval,
       closedAt: r.closed_at, createdAt: r.created_at,
       history: hist.filter(h => h.report_id === r.id).map(h => ({ status: h.status, who: h.who, at: h.at })),
       comments: comments.filter(c => c.report_id === r.id).map(c => ({ id: c.id, who: c.who, text: c.text, at: c.created_at })),
       files: files.filter(f => f.report_id === r.id).map(f => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploaded_by, at: f.created_at }))
-    })),
+    } }),
     rules,
     roles: Object.fromEntries(pids.map(pid => [pid, customRoles.filter(c => c.project_id === pid).map(c => ({ id: c.id, name: c.name, perms: c.perms }))])),
     invites: invites.map(invite).concat(myInvites.map(i => ({ ...invite(i), forMe: true }))),

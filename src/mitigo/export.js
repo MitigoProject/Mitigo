@@ -1,6 +1,7 @@
 // Report downloads, built in the browser from data the signed-in user already has.
 // Asset credential notes are deliberately never included in any format.
 import { strToU8, zipSync } from 'fflate'
+import { customFieldLines } from './details.js'
 
 const MIME = {
   pdf: 'application/pdf', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -14,8 +15,9 @@ const SHORT = [
   ['reporter', 'Reporter'], ['assignee', 'Assignee'], ['discovered', 'Discovered'], ['due', 'Due'], ['created', 'Created'], ['closed', 'Closed'], ['tags', 'Tags']
 ]
 const LONG = [
-  ['description', 'Description'], ['impact', 'Impact'], ['steps', 'Steps to reproduce'], ['poc', 'Proof of concept'],
-  ['remediation', 'Remediation'], ['references', 'References'], ['fix', 'Fix'], ['revalidation', 'Revalidation']
+  ['description', 'Description'], ['impact', 'Impact'], ['businessImpact', 'Business impact'], ['steps', 'Steps to reproduce'], ['poc', 'Proof of concept'],
+  ['remediation', 'Remediation'], ['affectedVersions', 'Affected versions'], ['customDetails', 'Project fields'],
+  ['references', 'References'], ['fix', 'Fix'], ['revalidation', 'Revalidation']
 ]
 
 // ---------- data ----------
@@ -58,7 +60,10 @@ export function buildBundle(ctx, { projectIds, reportId = '', filter = 'All', te
         cwe: r.cwe, owasp: r.owasp, cve: r.cve, type: r.type, asset: r.assetId ? ctx.assetName(r.assetId) : '', endpoint: r.endpoint,
         reporter: who(r.reporterId), assignee: who(r.assigneeId), discovered: r.discoveryDate || '', due: r.dueDate || '',
         created: r.createdAt || '', closed: r.closedAt || '', tags: r.tags,
-        description: r.description, impact: r.impact, steps: r.steps, poc: r.poc, remediation: r.remediation, references: r.refs,
+        description: r.description, impact: r.impact, businessImpact: r.details?.businessImpact || '', steps: r.steps, poc: r.poc, remediation: r.remediation,
+        affectedVersions: r.details?.affectedVersions || '',
+        customDetails: customFieldLines(r.details, ctx.rulesFor?.(pid)?.customFields || []).join('\n'),
+        references: r.refs,
         fix: r.fix ? [r.fix.commit, r.fix.notes, who(r.fix.by), r.fix.at].filter(Boolean).join('\n') : '',
         revalidation: r.reval ? [r.reval.status, r.reval.reason, r.reval.note, r.reval.build, r.reval.evidence, r.reval.resultNote].filter(Boolean).join('\n') : '',
         comments: (r.comments || []).map(c => ({ by: who(c.who), at: c.at, text: c.text })),

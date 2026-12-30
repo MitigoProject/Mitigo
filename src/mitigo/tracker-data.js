@@ -67,11 +67,36 @@ export function adjacencyOf(links) {
   return adj
 }
 
+// Business-day SLA math (skips Sat/Sun), used when a project turns on
+// `businessDaysSla`. Same helpers back the server escalator and the store.
+export function addBusinessDays(ms, n) {
+  let t = ms
+  let added = 0
+  while (added < n) {
+    t += DAY
+    const dow = new Date(t).getDay()
+    if (dow !== 0 && dow !== 6) added++
+  }
+  return t
+}
+export function businessDaysBetween(fromMs, toMs) {
+  const dayStart = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d.getTime() }
+  const a = dayStart(fromMs), b = dayStart(toMs)
+  if (a === b) return 0
+  const step = b > a ? DAY : -DAY
+  let count = 0
+  for (let t = a + step; step > 0 ? t <= b : t >= b; t += step) {
+    const dow = new Date(t).getDay()
+    if (dow !== 0 && dow !== 6) count += step > 0 ? 1 : -1
+  }
+  return count
+}
+
 const slaFor = (r, rulesFor) => {
   try {
     const rules = rulesFor ? rulesFor(r.projectId) : null
-    return rules?.sla?.[r.severity] ?? 30
-  } catch { return 30 }
+    return { days: rules?.sla?.[r.severity] ?? 30, business: !!rules?.businessDaysSla }
+  } catch { return { days: 30, business: false } }
 }
 
 // One row per finding for the lifecycle (Gantt) timeline. Segments come from
@@ -94,10 +119,12 @@ export function buildTimelineData(reports, rulesFor = null, nowMs = Date.now()) 
         segments.push({ status: current?.status || r.status, from: t, to: points[i + 1] })
       }
       if (!segments.length) segments.push({ status: r.status, from: created, to: end })
-      const sla = slaFor(r, rulesFor)
+      const { days: sla, business } = slaFor(r, rulesFor)
       return {
         id: r.id, refId: r.refId, title: r.title, severity: r.severity, status: r.status,
-        createdAt: created, endAt: end, dueAt: created + sla * DAY, slaDays: sla, closed: !!r.closedAt,
+        createdAt: created, endAt: end,
+        dueAt: business ? addBusinessDays(created, sla) : created + sla * DAY,
+        slaDays: sla, closed: !!r.closedAt,
         segments
       }
     })

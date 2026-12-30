@@ -6,8 +6,10 @@ import { useApp, slaDaysLeft, SEVS, FLOW } from '../store.jsx'
 import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, download, Empty, refCell } from '../comps.jsx'
 import { fileToB64 } from '../api.js'
 import { ReportLifecycle } from '../tracker-viz.jsx'
+import { Markdown, MarkdownField } from '../markdown.jsx'
+import { CveLookup } from '../connectors.jsx'
 
-const REPORT_TEMPLATES = {
+export const REPORT_TEMPLATES = {
   Blank: {},
   'SQL injection': { type: 'Injection', cwe: 'CWE-89', owasp: 'A03:2021 Injection', description: 'User input is concatenated into a SQL query.', impact: 'Authentication bypass and data extraction.', steps: '1. \n2. \n3. ', poc: "POST /x HTTP/1.1\nparam=' OR 1=1--", remediation: 'Use parameterised queries.' },
   XSS: { type: 'Cross-site scripting', cwe: 'CWE-79', owasp: 'A03:2021 Injection', description: 'Reflected input is rendered without encoding.', impact: 'Session theft in victim browser.', steps: '1. \n2. ', poc: '<img src=x onerror=alert(1)>', remediation: 'Contextual output encoding + CSP.' },
@@ -324,16 +326,52 @@ function EditorView({ param }) {
     severity: editing.severity, assigneeId: editing.assigneeId || '',
     discoveryDate: (editing.discoveryDate || '').slice(0, 10), dueDate: (editing.dueDate || '').slice(0, 10),
     description: editing.description, impact: editing.impact, steps: editing.steps, poc: editing.poc,
-    remediation: editing.remediation, pendingFiles: [], template: 'Blank'
+    remediation: editing.remediation, pendingFiles: [], template: 'Blank',
+    details: editing.details || { affectedVersions: '', businessImpact: '', custom: {} }
   } : {
     title: '', assetId: ctx.assetsIn(pid)[0]?.id || '', endpoint: '', type: '', cwe: '', owasp: '', cve: '',
     refs: '', tags: '', cvssVersion: '4.0', cvssVector: '', cvss: '', severity: ctx.user?.prefs?.defaultSeverity || 'Medium', assigneeId: '',
     discoveryDate: new Date().toISOString().slice(0, 10), dueDate: '',
-    description: '', impact: '', steps: '', poc: '', remediation: '', pendingFiles: [], template: 'Blank'
+    description: '', impact: '', steps: '', poc: '', remediation: '', pendingFiles: [], template: 'Blank',
+    details: { affectedVersions: '', businessImpact: '', custom: {} }
   })
   const [busy, setBusy] = useState(false)
+  const [refTitle, setRefTitle] = useState('')
+  const [refUrl, setRefUrl] = useState('')
   const set = (k) => (v) => setF(old => ({ ...old, [k]: v }))
-  const applyTemplate = (t) => setF(old => ({ ...old, template: t, ...(REPORT_TEMPLATES[t] || {}) }))
+  const setDetail = (k) => (v) => setF(old => ({ ...old, details: { ...old.details, [k]: v } }))
+  const setCustom = (k) => (v) => setF(old => ({ ...old, details: { ...old.details, custom: { ...(old.details?.custom || {}), [k]: v } } }))
+  const projRules = ctx.rulesFor(pid)
+  const allTemplates = { ...REPORT_TEMPLATES, ...Object.fromEntries((projRules.templates || []).map(t => [t.name, t.fields || {}])) }
+  const applyTemplate = (t) => setF(old => ({ ...old, template: t, ...(allTemplates[t] || {}) }))
+  // Pour an OSV CVE record into whatever is still empty (and always offer the references).
+  const applyCve = (vuln, kev) => {
+    const filled = []
+    const next = { ...f, details: { ...f.details } }
+    if (vuln.cwe && !next.cwe) { next.cwe = vuln.cwe; filled.push('CWE') }
+    if (vuln.cvss && next.cvssVector !== vuln.cvss.vector) {
+      next.cvssVersion = vuln.cvss.version; next.cvssVector = vuln.cvss.vector; next.cvss = vuln.cvss.score.toFixed(1)
+      if (projRules.severityFromCvss) next.severity = vuln.cvss.severity
+      filled.push(`CVSS ${vuln.cvss.score} (${vuln.cvss.severity})`)
+    }
+    if (!next.description.trim() && (vuln.summary || vuln.details)) {
+      next.description = `## Summary\n${vuln.summary}\n\n${vuln.details}`; filled.push('summary')
+    }
+    if (vuln.affected?.length && !next.details.affectedVersions?.trim()) {
+      next.details.affectedVersions = vuln.affected.join('\n'); filled.push('affected versions')
+    }
+    const newRefs = (vuln.references || []).slice(0, 5).map(r => r.url).filter(u => u && !next.refs.includes(u))
+    if (newRefs.length) { next.refs = [next.refs.trim(), ...newRefs].filter(Boolean).join('\n'); filled.push('references') }
+    setF(next)
+    ctx.say(filled.length ? `Filled from ${vuln.id}: ${filled.join(', ')}${kev ? ' — ⚠ known exploited (CISA KEV)' : ''}` : `${vuln.id} looked up — nothing left empty to fill`, !!kev)
+  }
+  const addRefLink = () => {
+    const url = refUrl.trim()
+    if (!/^https?:\/\//i.test(url)) return ctx.say('Reference must be an http(s) link', true)
+    const line = refTitle.trim() ? `- [${refTitle.trim()}](${url})` : `- ${url}`
+    setF(o => ({ ...o, refs: [o.refs.trim(), line].filter(Boolean).join('\n') }))
+    setRefTitle(''); setRefUrl('')
+  }
   const cvssAuto = () => {
     const base = { Critical: '9.8', High: '8.0', Medium: '6.0', Low: '3.5', Info: '0.0' }[f.severity]
     setF(o => ({ ...o, cvss: base, cvssVector: o.cvssVersion === '4.0'
@@ -360,7 +398,7 @@ function EditorView({ param }) {
     <>
       <Head title={editing ? 'Edit ' + editing.refId : 'New vulnerability report'} actions={
         <>
-          <Btn disabled={busy} onClick={() => submit(true)}>{busy ? 'Saving…' : 'Save draft'}</Btn>
+          {projRules.allowDrafts !== false && <Btn disabled={busy} onClick={() => submit(true)}>{busy ? 'Saving…' : 'Save draft'}</Btn>}
           <Btn kind="pri" disabled={busy} onClick={() => submit(false)}>{busy ? 'Submitting…' : 'Submit report'}</Btn>
         </>
       } />
@@ -374,9 +412,17 @@ function EditorView({ param }) {
           <F label="Vulnerability type" value={f.type} onChange={set('type')} />
           <F label="CWE" value={f.cwe} onChange={set('cwe')} />
           <F label="OWASP category" value={f.owasp} onChange={set('owasp')} />
-          <F label="CVE (optional)" value={f.cve} onChange={set('cve')} />
-          <F label="References" value={f.refs} onChange={set('refs')} />
           <F label="Tags" value={f.tags} onChange={set('tags')} />
+        </Card>
+        <Card title="CVE and references">
+          <CveLookup value={f.cve} onChange={set('cve')} onFill={applyCve} />
+          <TA label="References (one link per line; Markdown links welcome)" value={f.refs} onChange={set('refs')} />
+          <div className="row">
+            <F label="Link title (optional)" value={refTitle} onChange={setRefTitle} placeholder="NVD advisory" />
+            <F label="Link URL" value={refUrl} onChange={setRefUrl} placeholder="https://…" />
+            <Btn onClick={addRefLink}>Add reference link</Btn>
+          </div>
+          {f.cve && <p className="m" style={{ fontSize: 12.5 }}>Quick links: <a href={`https://nvd.nist.gov/vuln/detail/${encodeURIComponent(f.cve)}`} target="_blank" rel="noreferrer">NVD ↗</a> · <a href={`https://osv.dev/vulnerability/${encodeURIComponent(f.cve)}`} target="_blank" rel="noreferrer">OSV ↗</a> · <a href={`https://cveawg.mitre.org/api/cve/${encodeURIComponent(f.cve)}`} target="_blank" rel="noreferrer">CVE.org ↗</a></p>}
         </Card>
         <Card title="Scoring and ownership">
           <Sel label="CVSS version" value={f.cvssVersion} onChange={set('cvssVersion')} options={['4.0', '3.1']} />
@@ -393,14 +439,16 @@ function EditorView({ param }) {
             options={['', ...ctx.projectMembers(pid).map(m => m.userId + '|' + ctx.userByName(m.userId).name)]} />
           <F label="Discovery date" type="date" value={f.discoveryDate} onChange={set('discoveryDate')} />
           <F label="Due date" type="date" value={f.dueDate} onChange={set('dueDate')} />
-          <Sel label="Template" value={f.template} onChange={applyTemplate} options={Object.keys(REPORT_TEMPLATES)} />
+          <Sel label="Template" value={f.template} onChange={applyTemplate} options={Object.keys(allTemplates)} />
+          {projRules.severityFromCvss && <p className="m" style={{ fontSize: 12 }}>Project setting on: severity is derived from the CVSS score when this report is submitted.</p>}
         </Card>
-        <Card title="Full report" className="wide">
-          <TA label="Description" value={f.description} onChange={set('description')} />
-          <TA label="Impact" value={f.impact} onChange={set('impact')} />
-          <TA label="Steps to reproduce" value={f.steps} onChange={set('steps')} />
+        <Card title="Summary, impact and reproduction" className="wide">
+          <MarkdownField label="Description (Markdown)" value={f.description} onChange={set('description')} placeholder="## Summary&#10;What the issue is, in plain terms…" />
+          <MarkdownField label="Technical impact (Markdown)" value={f.impact} onChange={set('impact')} placeholder="What an attacker gains…" />
+          <MarkdownField label="Business impact (Markdown)" value={f.details?.businessImpact || ''} onChange={setDetail('businessImpact')} placeholder="Regulatory, financial or operational consequences…" />
+          <MarkdownField label="Steps to reproduce (Markdown lists work well)" value={f.steps} onChange={set('steps')} rows={5} placeholder={"1. Open …\n2. Send …"} />
           <TA label="Proof of concept (HTTP request and response)" value={f.poc} onChange={set('poc')} />
-          <TA label="Remediation" value={f.remediation} onChange={set('remediation')} />
+          <MarkdownField label="Remediation (Markdown)" value={f.remediation} onChange={set('remediation')} placeholder="Fix guidance, code snippets…" />
           <label className="cb">Screenshots, video, files (max 2 MB each, 10 per report)
             <input type="file" multiple onChange={onFiles} />
           </label>
@@ -412,6 +460,21 @@ function EditorView({ param }) {
               Stored: {editing.files.map(x => <FileLink key={x.id} file={x} />).reduce((a, b, i) => [a, ' · ', b])}
             </p>
           )}
+        </Card>
+        <Card title="Affected versions and project fields" className="wide">
+          <TA label="Affected versions / components (one per line is fine)" value={f.details?.affectedVersions || ''} onChange={setDetail('affectedVersions')}
+            placeholder={"api 2.3.x (<= 2.3.4)\nweb app < 5.1.0"} />
+          {(projRules.customFields || []).length === 0 ? (
+            <p className="m" style={{ fontSize: 12.5 }}>No project-defined fields yet — a Project Manager can add them under Project settings → Advanced workflow.</p>
+          ) : (projRules.customFields || []).map(cf => {
+            const val = f.details?.custom?.[cf.key] || ''
+            const label = cf.label + (cf.required ? ' *' : '')
+            if (cf.type === 'textarea') return <TA key={cf.key} label={label} value={val} onChange={setCustom(cf.key)} />
+            if (cf.type === 'number') return <F key={cf.key} label={label} type="number" value={val} onChange={setCustom(cf.key)} />
+            if (cf.type === 'select') return <Sel key={cf.key} label={label} value={val} onChange={setCustom(cf.key)} options={['', ...String(cf.options || '').split(',').map(s => s.trim()).filter(Boolean)]} />
+            return <F key={cf.key} label={label} value={val} onChange={setCustom(cf.key)} />
+          })}
+          <p className="m" style={{ fontSize: 12 }}>Fields marked * are required by this project when the report is submitted (enforced by the server).</p>
         </Card>
       </Grid>
     </>
@@ -467,11 +530,19 @@ function ReportView({ param }) {
           </p>
           {r.endpoint && <p className="m" style={{ fontSize: 12.5 }}>Endpoint: {r.endpoint}</p>}
           {r.type && <p className="m" style={{ fontSize: 12.5 }}>Type: {r.type}{r.owasp ? ' · ' + r.owasp : ''}{r.cve ? ' · ' + r.cve : ''}</p>}
-          <p style={{ margin: '10px 0' }}>{r.description}</p>
+          {r.description && <div style={{ margin: '10px 0' }}><Markdown text={r.description} /></div>}
           {r.poc && <pre>{r.poc}</pre>}
-          {r.impact && <><p className="m">Impact</p><p>{r.impact}</p></>}
+          {r.impact && <><p className="m">Impact</p><Markdown text={r.impact} /></>}
+          {r.details?.businessImpact && <><p className="m">Business impact</p><Markdown text={r.details.businessImpact} /></>}
           {r.steps && <><p className="m">Steps to reproduce</p><pre>{r.steps}</pre></>}
-          {r.remediation && <><p className="m">Remediation</p><p>{r.remediation}</p></>}
+          {r.remediation && <><p className="m">Remediation</p><Markdown text={r.remediation} /></>}
+          {r.details?.affectedVersions && <><p className="m">Affected versions</p><pre>{r.details.affectedVersions}</pre></>}
+          {(rules.customFields || []).filter(cf => String(r.details?.custom?.[cf.key] || '').trim()).length > 0 && (
+            <><p className="m">Project fields</p>
+              <Table cols={['Field', 'Value']} rows={(rules.customFields || [])
+                .filter(cf => String(r.details?.custom?.[cf.key] || '').trim())
+                .map(cf => [cf.label || cf.key, r.details.custom[cf.key]])} /></>
+          )}
           {r.refs && <p className="m" style={{ marginTop: 8 }}>Refs: {r.refs}</p>}
           {r.tags && <p className="m" style={{ fontSize: 12 }}>Tags: {r.tags}</p>}
           <p className="m" style={{ fontSize: 12.5, marginTop: 10 }}>
@@ -502,7 +573,7 @@ function ReportView({ param }) {
             {r.comments.map(c => (
               <div className={'msg' + (c.who === ctx.user.id ? ' me' : '')} key={c.id}>
                 <div className="who">{ctx.userByName(c.who).name} · {new Date(c.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</div>
-                {c.text}
+                <Markdown text={c.text} />
               </div>
             ))}
           </div>

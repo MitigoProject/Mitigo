@@ -3,6 +3,7 @@ import { useRouter, useRouterState } from '@tanstack/react-router'
 import { supabase } from '@/integrations/supabase/client'
 import { api, fileToB64 } from './api.js'
 import { PERMS, PERM_LABELS, ROLE_PERMS, BUILTIN_ROLES, ROLE_DESCS } from './roles.js'
+import { addBusinessDays, businessDaysBetween } from './tracker-data.js'
 
 const C = createContext(null)
 export const useApp = () => useContext(C)
@@ -20,7 +21,11 @@ const defaultRules = {
   escalateOverdue: true, notifyStatus: true, approveBy: 'Project Manager',
   revalWho: 'Any member', revalCooldownDays: 2, slaWarn: true, slaWarnDays: 2,
   maxFileSizeMb: 2, maxFilesPerReport: 10, allowApiKeys: true, allowWebhooks: true,
-  retentionDays: 0, admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' }
+  retentionDays: 0,
+  businessDaysSla: false, requireAssigneeBeforeFix: false, preventSelfApprove: false,
+  allowDrafts: true, notifyOnComment: true, severityFromCvss: false, staleFixedWarnDays: 0,
+  customFields: [], templates: [],
+  admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' }
 }
 // Mirrors the user's display preferences into the page (density + date format).
 const applyPrefsEffects = (prefs) => {
@@ -48,7 +53,13 @@ export const fmtDate = (iso) => {
 }
 export const slaDaysLeft = (r, rules) => {
   const sla = (rules && rules.sla && rules.sla[r.severity]) || 30
-  const due = new Date(new Date(r.createdAt || r.created_at).getTime() + sla * 864e5)
+  const created = new Date(r.createdAt || r.created_at).getTime()
+  if (rules?.businessDaysSla) {
+    const due = addBusinessDays(created, sla)
+    const left = businessDaysBetween(Date.now(), due)
+    return { sla, left, overdue: left < 0 && !CLOSED_SET.includes(r.status) }
+  }
+  const due = new Date(created + sla * 864e5)
   const left = Math.ceil((due.getTime() - Date.now()) / 864e5)
   return { sla, left, overdue: left < 0 && !CLOSED_SET.includes(r.status) }
 }
@@ -338,7 +349,18 @@ export default function StoreProvider({ children }) {
     updateConnection(id, conn) { return run(a => a.patch(`/api/me/connections/${id}`, conn), 'Backup destination updated') },
     deleteConnection(id) { return run(a => a.del(`/api/me/connections/${id}`), 'Backup destination removed') },
     testConnection(id) { return run(a => a.post(`/api/me/connections/${id}/test`, {})) },
-    runBackup(id, projectIds) { return run(a => a.post(`/api/me/connections/${id}/run`, { projectIds: projectIds || [] })) }
+    runBackup(id, projectIds) { return run(a => a.post(`/api/me/connections/${id}/run`, { projectIds: projectIds || [] })) },
+
+    // Connectors: free public vulnerability APIs, proxied by the server
+    // (OSV details + CISA KEV check, NVD recent-CVE feed). No refetch needed.
+    lookupCve(id) {
+      return api.get(`/api/connectors/cve/${encodeURIComponent(String(id || '').trim())}`)
+        .catch(e => { say(e.message || 'CVE lookup failed', true); return null })
+    },
+    latestCves() {
+      return api.get('/api/connectors/latest?n=20')
+        .catch(e => { say(e.message || 'Latest-CVE feed failed', true); return null })
+    }
   }
 
   const value = useMemo(() => ({
