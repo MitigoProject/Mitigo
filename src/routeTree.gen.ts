@@ -17,6 +17,7 @@ import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as PublicRouteImport } from './routes/public'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AppAnalyticsRouteImport } from './routes/_app.analytics'
+import { Route as AppApiCenterRouteImport } from './routes/_app.api-center'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
 import { Route as AppDeniedRouteImport } from './routes/_app.denied'
 import { Route as AppEmptyRouteImport } from './routes/_app.empty'
@@ -81,6 +82,11 @@ const TermsRoute = TermsRouteImport.update({
 const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
   id: '/analytics',
   path: '/analytics',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppApiCenterRoute = AppApiCenterRouteImport.update({
+  id: '/api-center',
+  path: '/api-center',
   getParentRoute: () => AppRoute,
 } as any)
 const AppDashboardRoute = AppDashboardRouteImport.update({
@@ -235,6 +241,7 @@ export interface FileRoutesByFullPath {
   '/public': typeof PublicRoute
   '/terms': typeof TermsRoute
   '/analytics': typeof AppAnalyticsRoute
+  '/api-center': typeof AppApiCenterRoute
   '/dashboard': typeof AppDashboardRoute
   '/denied': typeof AppDeniedRoute
   '/empty': typeof AppEmptyRoute
@@ -270,6 +277,7 @@ export interface FileRoutesByTo {
   '/public': typeof PublicRoute
   '/terms': typeof TermsRoute
   '/analytics': typeof AppAnalyticsRoute
+  '/api-center': typeof AppApiCenterRoute
   '/dashboard': typeof AppDashboardRoute
   '/denied': typeof AppDeniedRoute
   '/empty': typeof AppEmptyRoute
@@ -307,6 +315,7 @@ export interface FileRoutesById {
   '/public': typeof PublicRoute
   '/terms': typeof TermsRoute
   '/_app/analytics': typeof AppAnalyticsRoute
+  '/_app/api-center': typeof AppApiCenterRoute
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/denied': typeof AppDeniedRoute
   '/_app/empty': typeof AppEmptyRoute
@@ -344,6 +353,7 @@ export interface FileRouteTypes {
     | '/public'
     | '/terms'
     | '/analytics'
+    | '/api-center'
     | '/dashboard'
     | '/denied'
     | '/empty'
@@ -379,6 +389,7 @@ export interface FileRouteTypes {
     | '/public'
     | '/terms'
     | '/analytics'
+    | '/api-center'
     | '/dashboard'
     | '/denied'
     | '/empty'
@@ -415,6 +426,7 @@ export interface FileRouteTypes {
     | '/public'
     | '/terms'
     | '/_app/analytics'
+    | '/_app/api-center'
     | '/_app/dashboard'
     | '/_app/denied'
     | '/_app/empty'
@@ -512,6 +524,13 @@ declare module '@tanstack/react-router' {
       path: '/analytics'
       fullPath: '/analytics'
       preLoaderRoute: typeof AppAnalyticsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/api-center': {
+      id: '/_app/api-center'
+      path: '/api-center'
+      fullPath: '/api-center'
+      preLoaderRoute: typeof AppApiCenterRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/dashboard': {
@@ -701,6 +720,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppAnalyticsRoute: typeof AppAnalyticsRoute
+  AppApiCenterRoute: typeof AppApiCenterRoute
   AppDashboardRoute: typeof AppDashboardRoute
   AppDeniedRoute: typeof AppDeniedRoute
   AppEmptyRoute: typeof AppEmptyRoute
@@ -728,6 +748,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppAnalyticsRoute: AppAnalyticsRoute,
+  AppApiCenterRoute: AppApiCenterRoute,
   AppDashboardRoute: AppDashboardRoute,
   AppDeniedRoute: AppDeniedRoute,
   AppEmptyRoute: AppEmptyRoute,

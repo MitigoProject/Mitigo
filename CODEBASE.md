@@ -40,7 +40,9 @@ works with no account.
 - `api.server.js`: the entire server API (about 1,500 lines). Auth, projects,
   members and invites, reports and comments, assets, files, exports, backups,
   webhooks, API keys, connectors (OSV, CISA KEV, NVD), public read-only
-  project views, audit log, rate limits, and SSRF guards for outbound calls.
+  project views, public stats/health/CVE endpoints, live health probes
+  (`/api/health` with sample history in memory), audit log, rate limits, and
+  SSRF guards for outbound calls.
   This is the security boundary: if a rule matters, it is enforced here.
 - `api.js`: thin client wrapper used by the store. Talks to `/api/*` for
   signed-in users and delegates to the guest engine for guests. Kept tiny on
@@ -139,6 +141,11 @@ works with no account.
   `/privacy`).
 - `Public.jsx`: read-only public projects browser backed by the sanitized
   `/api/public/*` endpoints.
+- `ApiCenter.jsx`: the API & health page. Live probe bars for database, OSV
+  and NVD (`GET /api/health`, samples kept in server memory; guest mode
+  probes locally), cross-project API key management (create/revoke via the
+  existing key endpoints), backup destination delivery status, the public
+  endpoint list with copyable curl commands, and authenticated API examples.
 
 ### Exports and backups
 
@@ -155,7 +162,7 @@ app gate.
 - `__root.tsx`: root HTML document shell (head, fonts, meta).
 - `_app.tsx`: layout for all signed-in pages: `Shell` + `AppGate`.
 - `_app.dashboard.tsx`, `_app.analytics.tsx`, `_app.projects.tsx`,
-  `_app.settings.tsx`, `_app.profile.tsx`, `_app.notifications.tsx`,
+  `_app.api-center.tsx`, `_app.settings.tsx`, `_app.profile.tsx`, `_app.notifications.tsx`,
   `_app.onboarding.tsx`, `_app.search.tsx`, `_app.empty.tsx`,
   `_app.denied.tsx`: top-level signed-in pages.
 - `_app.overview.{-$id}.tsx`, `_app.reports.{-$id}.tsx`,

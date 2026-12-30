@@ -1258,8 +1258,8 @@ const fetchJson = async (url) => {
   if (!res.ok) throw new Error(`upstream answered HTTP ${res.status}`)
   return res.json()
 }
-on('GET', '/api/connectors/cve/:id', async ({ params }) => {
-  const id = normCveId(params.id)
+const cveLookup = async (rawId) => {
+  const id = normCveId(rawId)
   if (!isCveId(id)) fail(400, 'Enter a CVE id like CVE-2024-3094')
   let vuln
   try { vuln = mapOsvVuln(await fetchJson(`https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`)) }
@@ -1272,9 +1272,10 @@ on('GET', '/api/connectors/cve/:id', async ({ params }) => {
       kevCache = { at: Date.now(), vulns: cat.vulnerabilities || [] }
     }
     kev = findKev({ vulnerabilities: kevCache.vulns }, id)
-  } catch {   }
+  } catch { }
   return { vuln, kev }
-})
+}
+on('GET', '/api/connectors/cve/:id', async ({ params }) => cveLookup(params.id))
 on('GET', '/api/connectors/latest', async ({ url }) => {
   const n = Math.min(30, Math.max(1, Number(url?.searchParams.get('n')) || 20))
   const start = new Date(Date.now() - 7 * 864e5).toISOString()
@@ -1295,6 +1296,69 @@ on('GET', '/api/connectors/latest', async ({ url }) => {
 
 
 
+
+const healthSamples = []
+let healthLastProbe = 0
+const probeHttp = async (url) => {
+  const t0 = Date.now()
+  try {
+    const ctl = new AbortController()
+    const timer = setTimeout(() => ctl.abort(), 6000)
+    const res = await fetch(url, { signal: ctl.signal, headers: { 'user-agent': 'Mitigo-Health/1.0' } })
+    clearTimeout(timer)
+    return { ok: res.status < 500, ms: Date.now() - t0, status: res.status }
+  } catch {
+    return { ok: false, ms: Date.now() - t0, status: 0 }
+  }
+}
+async function runHealthProbe() {
+  const t0 = Date.now()
+  let database = { ok: false, ms: 0, status: 0 }
+  try {
+    await q(T('projects').select('id').limit(1))
+    database = { ok: true, ms: Date.now() - t0, status: 200 }
+  } catch { }
+  const [osv, nvd] = await Promise.all([
+    probeHttp('https://api.osv.dev/v1/vulns/CVE-2024-3094'),
+    probeHttp('https://services.nvd.nist.gov/rest/json/cves/2.0?resultsPerPage=1'),
+  ])
+  const sample = { at: new Date().toISOString(), services: { database, osv, nvd } }
+  healthSamples.push(sample)
+  if (healthSamples.length > 120) healthSamples.splice(0, healthSamples.length - 120)
+  healthLastProbe = Date.now()
+  return sample
+}
+const healthView = () => {
+  const services = {}
+  for (const name of ['database', 'osv', 'nvd']) {
+    const series = healthSamples.map(s => s.services[name]).filter(Boolean)
+    const last = series[series.length - 1] || { ok: false, ms: 0, status: 0 }
+    services[name] = {
+      ok: last.ok, ms: last.ms,
+      uptimePct: series.length ? Math.round((series.filter(s => s.ok).length / series.length) * 1000) / 10 : null,
+      samples: series.slice(-30).map(s => ({ ok: s.ok, ms: s.ms, status: s.status || 0 })),
+    }
+  }
+  return {
+    status: Object.values(services).every(s => s.ok) ? 'operational' : 'degraded',
+    at: healthSamples.length ? healthSamples[healthSamples.length - 1].at : null,
+    services,
+  }
+}
+on('GET', '/api/health', async ({ url }) => {
+  if (!healthSamples.length || (url?.searchParams.get('probe') === '1' && Date.now() - healthLastProbe > 5000)) await runHealthProbe()
+  return healthView()
+})
+on('GET', '/api/public/health', async () => {
+  if (!healthSamples.length || Date.now() - healthLastProbe > 60000) {
+    try { await runHealthProbe() } catch { }
+  }
+  const v = healthView()
+  return {
+    status: v.status, at: v.at,
+    services: Object.fromEntries(Object.entries(v.services).map(([k, s]) => [k, { ok: s.ok, ms: s.ms, uptimePct: s.uptimePct }])),
+  }
+}, { public: true })
 
 on('GET', '/api/public/projects', async ({ user }) => {
   const signedIn = !!user
@@ -1355,6 +1419,35 @@ on('GET', '/api/public/projects/:id', async ({ user, params }) => {
 }, { public: true })
 
 
+
+on('GET', '/api/public/stats', async ({ user }) => {
+  const signedIn = !!user
+  const memberPids = new Set(signedIn
+    ? (await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active'))).map(m => m.project_id)
+    : [])
+  const projects = await q(T('projects').select('id').order('created_at', { ascending: false }))
+  const visibleIds = []
+  for (const p of projects) {
+    if (memberPids.has(p.id)) continue
+    const access = accessOf(await rulesFor(p.id))
+    if (!canViewNonMember(access, { signedIn })) continue
+    visibleIds.push(p.id)
+  }
+  const bySeverity = {}, byStatus = {}
+  let total = 0, open = 0, closed = 0
+  if (visibleIds.length) {
+    const reps = await q(T('reports').select('status,severity').in('project_id', visibleIds))
+    for (const r of reps) {
+      total++
+      if (CLOSED_SET.includes(r.status)) closed++; else open++
+      bySeverity[r.severity] = (bySeverity[r.severity] || 0) + 1
+      byStatus[r.status] = (byStatus[r.status] || 0) + 1
+    }
+  }
+  return { projects: visibleIds.length, reports: { total, open, closed }, bySeverity, byStatus, generatedAt: new Date().toISOString() }
+}, { public: true })
+
+on('GET', '/api/public/cve/:id', async ({ params }) => cveLookup(params.id), { public: true })
 
 async function escalate(reports, rules, members) {
   const today = now().slice(0, 10)
@@ -1562,6 +1655,7 @@ export async function handleApi(request) {
       (path === '/api/invites/accept' && rateHit('invite:' + ip, 10)) ||
       (request.method === 'POST' && (path.endsWith('/test') || path.endsWith('/run')) && rateHit('test:' + who, 20)) ||
       (path.startsWith('/api/connectors/') && rateHit('cve:' + ip, 120)) ||
+      (path === '/api/health' && rateHit('health:' + who, 30)) ||
       (route.public && rateHit('pub:' + ip, 300))
     if (limited) return json({ error: 'Too many requests - wait a minute and try again' }, 429)
     const params_ = Object.fromEntries(Object.entries(params.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)]))

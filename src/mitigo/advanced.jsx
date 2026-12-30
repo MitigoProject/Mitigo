@@ -201,6 +201,7 @@ export function DeveloperCard() {
         <Btn onClick={() => copy(snippet)}>Copy curl examples</Btn>
         <Btn onClick={() => ctx.exportAuditLog(null, 'json')}>Audit log (JSON)</Btn>
         <Btn onClick={() => ctx.exportAuditLog(null, 'csv')}>Audit log (CSV)</Btn>
+        <Btn go="api-center">API &amp; health page</Btn>
       </div>
       <List items={[
         `Signed in as ${ctx.user.name} <${ctx.user.email}> · member since ${fmtDate(ctx.user.createdAt)}`,
