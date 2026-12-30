@@ -17,7 +17,9 @@ describe("Firebase deployment configuration", () => {
     const hosting = Array.isArray(cfg.hosting) ? cfg.hosting[0] : cfg.hosting;
     expect(hosting.public).toBe("firebase-app/dist");
     expect(hosting.publicDir).toBeUndefined();
-    expect(hosting.rewrites?.[0]).toEqual({ source: "**", destination: "/index.html" });
+    // missing hashed assets must 404, not be answered with index.html
+    expect(hosting.rewrites[0]).toEqual({ source: "/assets/**", destination: "/__missing__" });
+    expect(hosting.rewrites).toContainEqual({ source: "**", destination: "/index.html" });
   });
 
   it("apphosting.yaml points at the production Supabase project", async () => {
@@ -130,5 +132,21 @@ describe("free Spark deploy path (firebase-app)", () => {
       "firebase deploy --only hosting,firestore:rules,firestore:indexes",
     );
     expect(readme).toContain("/__/firebase/init.json");
+  });
+});
+
+describe("Firebase Hosting caching (blank-page guard)", () => {
+  it("index.html is never cached long, hashed assets stay immutable", async () => {
+    const cfg = JSON.parse(await readFile(resolve(ROOT, "firebase.json"), "utf8"));
+    const headers = cfg.hosting.headers as Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+    const find = (source: string) => headers.find((h) => h.source === source);
+    expect(find("**")?.headers).toContainEqual({ key: "Cache-Control", value: "no-cache" });
+    expect(find("**/*.@(js|css)")?.headers).toContainEqual({
+      key: "Cache-Control",
+      value: "public, max-age=31536000, immutable",
+    });
+    // the immutable rule must come after the no-cache rule so assets still win
+    const order = headers.map((h) => h.source);
+    expect(order.indexOf("**")).toBeLessThan(order.indexOf("**/*.@(js|css)"));
   });
 });
