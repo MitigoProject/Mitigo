@@ -20,6 +20,7 @@ function Header() {
         <Btn go="reports" kind={on('reports')}>Reports</Btn>
         <Btn go="projects" kind={on('projects')}>Projects</Btn>
         <Btn go="settings" kind={on('settings')}>Settings</Btn>
+        <Btn go="docs" kind={on('docs')}>Docs</Btn>
       </nav>
       <div className="right">
         <input placeholder="Search" aria-label="Search" style={{ width: 140 }}
@@ -60,7 +61,16 @@ export function AppGate() {
   useEffect(() => {
     if (!ready || bootError || pathname === '/login') return
     if (!user) router.navigate({ to: '/login', search: { next: pathname }, replace: true })
-    else if (!user.onboarded && pathname !== '/onboarding') router.navigate({ to: '/onboarding', replace: true })
+    else if (user.onboarded && pathname === '/' && user.prefs?.defaultPage && user.prefs.defaultPage !== 'dashboard') {
+      // The user's chosen home page (Settings → Appearance and defaults), once per session.
+      try {
+        if (!sessionStorage.getItem('mitigo-defaulted')) {
+          sessionStorage.setItem('mitigo-defaulted', '1')
+          router.navigate({ to: '/' + user.prefs.defaultPage, replace: true })
+          return
+        }
+      } catch {}
+    } else if (!user.onboarded && pathname !== '/onboarding') router.navigate({ to: '/onboarding', replace: true })
     else if (user.onboarded && pathname === '/onboarding') router.navigate({ to: '/dashboard', replace: true })
   }, [ready, user, bootError, pathname])
   if (bootError) return <Retry note={bootError} onRetry={ctx.retry} />

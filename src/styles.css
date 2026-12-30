@@ -147,3 +147,36 @@ header.top nav button.on,.head button.on{border-color:var(--pur)}
 .vbars span{height:130px;display:flex;align-items:flex-end;background:var(--chip);border-radius:8px;overflow:hidden}
 .vbars i{display:block;width:100%;background:var(--pur)}
 .vbars small{color:var(--mut);font-size:11.5px}
+/* D3 tracker visualizations (tracker-viz.jsx) */
+.viz{position:relative;width:100%}
+.viz svg{width:100%;height:auto;display:block}
+.viz text{fill:var(--mut);font-size:10px}
+.viz-tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line2);border-radius:10px;padding:8px 10px;font-size:12px;line-height:1.5;max-width:260px;opacity:0;transition:opacity .12s;z-index:5;color:var(--txt);box-shadow:0 8px 24px rgba(0,0,0,.45)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12px;word-break:break-all}
+/* Rendered Markdown (markdown.jsx) */
+.md{font-size:13.5px;line-height:1.65;overflow-wrap:anywhere}
+.md h1{font-size:21px;margin:14px 0 8px}
+.md h2{font-size:17px;margin:16px 0 8px}
+.md h3{font-size:15px;margin:12px 0 6px}
+.md h4,.md h5,.md h6{font-size:13.5px;margin:10px 0 6px}
+.md p{margin:8px 0}
+.md ul,.md ol{margin:8px 0 8px 22px}
+.md li{margin:3px 0}
+.md code{background:var(--chip);border-radius:6px;padding:1px 6px;font-size:12px}
+.md pre{background:var(--chip);border-radius:12px;padding:12px;overflow-x:auto;margin:10px 0;white-space:pre-wrap}
+.md pre code{background:none;padding:0}
+.md blockquote{border-left:3px solid var(--pur);margin:10px 0;padding:4px 12px;color:var(--mut)}
+.md table{margin:10px 0}
+.md td,.md th{white-space:normal}
+.md img{max-width:100%;border-radius:12px}
+.md hr{border:none;border-top:1px solid var(--line);margin:14px 0}
+.md-box{border:1px solid var(--line);border-radius:12px;padding:6px 14px;background:var(--card)}
+/* App footer */
+.appfoot{margin:34px 0 6px;padding-top:16px;border-top:1px solid var(--line);display:flex;gap:18px;flex-wrap:wrap;justify-content:center;color:var(--mut);font-size:12.5px}
+.appfoot a{color:var(--mut)}
+.appfoot a:hover{color:var(--txt)}
+/* Compact density (user preference) */
+body[data-density=compact] .card{padding:12px}
+body[data-density=compact] button,body[data-density=compact] input,body[data-density=compact] select,body[data-density=compact] textarea{padding-top:6px;padding-bottom:6px}
+body[data-density=compact] td,body[data-density=compact] th{padding-top:5px;padding-bottom:5px}
+body[data-density=compact] label{margin-bottom:7px}

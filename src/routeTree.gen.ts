@@ -11,7 +11,10 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
+import { Route as DocsRouteImport } from './routes/docs'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as PrivacyRouteImport } from './routes/privacy'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as AppAnalyticsRouteImport } from './routes/_app.analytics'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
 import { Route as AppDeniedRouteImport } from './routes/_app.denied'
@@ -29,13 +32,16 @@ import { Route as AppAssetsChar123IdChar125RouteImport } from './routes/_app.ass
 import { Route as AppAuditChar123IdChar125RouteImport } from './routes/_app.audit.{-$id}'
 import { Route as AppEditorChar123IdChar125RouteImport } from './routes/_app.editor.{-$id}'
 import { Route as AppExportChar123IdChar125RouteImport } from './routes/_app.export.{-$id}'
+import { Route as AppGraphChar123IdChar125RouteImport } from './routes/_app.graph.{-$id}'
 import { Route as AppKanbanChar123IdChar125RouteImport } from './routes/_app.kanban.{-$id}'
 import { Route as AppMembersChar123IdChar125RouteImport } from './routes/_app.members.{-$id}'
 import { Route as AppOverviewChar123IdChar125RouteImport } from './routes/_app.overview.{-$id}'
+import { Route as AppProjectSettingsChar123IdChar125RouteImport } from './routes/_app.project-settings.{-$id}'
 import { Route as AppQueueChar123IdChar125RouteImport } from './routes/_app.queue.{-$id}'
 import { Route as AppReportRefRouteImport } from './routes/_app.report.$ref'
 import { Route as AppReportsChar123IdChar125RouteImport } from './routes/_app.reports.{-$id}'
 import { Route as AppRulesChar123IdChar125RouteImport } from './routes/_app.rules.{-$id}'
+import { Route as AppTimelineChar123IdChar125RouteImport } from './routes/_app.timeline.{-$id}'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -46,9 +52,24 @@ const AppRoute = AppRouteImport.update({
   id: '/_app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DocsRoute = DocsRouteImport.update({
+  id: '/docs',
+  path: '/docs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppAnalyticsRoute = AppAnalyticsRouteImport.update({
@@ -140,6 +161,12 @@ const AppExportChar123IdChar125Route =
     path: '/export/{-$id}',
     getParentRoute: () => AppRoute,
   } as any)
+const AppGraphChar123IdChar125Route =
+  AppGraphChar123IdChar125RouteImport.update({
+    id: '/graph/{-$id}',
+    path: '/graph/{-$id}',
+    getParentRoute: () => AppRoute,
+  } as any)
 const AppKanbanChar123IdChar125Route =
   AppKanbanChar123IdChar125RouteImport.update({
     id: '/kanban/{-$id}',
@@ -156,6 +183,12 @@ const AppOverviewChar123IdChar125Route =
   AppOverviewChar123IdChar125RouteImport.update({
     id: '/overview/{-$id}',
     path: '/overview/{-$id}',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppProjectSettingsChar123IdChar125Route =
+  AppProjectSettingsChar123IdChar125RouteImport.update({
+    id: '/project-settings/{-$id}',
+    path: '/project-settings/{-$id}',
     getParentRoute: () => AppRoute,
   } as any)
 const AppQueueChar123IdChar125Route =
@@ -181,10 +214,19 @@ const AppRulesChar123IdChar125Route =
     path: '/rules/{-$id}',
     getParentRoute: () => AppRoute,
   } as any)
+const AppTimelineChar123IdChar125Route =
+  AppTimelineChar123IdChar125RouteImport.update({
+    id: '/timeline/{-$id}',
+    path: '/timeline/{-$id}',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/analytics': typeof AppAnalyticsRoute
   '/dashboard': typeof AppDashboardRoute
   '/denied': typeof AppDeniedRoute
@@ -202,17 +244,23 @@ export interface FileRoutesByFullPath {
   '/audit/{-$id}': typeof AppAuditChar123IdChar125Route
   '/editor/{-$id}': typeof AppEditorChar123IdChar125Route
   '/export/{-$id}': typeof AppExportChar123IdChar125Route
+  '/graph/{-$id}': typeof AppGraphChar123IdChar125Route
   '/kanban/{-$id}': typeof AppKanbanChar123IdChar125Route
   '/members/{-$id}': typeof AppMembersChar123IdChar125Route
   '/overview/{-$id}': typeof AppOverviewChar123IdChar125Route
+  '/project-settings/{-$id}': typeof AppProjectSettingsChar123IdChar125Route
   '/queue/{-$id}': typeof AppQueueChar123IdChar125Route
   '/report/$ref': typeof AppReportRefRoute
   '/reports/{-$id}': typeof AppReportsChar123IdChar125Route
   '/rules/{-$id}': typeof AppRulesChar123IdChar125Route
+  '/timeline/{-$id}': typeof AppTimelineChar123IdChar125Route
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/analytics': typeof AppAnalyticsRoute
   '/dashboard': typeof AppDashboardRoute
   '/denied': typeof AppDeniedRoute
@@ -230,19 +278,25 @@ export interface FileRoutesByTo {
   '/audit/{-$id}': typeof AppAuditChar123IdChar125Route
   '/editor/{-$id}': typeof AppEditorChar123IdChar125Route
   '/export/{-$id}': typeof AppExportChar123IdChar125Route
+  '/graph/{-$id}': typeof AppGraphChar123IdChar125Route
   '/kanban/{-$id}': typeof AppKanbanChar123IdChar125Route
   '/members/{-$id}': typeof AppMembersChar123IdChar125Route
   '/overview/{-$id}': typeof AppOverviewChar123IdChar125Route
+  '/project-settings/{-$id}': typeof AppProjectSettingsChar123IdChar125Route
   '/queue/{-$id}': typeof AppQueueChar123IdChar125Route
   '/report/$ref': typeof AppReportRefRoute
   '/reports/{-$id}': typeof AppReportsChar123IdChar125Route
   '/rules/{-$id}': typeof AppRulesChar123IdChar125Route
+  '/timeline/{-$id}': typeof AppTimelineChar123IdChar125Route
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
+  '/docs': typeof DocsRoute
   '/login': typeof LoginRoute
+  '/privacy': typeof PrivacyRoute
+  '/terms': typeof TermsRoute
   '/_app/analytics': typeof AppAnalyticsRoute
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/denied': typeof AppDeniedRoute
@@ -260,19 +314,25 @@ export interface FileRoutesById {
   '/_app/audit/{-$id}': typeof AppAuditChar123IdChar125Route
   '/_app/editor/{-$id}': typeof AppEditorChar123IdChar125Route
   '/_app/export/{-$id}': typeof AppExportChar123IdChar125Route
+  '/_app/graph/{-$id}': typeof AppGraphChar123IdChar125Route
   '/_app/kanban/{-$id}': typeof AppKanbanChar123IdChar125Route
   '/_app/members/{-$id}': typeof AppMembersChar123IdChar125Route
   '/_app/overview/{-$id}': typeof AppOverviewChar123IdChar125Route
+  '/_app/project-settings/{-$id}': typeof AppProjectSettingsChar123IdChar125Route
   '/_app/queue/{-$id}': typeof AppQueueChar123IdChar125Route
   '/_app/report/$ref': typeof AppReportRefRoute
   '/_app/reports/{-$id}': typeof AppReportsChar123IdChar125Route
   '/_app/rules/{-$id}': typeof AppRulesChar123IdChar125Route
+  '/_app/timeline/{-$id}': typeof AppTimelineChar123IdChar125Route
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/docs'
     | '/login'
+    | '/privacy'
+    | '/terms'
     | '/analytics'
     | '/dashboard'
     | '/denied'
@@ -290,17 +350,23 @@ export interface FileRouteTypes {
     | '/audit/{-$id}'
     | '/editor/{-$id}'
     | '/export/{-$id}'
+    | '/graph/{-$id}'
     | '/kanban/{-$id}'
     | '/members/{-$id}'
     | '/overview/{-$id}'
+    | '/project-settings/{-$id}'
     | '/queue/{-$id}'
     | '/report/$ref'
     | '/reports/{-$id}'
     | '/rules/{-$id}'
+    | '/timeline/{-$id}'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/docs'
     | '/login'
+    | '/privacy'
+    | '/terms'
     | '/analytics'
     | '/dashboard'
     | '/denied'
@@ -318,18 +384,24 @@ export interface FileRouteTypes {
     | '/audit/{-$id}'
     | '/editor/{-$id}'
     | '/export/{-$id}'
+    | '/graph/{-$id}'
     | '/kanban/{-$id}'
     | '/members/{-$id}'
     | '/overview/{-$id}'
+    | '/project-settings/{-$id}'
     | '/queue/{-$id}'
     | '/report/$ref'
     | '/reports/{-$id}'
     | '/rules/{-$id}'
+    | '/timeline/{-$id}'
   id:
     | '__root__'
     | '/'
     | '/_app'
+    | '/docs'
     | '/login'
+    | '/privacy'
+    | '/terms'
     | '/_app/analytics'
     | '/_app/dashboard'
     | '/_app/denied'
@@ -347,19 +419,25 @@ export interface FileRouteTypes {
     | '/_app/audit/{-$id}'
     | '/_app/editor/{-$id}'
     | '/_app/export/{-$id}'
+    | '/_app/graph/{-$id}'
     | '/_app/kanban/{-$id}'
     | '/_app/members/{-$id}'
     | '/_app/overview/{-$id}'
+    | '/_app/project-settings/{-$id}'
     | '/_app/queue/{-$id}'
     | '/_app/report/$ref'
     | '/_app/reports/{-$id}'
     | '/_app/rules/{-$id}'
+    | '/_app/timeline/{-$id}'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
+  DocsRoute: typeof DocsRoute
   LoginRoute: typeof LoginRoute
+  PrivacyRoute: typeof PrivacyRoute
+  TermsRoute: typeof TermsRoute
   ApiSplatRoute: typeof ApiSplatRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
   InviteTokenRoute: typeof InviteTokenRoute
@@ -381,11 +459,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/docs': {
+      id: '/docs'
+      path: '/docs'
+      fullPath: '/docs'
+      preLoaderRoute: typeof DocsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/analytics': {
@@ -507,6 +606,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppExportChar123IdChar125RouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/graph/{-$id}': {
+      id: '/_app/graph/{-$id}'
+      path: '/graph/{-$id}'
+      fullPath: '/graph/{-$id}'
+      preLoaderRoute: typeof AppGraphChar123IdChar125RouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/kanban/{-$id}': {
       id: '/_app/kanban/{-$id}'
       path: '/kanban/{-$id}'
@@ -526,6 +632,13 @@ declare module '@tanstack/react-router' {
       path: '/overview/{-$id}'
       fullPath: '/overview/{-$id}'
       preLoaderRoute: typeof AppOverviewChar123IdChar125RouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/project-settings/{-$id}': {
+      id: '/_app/project-settings/{-$id}'
+      path: '/project-settings/{-$id}'
+      fullPath: '/project-settings/{-$id}'
+      preLoaderRoute: typeof AppProjectSettingsChar123IdChar125RouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/queue/{-$id}': {
@@ -556,6 +669,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRulesChar123IdChar125RouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/timeline/{-$id}': {
+      id: '/_app/timeline/{-$id}'
+      path: '/timeline/{-$id}'
+      fullPath: '/timeline/{-$id}'
+      preLoaderRoute: typeof AppTimelineChar123IdChar125RouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
 
@@ -574,13 +694,16 @@ interface AppRouteChildren {
   AppAuditChar123IdChar125Route: typeof AppAuditChar123IdChar125Route
   AppEditorChar123IdChar125Route: typeof AppEditorChar123IdChar125Route
   AppExportChar123IdChar125Route: typeof AppExportChar123IdChar125Route
+  AppGraphChar123IdChar125Route: typeof AppGraphChar123IdChar125Route
   AppKanbanChar123IdChar125Route: typeof AppKanbanChar123IdChar125Route
   AppMembersChar123IdChar125Route: typeof AppMembersChar123IdChar125Route
   AppOverviewChar123IdChar125Route: typeof AppOverviewChar123IdChar125Route
+  AppProjectSettingsChar123IdChar125Route: typeof AppProjectSettingsChar123IdChar125Route
   AppQueueChar123IdChar125Route: typeof AppQueueChar123IdChar125Route
   AppReportRefRoute: typeof AppReportRefRoute
   AppReportsChar123IdChar125Route: typeof AppReportsChar123IdChar125Route
   AppRulesChar123IdChar125Route: typeof AppRulesChar123IdChar125Route
+  AppTimelineChar123IdChar125Route: typeof AppTimelineChar123IdChar125Route
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -598,13 +721,17 @@ const AppRouteChildren: AppRouteChildren = {
   AppAuditChar123IdChar125Route: AppAuditChar123IdChar125Route,
   AppEditorChar123IdChar125Route: AppEditorChar123IdChar125Route,
   AppExportChar123IdChar125Route: AppExportChar123IdChar125Route,
+  AppGraphChar123IdChar125Route: AppGraphChar123IdChar125Route,
   AppKanbanChar123IdChar125Route: AppKanbanChar123IdChar125Route,
   AppMembersChar123IdChar125Route: AppMembersChar123IdChar125Route,
   AppOverviewChar123IdChar125Route: AppOverviewChar123IdChar125Route,
+  AppProjectSettingsChar123IdChar125Route:
+    AppProjectSettingsChar123IdChar125Route,
   AppQueueChar123IdChar125Route: AppQueueChar123IdChar125Route,
   AppReportRefRoute: AppReportRefRoute,
   AppReportsChar123IdChar125Route: AppReportsChar123IdChar125Route,
   AppRulesChar123IdChar125Route: AppRulesChar123IdChar125Route,
+  AppTimelineChar123IdChar125Route: AppTimelineChar123IdChar125Route,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
@@ -612,7 +739,10 @@ const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
+  DocsRoute: DocsRoute,
   LoginRoute: LoginRoute,
+  PrivacyRoute: PrivacyRoute,
+  TermsRoute: TermsRoute,
   ApiSplatRoute: ApiSplatRoute,
   AuthCallbackRoute: AuthCallbackRoute,
   InviteTokenRoute: InviteTokenRoute,

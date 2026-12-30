@@ -3,6 +3,7 @@ import { useApp, slaDaysLeft, SEVS } from '../store.jsx'
 import { Card, Grid, Btn, Head, Table, SevPill, StPill, Chart, Heat, List, heatBuckets, download, refCell } from '../comps.jsx'
 import { Kpi, Donut, HBars, VBars, SEV_COLOR } from '../charts.jsx'
 import { dashboardMetrics, isOpen } from '../metrics.js'
+import { CumulativeChart } from '../tracker-viz.jsx'
 
 // Trend buckets per period: [how many, size of each in ms]
 const BUCKETS = { Day: [8, 3 * 36e5], Week: [7, 864e5], Month: [6, 5 * 864e5], Year: [12, 30.42 * 864e5] }
@@ -205,6 +206,10 @@ export function Analytics() {
               <div key={s} className={s === 'Critical' ? '' : 's'}>{ctx.reports.filter(r => r.severity === s).length} {s}<i /></div>
             ))}
           </div>
+        </Card>
+        <Card title="Cumulative timeline — reported vs closed (D3)" className="wide">
+          <CumulativeChart reports={ctx.reports} />
+          <p className="m" style={{ fontSize: 12 }}>Last 180 days across every finding you can see. The widening gap between the lines is the open backlog — open the tracker Timeline for per-finding lifecycles.</p>
         </Card>
       </Grid>
     </>

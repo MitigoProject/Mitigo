@@ -2,24 +2,37 @@ import React, { createContext, useContext, useEffect, useMemo, useRef, useState 
 import { useRouter, useRouterState } from '@tanstack/react-router'
 import { supabase } from '@/integrations/supabase/client'
 import { api, fileToB64 } from './api.js'
+import { PERMS, PERM_LABELS, ROLE_PERMS, BUILTIN_ROLES, ROLE_DESCS } from './roles.js'
+import { addBusinessDays, businessDaysBetween } from './tracker-data.js'
 
 const C = createContext(null)
 export const useApp = () => useContext(C)
 
-export const PERMS = ['view', 'create_report', 'edit_report', 'assign', 'comment', 'change_status', 'approve_closure', 'manage_assets', 'manage_members', 'edit_rules', 'export']
-export const PERM_LABELS = { view: 'View', create_report: 'Create report', edit_report: 'Edit report', assign: 'Assign', comment: 'Comment', change_status: 'Change status', approve_closure: 'Approve closure', manage_assets: 'Manage assets', manage_members: 'Manage members', edit_rules: 'Edit rules', export: 'Export' }
-export const ROLE_PERMS = {
-  'Owner': [...PERMS],
-  'Project Manager': [...PERMS],
-  'Pentester': ['view', 'create_report', 'edit_report', 'assign', 'comment', 'change_status', 'export'],
-  'Developer': ['view', 'comment', 'change_status'],
-  'Viewer': ['view']
-}
+// Roles/permissions live in roles.js so the server and this store share one list.
+export { PERMS, PERM_LABELS, ROLE_PERMS, BUILTIN_ROLES, ROLE_DESCS }
 export const FLOW = ['Draft', 'Reported', 'Triaged', 'Assigned', 'In Progress', 'Fixed', 'Revalidation Requested', 'Closure Requested', 'Closed']
 export const SEVS = ['Critical', 'High', 'Medium', 'Low', 'Info']
 const CLOSED_SET = ['Closed', 'Risk Accepted', 'Duplicate', 'False Positive']
 
-const defaultRules = { sla: { Critical: 3, High: 7, Medium: 30, Low: 90, Info: 0 }, required: [] }
+const defaultRules = {
+  sla: { Critical: 3, High: 7, Medium: 30, Low: 90, Info: 0 }, required: [],
+  scheme: 'CVSS 4.0', whoCanReport: 'Pentesters', autoAssign: 'Asset owner',
+  retestMandatory: true, commitRequired: true, evidenceRequired: true,
+  escalateOverdue: true, notifyStatus: true, approveBy: 'Project Manager',
+  revalWho: 'Any member', revalCooldownDays: 2, slaWarn: true, slaWarnDays: 2,
+  maxFileSizeMb: 2, maxFilesPerReport: 10, allowApiKeys: true, allowWebhooks: true,
+  retentionDays: 0,
+  businessDaysSla: false, requireAssigneeBeforeFix: false, preventSelfApprove: false,
+  allowDrafts: true, notifyOnComment: true, severityFromCvss: false, staleFixedWarnDays: 0,
+  customFields: [], templates: [],
+  admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' }
+}
+// Mirrors the user's display preferences into the page (density + date format).
+const applyPrefsEffects = (prefs) => {
+  if (typeof document === 'undefined') return
+  document.body.dataset.density = prefs?.density === 'compact' ? 'compact' : ''
+  try { if (prefs?.dateFormat) localStorage.setItem('mitigo-date-format', prefs.dateFormat) } catch {}
+}
 export const fmtAgo = (iso) => {
   const diff = Date.now() - new Date(iso).getTime()
   const mins = Math.round(diff / 6e4), hrs = Math.round(mins / 60), days = Math.round(hrs / 24)
@@ -29,10 +42,24 @@ export const fmtAgo = (iso) => {
   if (days < 30) return days + ' day' + (days > 1 ? 's' : '')
   return Math.round(days / 30) + ' month' + (days >= 60 ? 's' : '') + ' ago'
 }
-export const fmtDate = (iso) => iso ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—'
+export const fmtDate = (iso) => {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  let fmt = ''
+  try { fmt = localStorage.getItem('mitigo-date-format') || '' } catch {}
+  if (fmt === 'iso') return d.toISOString().slice(0, 10)
+  if (fmt === 'us') return d.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+}
 export const slaDaysLeft = (r, rules) => {
   const sla = (rules && rules.sla && rules.sla[r.severity]) || 30
-  const due = new Date(new Date(r.createdAt || r.created_at).getTime() + sla * 864e5)
+  const created = new Date(r.createdAt || r.created_at).getTime()
+  if (rules?.businessDaysSla) {
+    const due = addBusinessDays(created, sla)
+    const left = businessDaysBetween(Date.now(), due)
+    return { sla, left, overdue: left < 0 && !CLOSED_SET.includes(r.status) }
+  }
+  const due = new Date(created + sla * 864e5)
   const left = Math.ceil((due.getTime() - Date.now()) / 864e5)
   return { sla, left, overdue: left < 0 && !CLOSED_SET.includes(r.status) }
 }
@@ -46,6 +73,7 @@ export default function StoreProvider({ children }) {
   }, [pathname])
   const [user, setUser] = useState(null)
   const [data, setData] = useState(null)
+  const [backupConnections, setBackupConnections] = useState([])
   const [ready, setReady] = useState(false)
   const [bootError, setBootError] = useState('')
   const [period, setPeriod] = useState('Month')
@@ -55,12 +83,16 @@ export default function StoreProvider({ children }) {
   const userIdRef = useRef(null)
   const searchRef = useRef('')
 
+  const refreshConnections = () => api.get('/api/me/connections')
+    .then(r => { if (userIdRef.current) setBackupConnections(r.connections || []) })
+    .catch(() => {})
   const refetch = async () => {
     const st = await api.get('/api/state')
     if (userIdRef.current) setData(st)
+    refreshConnections()
     return st
   }
-  const clear = () => { userIdRef.current = null; setUser(null); setData(null) }
+  const clear = () => { userIdRef.current = null; setUser(null); setData(null); setBackupConnections([]) }
   const boot = async () => {
     setBootError('')
     try {
@@ -71,6 +103,8 @@ export default function StoreProvider({ children }) {
       const st = await api.get('/api/state')
       setData(st)
       setUser(me.user)
+      applyPrefsEffects(me.user.prefs)
+      refreshConnections()
       if (me.user.theme && !localStorage.getItem('mitigo-theme')) setThemeState(me.user.theme)
     } catch (e) {
       clear()
@@ -182,14 +216,17 @@ export default function StoreProvider({ children }) {
     },
     updateProfile(patch) {
       return run(a => a.patch('/api/me', patch), 'Profile saved')
-        .then(out => { if (out?.user) setUser(out.user) })
+        .then(out => { if (out?.user) { setUser(out.user); applyPrefsEffects(out.user.prefs) } })
     },
     setTheme(theme) {
       setThemeState(theme)
         localStorage.setItem('mitigo-theme', theme)
       api.patch('/api/me', { theme }).catch(() => {})
     },
-    setPrefs(patch) { return run(a => a.patch('/api/me', { prefs: { ...user.prefs, ...patch } }), 'Preferences saved') },
+    setPrefs(patch) {
+      return run(a => a.patch('/api/me', { prefs: { ...user.prefs, ...patch } }), 'Preferences saved')
+        .then(out => { if (out?.user) { setUser(out.user); applyPrefsEffects(out.user.prefs) } })
+    },
 
     createProject({ name, description }) {
       return run(a => a.post('/api/projects', { name, description }), 'Project created — you are its Project Manager')
@@ -211,6 +248,13 @@ export default function StoreProvider({ children }) {
     changeRole(pid, memberId, role, customRole) { return run(a => a.patch(`/api/members/${memberId}`, { role, customRole }), 'Role updated') },
     removeMember(pid, memberId) { return run(a => a.del(`/api/members/${memberId}`), 'Member removed — past activity kept') },
     createCustomRole(pid, { name, perms }) { return run(a => a.post(`/api/projects/${pid}/roles`, { name, perms }), 'Custom role saved') },
+    updateCustomRole(pid, id, patch) { return run(a => a.patch(`/api/projects/${pid}/roles/${id}`, patch), 'Role updated') },
+    deleteCustomRole(pid, id) { return run(a => a.del(`/api/projects/${pid}/roles/${id}`), 'Custom role deleted') },
+    revokeInvite(id) { return run(a => a.del(`/api/invites/${id}`), 'Invite revoked — the link no longer works') },
+    setMemberStatus(memberId, status) { return run(a => a.patch(`/api/members/${memberId}`, { status }), status === 'suspended' ? 'Member suspended — access paused until reactivated' : 'Member reactivated') },
+    updateProject(pid, patch) { return run(a => a.patch(`/api/projects/${pid}`, patch), 'Project saved') },
+    transferOwnership(pid, userId) { return run(a => a.post(`/api/projects/${pid}/transfer`, { userId }), 'Ownership transferred — you are now Project Manager') },
+    deleteReport(r) { return run(a => a.del(`/api/reports/${r.id}`), 'Report deleted') },
 
     saveAsset(pid, asset) {
       const payload = {
@@ -258,7 +302,31 @@ export default function StoreProvider({ children }) {
     sideAction(r, action, reason) { return run(a => a.post(`/api/reports/${r.id}/side`, { action, reason }), 'Status set to ' + action) },
     assign(r, userId) { return run(a => a.post(`/api/reports/${r.id}/assign`, { userId }), 'Assignee updated') },
     setSeverity(r, severity) { return run(a => a.post(`/api/reports/${r.id}/severity`, { severity }), 'Severity updated') },
-    saveRules(pid, rules) { return run(a => a.patch(`/api/projects/${pid}/rules`, rules), 'Rules saved — the server enforces them') },
+    saveRules(pid, rules) { return run(a => a.patch(`/api/projects/${pid}/rules`, rules), 'Settings saved — the server enforces them') },
+
+    // Full audit log (not the 300-entry copy in /api/state), as CSV or JSON.
+    async exportAuditLog(pid, format = 'csv') {
+      try {
+        const { audit } = await api.get(pid ? `/api/projects/${pid}/audit` : '/api/audit?limit=10000')
+        const rows = (audit || []).map(a => ({
+          at: a.at, by: users[a.who]?.name || a.who,
+          project: a.projectId ? (data?.projects.find(p => p.id === a.projectId)?.name || a.projectId) : '',
+          action: a.action, item: a.item
+        }))
+        let content, type
+        if (format === 'json') { content = JSON.stringify(rows, null, 2); type = 'application/json' }
+        else {
+          const cell = (v) => `"${String(v ?? '').replaceAll('"', '""')}"`
+          content = '\uFEFF' + [['At', 'By', 'Project', 'Action', 'Item'].join(','), ...rows.map(r => [r.at, r.by, r.project, r.action, r.item].map(cell).join(','))].join('\r\n')
+          type = 'text/csv;charset=utf-8'
+        }
+        const blob = new Blob([content], { type })
+        const a = document.createElement('a')
+        a.href = URL.createObjectURL(blob); a.download = `mitigo-audit-log.${format}`; a.click()
+        setTimeout(() => URL.revokeObjectURL(a.href), 3000)
+        say(`Audit log downloaded (${rows.length} entries)`)
+      } catch (e) { say(e.message || 'Audit export failed', true) }
+    },
 
     markAllRead() { return run(a => a.post('/api/notifications/read-all'), 'All notifications read') },
     markRead(id) { return api.post(`/api/notifications/${id}/read`).then(refetch).catch(() => {}) },
@@ -270,8 +338,29 @@ export default function StoreProvider({ children }) {
       }).then(tok => { if (tok) say('Key created — copy it now, shown once'); return tok })
     },
     revokeApiKey(id) { return run(a => a.del(`/api/keys/${id}`), 'Key revoked') },
-    addWebhook(url, pid) { return run(a => a.post('/api/webhooks', { url, projectId: pid }), 'Webhook added') },
-    removeWebhook(id) { return run(a => a.del(`/api/webhooks/${id}`), 'Webhook removed') }
+    addWebhook(url, pid, events) { return run(a => a.post('/api/webhooks', { url, projectId: pid, events }), 'Webhook added') },
+    removeWebhook(id) { return run(a => a.del(`/api/webhooks/${id}`), 'Webhook removed') },
+    testWebhook(id) { return run(a => a.post(`/api/webhooks/${id}/test`, {})) },
+
+    // Backup destinations: your own VPS/any HTTPS endpoint, S3-compatible
+    // storage (AWS/MinIO/R2/…) or WebDAV. Secrets are sent once and stored
+    // encrypted on the server; the UI only ever sees masked copies.
+    createConnection(conn) { return run(a => a.post('/api/me/connections', conn), 'Backup destination saved — secret encrypted on the server') },
+    updateConnection(id, conn) { return run(a => a.patch(`/api/me/connections/${id}`, conn), 'Backup destination updated') },
+    deleteConnection(id) { return run(a => a.del(`/api/me/connections/${id}`), 'Backup destination removed') },
+    testConnection(id) { return run(a => a.post(`/api/me/connections/${id}/test`, {})) },
+    runBackup(id, projectIds) { return run(a => a.post(`/api/me/connections/${id}/run`, { projectIds: projectIds || [] })) },
+
+    // Connectors: free public vulnerability APIs, proxied by the server
+    // (OSV details + CISA KEV check, NVD recent-CVE feed). No refetch needed.
+    lookupCve(id) {
+      return api.get(`/api/connectors/cve/${encodeURIComponent(String(id || '').trim())}`)
+        .catch(e => { say(e.message || 'CVE lookup failed', true); return null })
+    },
+    latestCves() {
+      return api.get('/api/connectors/latest?n=20')
+        .catch(e => { say(e.message || 'Latest-CVE feed failed', true); return null })
+    }
   }
 
   const value = useMemo(() => ({
@@ -282,7 +371,7 @@ export default function StoreProvider({ children }) {
     projects: data?.projects || [], reports: data?.reports || [], assets: data?.assets || [],
     members: data?.members || [], invites: data?.invites || [], audit: data?.audit || [], roles: data?.roles || {},
     notifications: data?.notifications || [], apiKeys: (data?.apiKeys || []).map(k => ({ ...k, createdAt: k.created_at })),
-    webhooks: data?.webhooks || [],
+    webhooks: data?.webhooks || [], backupConnections,
     users, userByName, projectOf, memberOf, rolePermsFor, can,
     reportsIn, reportByRef, assetsIn, rulesFor, unread, assetName, projectMembers,
     ...actions

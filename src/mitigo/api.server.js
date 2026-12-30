@@ -2,6 +2,11 @@
 // Tables are closed to the browser (RLS, no grants); only this server reads and writes them.
 import crypto from 'node:crypto'
 import { supabaseAdmin } from '@/integrations/supabase/client.server'
+import { PERMS, ROLE_PERMS, MANAGER_ROLES } from './roles.js'
+import { parseDetails, packDetails, sanitizeDetails } from './details.js'
+import { isCveId, normCveId, mapOsvVuln, mapNvdCve, findKev } from './connectors.js'
+import { severityOf } from './cvss.js'
+import { addBusinessDays } from './tracker-data.js'
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status } }
 const fail = (status, message) => { throw new HttpError(status, message) }
@@ -49,13 +54,6 @@ const now = () => new Date().toISOString()
 const EMAIL_OK = (e) => /^\S+@\S+\.\S+$/.test(e || '')
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex')
 
-const ROLE_PERMS = {
-  'Owner': ['view', 'create_report', 'edit_report', 'assign', 'comment', 'change_status', 'approve_closure', 'manage_assets', 'manage_members', 'edit_rules', 'export'],
-  'Project Manager': ['view', 'create_report', 'edit_report', 'assign', 'comment', 'change_status', 'approve_closure', 'manage_assets', 'manage_members', 'edit_rules', 'export'],
-  'Pentester': ['view', 'create_report', 'edit_report', 'assign', 'comment', 'change_status', 'export'],
-  'Developer': ['view', 'comment', 'change_status'],
-  'Viewer': ['view']
-}
 const SIDE = ['Reopened', 'Risk Accepted', 'Duplicate', 'False Positive']
 const SEVS = ['Critical', 'High', 'Medium', 'Low', 'Info']
 const CLOSED_SET = ['Closed', 'Risk Accepted', 'Duplicate', 'False Positive']
@@ -66,19 +64,62 @@ const defaultRules = () => ({
   whoCanReport: 'Pentesters', autoAssign: 'Asset owner',
   retestMandatory: true, commitRequired: true, evidenceRequired: true,
   escalateOverdue: true, notifyStatus: true,
-  approveBy: 'Project Manager', revalWho: 'Any member', revalCooldownDays: 2
+  approveBy: 'Project Manager', revalWho: 'Any member', revalCooldownDays: 2,
+  slaWarn: true, slaWarnDays: 2,
+  maxFileSizeMb: 2, maxFilesPerReport: 10,
+  allowApiKeys: true, allowWebhooks: true,
+  retentionDays: 0,
+  // Deep workflow customisation (Project settings). Defaults keep old behaviour.
+  businessDaysSla: false,           // SLA deadlines skip weekends
+  requireAssigneeBeforeFix: false,  // cannot mark Fixed while unassigned
+  preventSelfApprove: false,        // assignee/reporter cannot approve their own closure
+  allowDrafts: true,                // can be switched off to force direct submission
+  notifyOnComment: true,            // comment notifications to assignee/reporter
+  severityFromCvss: false,          // derive severity from the CVSS score on create
+  staleFixedWarnDays: 0,            // remind when a Fixed finding waits this many days (0 = off)
+  customFields: [],                 // [{ key, label, type, options, required }]
+  templates: [],                    // [{ name, fields: { type, cwe, ... } }]
+  admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' }
 })
 
 const audit = (projectId, who, action, item) =>
   q(T('audit').insert({ id: uid('a'), project_id: projectId, who, action, item: item || '' }))
+// Notification kinds map to the toggles in each user's settings; unset means on.
+const KIND_PREF = { mention: 'mentions', assignment: 'assignments', sla: 'sla', status: 'statusChanges', closure: 'statusChanges', comment: 'statusChanges', reval: 'statusChanges' }
+const inQuietHours = (prefs) => {
+  const qh = prefs?.quietHours
+  if (!qh?.enabled || !qh.start || !qh.end) return false
+  const mins = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(s || ''); return m ? Number(m[1]) * 60 + Number(m[2]) : null }
+  const nowM = mins(new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false }))
+  const a = mins(qh.start), b = mins(qh.end)
+  if (nowM === null || a === null || b === null || a === b) return false
+  return a < b ? (nowM >= a && nowM < b) : (nowM >= a || nowM < b)
+}
 const notifyMany = async (list) => {
-  const rows = list.filter(n => n.userId).map(n => ({ id: uid('n'), user_id: n.userId, text: n.text, report_id: n.reportId || null, kind: n.kind || 'info' }))
+  const wanted = list.filter(n => n.userId)
+  if (!wanted.length) return
+  const ids = [...new Set(wanted.map(n => n.userId))]
+  const profiles = await q(T('profiles').select('id,prefs').in('id', ids)).catch(() => [])
+  const prefsOf = Object.fromEntries((profiles || []).map(p => [p.id, p.prefs || {}]))
+  const rows = wanted.filter(n => {
+    const prefs = prefsOf[n.userId] || {}
+    if (prefs.inapp === false) return false
+    const key = KIND_PREF[n.kind || 'info']
+    if (key && prefs[key] === false) return false
+    if (inQuietHours(prefs) && n.kind !== 'sla') return false
+    return true
+  }).map(n => ({ id: uid('n'), user_id: n.userId, text: n.text, report_id: n.reportId || null, kind: n.kind || 'info' }))
   if (rows.length) await q(T('notifications').insert(rows))
 }
 const notify = (userId, text, reportId, kind) => notifyMany([{ userId, text, reportId, kind }])
 const userName = async (id) => (id && (await one(T('profiles').select('name,email').eq('id', id))))?.name || 'Unknown'
 const projectMembers = (pid) => q(T('members').select('*').eq('project_id', pid).eq('status', 'active'))
-const managersOf = async (pid) => (await projectMembers(pid)).filter(m => ['Project Manager', 'Owner'].includes(m.role)).map(m => m.user_id)
+const managersOf = async (pid) => {
+  const ms = await projectMembers(pid)
+  const out = []
+  for (const m of ms) if ((await permsOf(pid, m.user_id)).includes('manage_members')) out.push(m.user_id)
+  return out
+}
 const memberOf = (pid, userId) => one(T('members').select('*').eq('project_id', pid).eq('user_id', userId).eq('status', 'active'))
 const permsOf = async (pid, userId) => {
   const m = await memberOf(pid, userId)
@@ -91,14 +132,34 @@ const permsOf = async (pid, userId) => {
 }
 const can = async (perm, pid, userId) => (await permsOf(pid, userId)).includes(perm)
 const need = async (perm, pid, userId, message) => { if (!(await can(perm, pid, userId))) fail(403, message) }
+const canAny = async (permsList, pid, userId) => {
+  const have = await permsOf(pid, userId)
+  return permsList.some(p => have.includes(p))
+}
+const needAny = async (permsList, pid, userId, message) => { if (!(await canAny(permsList, pid, userId))) fail(403, message) }
 const rulesFor = async (pid) => ({ ...defaultRules(), ...((await one(T('rules').select('data').eq('project_id', pid)))?.data || {}) })
 const roleExists = async (pid, role) => !!ROLE_PERMS[role] || !!(await one(T('custom_roles').select('id').eq('project_id', pid).eq('name', role)))
 
 // ---------- users ----------
+// Backup connections live in prefs.backupConnections with secrets encrypted;
+// anything sent to a browser gets the masked shape (never the secret or its ciphertext).
+const maskConnection = (c) => ({
+  id: c.id, name: c.name, type: c.type, url: c.url || '', endpoint: c.endpoint || '',
+  bucket: c.bucket || '', region: c.region || '', prefix: c.prefix || '', username: c.username || '',
+  accessKeyId: c.accessKeyId || '', hasSecret: !!c.secretEnc, hasPassphrase: !!c.passphraseEnc,
+  autoOnExport: !!c.autoOnExport, includeFiles: c.includeFiles !== false,
+  lastRunAt: c.lastRunAt || null, lastStatus: c.lastStatus || '', lastError: c.lastError || '',
+  lastTestAt: c.lastTestAt || null, createdAt: c.createdAt || null
+})
+const maskPrefs = (prefs) => {
+  const p = { ...(prefs || {}) }
+  p.backupConnections = Array.isArray(p.backupConnections) ? p.backupConnections.map(maskConnection) : []
+  return p
+}
 function publicUser(u) {
   return {
     id: u.id, email: u.email, name: u.name, jobRole: u.job_role, org: u.org, tz: u.tz, skills: u.skills,
-    theme: u.theme, prefs: u.prefs, onboarded: u.onboarded, hasAvatar: !!u.avatar_url, avatarUrl: u.avatar_url,
+    theme: u.theme, prefs: maskPrefs(u.prefs), onboarded: u.onboarded, hasAvatar: !!u.avatar_url, avatarUrl: u.avatar_url,
     createdAt: u.created_at
   }
 }
@@ -135,7 +196,15 @@ on('PATCH', '/api/me', async ({ user, body: b }) => {
   if (b.tz !== undefined) fields.tz = String(b.tz).slice(0, 60)
   if (b.skills !== undefined) fields.skills = String(b.skills).slice(0, 200)
   if (b.theme !== undefined) fields.theme = String(b.theme).slice(0, 10)
-  if (b.prefs !== undefined) fields.prefs = b.prefs
+  if (b.prefs !== undefined) {
+    // Backup connections are managed only through /api/me/connections so their
+    // secrets are always encrypted by the server and never round-trip in prefs.
+    const prefs = { ...b.prefs }
+    delete prefs.backupConnections
+    delete prefs.connections
+    const cur = (await one(T('profiles').select('prefs').eq('id', user.id)))?.prefs || {}
+    fields.prefs = { ...prefs, backupConnections: cur.backupConnections || [] }
+  }
   if (b.onboarded) fields.onboarded = true
   if (b.avatar) {
     const m = /^data:image\/(png|jpe?g|gif|webp);base64,(.+)$/.exec(b.avatar)
@@ -158,6 +227,43 @@ on('POST', '/api/projects', async ({ user, body }) => {
   await q(T('rules').insert({ project_id: id, data: defaultRules() }))
   await audit(id, user.id, 'Created project', name)
   return { ok: true, id }
+})
+
+on('PATCH', '/api/projects/:pid', async ({ user, params: { pid }, body: b }) => {
+  await needAny(['manage_settings', 'manage_members'], pid, user.id, 'Your role cannot change project settings')
+  const fields = {}
+  if (b.name !== undefined) {
+    const name = String(b.name).trim().slice(0, 80)
+    if (!name) fail(400, 'Project name cannot be empty')
+    fields.name = name
+  }
+  if (b.description !== undefined) fields.description = String(b.description).slice(0, 400)
+  if (b.prefix !== undefined) {
+    const prefix = String(b.prefix).trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
+    if (prefix.length < 2) fail(400, 'Reference prefix needs at least 2 letters or numbers')
+    fields.prefix = prefix
+  }
+  if (!Object.keys(fields).length) fail(400, 'Nothing to update')
+  const row = await q(T('projects').update(fields).eq('id', pid).select().single())
+  await audit(pid, user.id, 'Updated project settings', row.name)
+  return { ok: true, project: { id: row.id, name: row.name, description: row.description, prefix: row.prefix, ownerId: row.owner_id } }
+})
+
+// Only the current Owner can hand the project over. The new owner becomes
+// Owner; the previous owner stays on as Project Manager so nothing is stranded.
+on('POST', '/api/projects/:pid/transfer', async ({ user, params: { pid }, body }) => {
+  const me = await memberOf(pid, user.id)
+  if (!me || me.role !== 'Owner') fail(403, 'Only the project Owner can transfer ownership')
+  const targetId = String(body.userId || '')
+  if (!targetId || targetId === user.id) fail(400, 'Pick a different member to transfer ownership to')
+  const target = await memberOf(pid, targetId)
+  if (!target) fail(400, 'That user is not an active member of this project')
+  await q(T('projects').update({ owner_id: targetId }).eq('id', pid))
+  await q(T('members').update({ role: 'Owner', custom_role: '' }).eq('id', target.id))
+  await q(T('members').update({ role: 'Project Manager', custom_role: '' }).eq('id', me.id))
+  await audit(pid, user.id, 'Transferred ownership to ' + await userName(targetId), 'Project')
+  await notify(targetId, `${await userName(user.id)} made you the Owner of this project`, null, 'status')
+  return { ok: true }
 })
 
 on('POST', '/api/projects/:pid/invite', async ({ user, params: { pid }, body }) => {
@@ -191,6 +297,14 @@ on('POST', '/api/invites/:id/decline', async ({ user, params }) => {
   await q(T('invites').update({ status: 'declined' }).eq('id', inv.id))
   return { ok: true }
 })
+on('DELETE', '/api/invites/:id', async ({ user, params }) => {
+  const inv = await one(T('invites').select('*').eq('id', params.id))
+  if (!inv) fail(404, 'Invite not found')
+  await need('manage_members', inv.project_id, user.id, 'Your role cannot manage members')
+  await q(T('invites').update({ status: 'revoked' }).eq('id', inv.id))
+  await audit(inv.project_id, user.id, 'Revoked invite for ' + inv.email, 'Members')
+  return { ok: true }
+})
 
 const memberForManager = async (id, userId) => {
   const m = await one(T('members').select('*').eq('id', id))
@@ -198,15 +312,46 @@ const memberForManager = async (id, userId) => {
   await need('manage_members', m.project_id, userId, 'Your role cannot manage members')
   return m
 }
+const hasOtherOwner = async (pid, excludeId) => {
+  const owners = await q(T('members').select('id').eq('project_id', pid).eq('role', 'Owner').eq('status', 'active').neq('id', excludeId))
+  return owners.length > 0
+}
 on('PATCH', '/api/members/:id', async ({ user, params, body }) => {
   const m = await memberForManager(params.id, user.id)
-  const role = String(body.role || m.role)
-  await q(T('members').update({ role, custom_role: String(body.customRole || '') }).eq('id', m.id))
-  await audit(m.project_id, user.id, 'Changed role to ' + role, await userName(m.user_id))
+  const fields = {}
+  let action = ''
+  if (body.status !== undefined) {
+    if (!['active', 'suspended'].includes(body.status)) fail(400, 'Status must be active or suspended')
+    if (body.status === 'suspended' && m.user_id === user.id) fail(400, 'You cannot suspend yourself — ask another manager')
+    if (body.status === 'suspended' && m.role === 'Owner' && !(await hasOtherOwner(m.project_id, m.id)))
+      fail(400, 'This is the last active Owner — transfer ownership first')
+    fields.status = body.status
+    action = body.status === 'suspended' ? 'Suspended member' : 'Reactivated member'
+  }
+  if (body.role !== undefined) {
+    const role = String(body.role)
+    if (role === 'custom') {
+      const name = String(body.customRole || '')
+      if (!(await one(T('custom_roles').select('id').eq('project_id', m.project_id).eq('name', name)))) fail(400, 'Unknown custom role')
+      fields.role = 'custom'
+      fields.custom_role = name
+    } else if (ROLE_PERMS[role]) {
+      if (m.role === 'Owner' && role !== 'Owner' && !(await hasOtherOwner(m.project_id, m.id)))
+        fail(400, 'This is the last Owner — transfer ownership first')
+      fields.role = role
+      fields.custom_role = ''
+    } else fail(400, 'Unknown role')
+    action = 'Changed role to ' + (role === 'custom' ? String(body.customRole || 'custom') : role)
+  }
+  if (!Object.keys(fields).length) fail(400, 'Nothing to update')
+  await q(T('members').update(fields).eq('id', m.id))
+  await audit(m.project_id, user.id, action, await userName(m.user_id))
   return { ok: true }
 })
 on('DELETE', '/api/members/:id', async ({ user, params }) => {
   const m = await memberForManager(params.id, user.id)
+  if (m.role === 'Owner' && !(await hasOtherOwner(m.project_id, m.id)))
+    fail(400, 'This is the last Owner — transfer ownership before removing them')
   await q(T('members').delete().eq('id', m.id))
   await audit(m.project_id, user.id, 'Removed member', await userName(m.user_id))
   return { ok: true }
@@ -214,18 +359,67 @@ on('DELETE', '/api/members/:id', async ({ user, params }) => {
 on('POST', '/api/projects/:pid/roles', async ({ user, params: { pid }, body }) => {
   await need('manage_members', pid, user.id, 'Your role cannot manage roles')
   const name = String(body.name || '').trim().slice(0, 40)
-  const perms = Array.isArray(body.perms) ? body.perms.filter(p => ROLE_PERMS['Owner'].includes(p)) : []
+  const perms = Array.isArray(body.perms) ? body.perms.filter(p => PERMS.includes(p)) : []
   if (!name) fail(400, 'Role name required')
   if (!perms.includes('view')) fail(400, 'Custom roles must include View')
   await q(T('custom_roles').insert({ id: uid('cr'), project_id: pid, name, perms }))
   await audit(pid, user.id, 'Created custom role ' + name, 'Roles')
   return { ok: true }
 })
+on('PATCH', '/api/projects/:pid/roles/:id', async ({ user, params: { pid, id }, body }) => {
+  await need('manage_members', pid, user.id, 'Your role cannot manage roles')
+  const role = await one(T('custom_roles').select('*').eq('id', id).eq('project_id', pid))
+  if (!role) fail(404, 'Custom role not found')
+  const fields = {}
+  if (body.name !== undefined) {
+    const name = String(body.name).trim().slice(0, 40)
+    if (!name) fail(400, 'Role name required')
+    fields.name = name
+  }
+  if (body.perms !== undefined) {
+    const perms = Array.isArray(body.perms) ? body.perms.filter(p => PERMS.includes(p)) : []
+    if (!perms.includes('view')) fail(400, 'Custom roles must include View')
+    fields.perms = perms
+  }
+  if (!Object.keys(fields).length) fail(400, 'Nothing to update')
+  await q(T('custom_roles').update(fields).eq('id', id))
+  if (fields.name && fields.name !== role.name)
+    await q(T('members').update({ custom_role: fields.name }).eq('project_id', pid).eq('custom_role', role.name))
+  await audit(pid, user.id, 'Updated custom role ' + (fields.name || role.name), 'Roles')
+  return { ok: true }
+})
+on('DELETE', '/api/projects/:pid/roles/:id', async ({ user, params: { pid, id } }) => {
+  await need('manage_members', pid, user.id, 'Your role cannot manage roles')
+  const role = await one(T('custom_roles').select('*').eq('id', id).eq('project_id', pid))
+  if (!role) fail(404, 'Custom role not found')
+  const inUse = await q(T('members').select('id').eq('project_id', pid).eq('role', 'custom').eq('custom_role', role.name))
+  if (inUse.length) fail(400, `Role is used by ${inUse.length} member(s) — reassign them first`)
+  await q(T('custom_roles').delete().eq('id', id))
+  await audit(pid, user.id, 'Deleted custom role ' + role.name, 'Roles')
+  return { ok: true }
+})
 
 on('GET', '/api/projects/:pid/audit', async ({ user, params: { pid } }) => {
-  await need('view', pid, user.id, 'Not a member of this project')
+  await needAny(['view', 'view_audit', 'export'], pid, user.id, 'Not a member of this project')
   const rows = await all(() => T('audit').select('*').eq('project_id', pid).order('created_at', { ascending: false }).order('id'))
-  return { audit: rows.map(a => ({ at: a.created_at, who: a.who, action: a.action, item: a.item })) }
+  return { audit: rows.map(a => ({ at: a.created_at, who: a.who, action: a.action, item: a.item, projectId: a.project_id })) }
+})
+
+// Every audit entry across the projects this user is an active member of —
+// powers the "export everything" downloads (the /api/state copy is capped at 300).
+on('GET', '/api/audit', async ({ user, url }) => {
+  const mine = await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active'))
+  let pids = [...new Set(mine.map(m => m.project_id))]
+  const only = url?.searchParams.get('projectId')
+  if (only) {
+    if (!pids.includes(only)) fail(403, 'Not a member of this project')
+    pids = [only]
+  }
+  if (!pids.length) return { audit: [], total: 0 }
+  const limit = Math.min(10000, Math.max(1, Number(url?.searchParams.get('limit')) || 2000))
+  const offset = Math.max(0, Number(url?.searchParams.get('offset')) || 0)
+  const rows = await q(T('audit').select('*').in('project_id', pids).order('created_at', { ascending: false }).order('id').range(offset, offset + limit - 1))
+  return { audit: rows.map(a => ({ at: a.created_at, who: a.who, action: a.action, item: a.item, projectId: a.project_id })), total: rows.length }
 })
 
 // ---------- assets ----------
@@ -275,15 +469,37 @@ on('POST', '/api/projects/:pid/reports', async ({ user, params: { pid }, body: b
   if (!perms.includes('view')) fail(403, 'Not a member of this project')
   const rules = await rulesFor(pid)
   const draft = !!b.draft
+  if (draft && rules.allowDrafts === false) fail(403, 'Drafts are turned off in this project\'s settings — submit the report directly')
   if (!perms.includes('create_report') && !draft) fail(403, 'Your role cannot create reports')
-  const keys = { 'Title required': 'title', 'Impact required': 'impact', 'Steps required': 'steps', 'PoC required': 'poc', 'Remediation required': 'remediation' }
+  const details = sanitizeDetails(b.details)
+  const keys = { 'Title required': 'title', 'Impact required': 'impact', 'Steps required': 'steps', 'PoC required': 'poc', 'Remediation required': 'remediation', 'CVE required': 'cve', 'References required': 'refs', 'Endpoint required': 'endpoint', 'CVSS required': 'cvss' }
   const missing = rules.required.filter(x => keys[x] && !String(b[keys[x]] || '').trim()).map(x => x.replace(' required', ''))
+  if ((rules.required || []).includes('Affected versions required') && !details.affectedVersions.trim()) missing.push('Affected versions')
+  if (!draft) for (const cf of rules.customFields || []) {
+    if (cf.required && !String(details.custom[cf.key] || '').trim()) missing.push(cf.label || cf.key)
+  }
   if (!draft && missing.length) fail(400, 'Required fields missing: ' + missing.join(', '))
+  let severity = SEVS.includes(b.severity) ? b.severity : 'Medium'
+  if (!draft && rules.severityFromCvss) {
+    const sc = Number(b.cvss)
+    if (Number.isFinite(sc) && sc >= 0 && sc <= 10) severity = severityOf(sc)
+  }
+  if (!draft && rules.whoCanReport === 'Pentesters') {
+    const m = await memberOf(pid, user.id)
+    const pentLike = ['Pentester', 'Security Lead', 'Project Manager', 'Owner'].includes(m?.role) || (m?.role === 'custom' && perms.includes('edit_report'))
+    if (!pentLike) fail(403, 'Project rules: only pentesters can submit reports here (drafts are still allowed)')
+  }
   let assignee = b.assigneeId || ''
   if (!assignee && rules.autoAssign === 'Asset owner' && b.assetId) {
     const a = await one(T('assets').select('owner_id').eq('id', b.assetId).eq('project_id', pid))
     assignee = a?.owner_id || ''
   }
+  if (!assignee && rules.autoAssign === 'Project Manager') {
+    const mgrs = await managersOf(pid)
+    assignee = mgrs[0] || ''
+  }
+  if (!assignee && rules.admin?.defaultAssigneeId && (await memberOf(pid, rules.admin.defaultAssigneeId)))
+    assignee = rules.admin.defaultAssigneeId
   if (assignee && !(await memberOf(pid, assignee))) assignee = ''
   const project = await one(T('projects').select('prefix').eq('id', pid))
   const id = uid('r')
@@ -297,8 +513,8 @@ on('POST', '/api/projects/:pid/reports', async ({ user, params: { pid }, body: b
     const { error } = await T('reports').insert({
       id, project_id: pid, ref_id: refId, seq, title: s(b.title).trim().slice(0, 140), asset_id: s(b.assetId), endpoint: s(b.endpoint),
       type: s(b.type), cwe: s(b.cwe), owasp: s(b.owasp), cve: s(b.cve), cvss: s(b.cvss), cvss_version: s(b.cvssVersion) || '3.1',
-      cvss_vector: s(b.cvssVector), severity: SEVS.includes(b.severity) ? b.severity : 'Medium', status,
-      description: s(b.description), impact: s(b.impact), steps: s(b.steps), poc: s(b.poc), remediation: s(b.remediation),
+      cvss_vector: s(b.cvssVector), severity, status,
+      description: packDetails(s(b.description), details), impact: s(b.impact), steps: s(b.steps), poc: s(b.poc), remediation: s(b.remediation),
       refs: s(b.refs), tags: s(b.tags), reporter_id: user.id, assignee_id: assignee,
       discovery_date: b.discoveryDate || null, due_date: b.dueDate || null
     })
@@ -307,10 +523,11 @@ on('POST', '/api/projects/:pid/reports', async ({ user, params: { pid }, body: b
   }
   await history({ id, project_id: pid }, status, user.id)
   await audit(pid, user.id, draft ? 'Saved draft' : 'Created report', refId)
+  if (!draft) void fireWebhooks(pid, 'report created', { refId, title: String(b.title || ''), severity, status })
   if (!draft) {
     const title = String(b.title || '').slice(0, 60)
     const list = (await projectMembers(pid)).filter(m => m.user_id !== user.id)
-      .map(m => ({ userId: m.user_id, text: `New ${b.severity || 'Medium'} finding ${refId}: ${title}`, reportId: id, kind: 'status' }))
+      .map(m => ({ userId: m.user_id, text: `New ${severity} finding ${refId}: ${title}`, reportId: id, kind: 'status' }))
     if (assignee && assignee !== user.id) list.push({ userId: assignee, text: `${refId} reported: ${title}`, reportId: id, kind: 'assignment' })
     await notifyMany(list)
   }
@@ -336,6 +553,12 @@ on('PATCH', '/api/reports/:ref', async ({ user, params, body: b }) => {
   const columns = { title: 'title', assetId: 'asset_id', endpoint: 'endpoint', type: 'type', cwe: 'cwe', owasp: 'owasp', cve: 'cve', cvss: 'cvss', cvssVersion: 'cvss_version', cvssVector: 'cvss_vector', description: 'description', impact: 'impact', steps: 'steps', poc: 'poc', remediation: 'remediation', refs: 'refs', tags: 'tags', discoveryDate: 'discovery_date', dueDate: 'due_date' }
   const fields = {}
   for (const [key, col] of Object.entries(columns)) if (b[key] !== undefined) fields[col] = String(b[key]).slice(0, key === 'title' ? 140 : 4000)
+  // Extended details (affected versions, custom fields) are packed into the
+  // description column server-side; clients always work with clean text.
+  if (b.details !== undefined) {
+    const base = fields.description !== undefined ? fields.description : parseDetails(r.description).clean
+    fields.description = packDetails(base, b.details)
+  }
   if (SEVS.includes(b.severity)) fields.severity = b.severity
   if (Object.keys(fields).length) await q(T('reports').update(fields).eq('id', r.id))
   await audit(r.project_id, user.id, 'Updated report', r.ref_id)
@@ -348,12 +571,14 @@ on('POST', '/api/reports/:ref/comments', async ({ user, profile, params, body })
   if (!text) fail(400, 'Message is empty')
   await q(T('comments').insert({ id: uid('c'), project_id: r.project_id, report_id: r.id, who: user.id, text: text.slice(0, 2000) }))
   await audit(r.project_id, user.id, 'Commented on', r.ref_id)
+  void fireWebhooks(r.project_id, 'comment', { refId: r.ref_id, by: user.id })
   const ids = (await projectMembers(r.project_id)).map(m => m.user_id).filter(id => id !== user.id)
   const names = ids.length ? await q(T('profiles').select('id,name').in('id', ids)) : []
   const mentioned = new Set([...text.matchAll(/@(\w+)/g)].map(m => m[1].toLowerCase()))
+  const commentNotesOn = (await rulesFor(r.project_id)).notifyOnComment !== false
   await notifyMany(names.flatMap(u => {
     if (mentioned.has(u.name.toLowerCase().split(' ')[0])) return [{ userId: u.id, text: `${profile.name} mentioned you on ${r.ref_id}`, reportId: r.id, kind: 'mention' }]
-    if ([r.assignee_id, r.reporter_id].includes(u.id)) return [{ userId: u.id, text: `${profile.name} commented on ${r.ref_id}`, reportId: r.id, kind: 'comment' }]
+    if (commentNotesOn && [r.assignee_id, r.reporter_id].includes(u.id)) return [{ userId: u.id, text: `${profile.name} commented on ${r.ref_id}`, reportId: r.id, kind: 'comment' }]
     return []
   }))
   return { ok: true }
@@ -363,6 +588,7 @@ async function setStatus(r, status, who) {
   await q(T('reports').update({ status, closed_at: CLOSED_SET.includes(status) ? now() : null }).eq('id', r.id))
   await history(r, status, who)
   await audit(r.project_id, who, 'Changed status to ' + status, r.ref_id)
+  void fireWebhooks(r.project_id, status === 'Closed' ? 'closure' : 'status change', { refId: r.ref_id, title: r.title, severity: r.severity, status, by: who })
   if ((await rulesFor(r.project_id)).notifyStatus) {
     const list = []
     if (r.assignee_id && r.assignee_id !== who) list.push({ userId: r.assignee_id, text: `${await userName(who)} moved ${r.ref_id} to ${status}`, reportId: r.id, kind: 'status' })
@@ -376,6 +602,7 @@ on('POST', '/api/reports/:ref/fix', async ({ user, profile, params, body }) => {
   const rules = await rulesFor(r.project_id)
   const commit = String(body.commit || '')
   if (rules.commitRequired && !commit.trim()) fail(400, 'Project rules require a commit or PR link')
+  if (rules.requireAssigneeBeforeFix && !r.assignee_id) fail(400, 'Project rules: this finding has no assignee — assign someone before marking it fixed')
   await q(T('reports').update({ fix: { commit, notes: String(body.notes || ''), at: now(), by: user.id } }).eq('id', r.id))
   await setStatus(r, 'Fixed', user.id)
   if (r.reporter_id !== user.id) await notify(r.reporter_id, `${profile.name} marked ${r.ref_id} fixed`, r.id, 'status')
@@ -425,6 +652,8 @@ on('POST', '/api/reports/:ref/reval-result', async ({ user, params, body }) => {
 on('POST', '/api/reports/:ref/approve', async ({ user, params }) => {
   const r = await loadReport(params.ref, user.id, 'approve_closure')
   if (r.status !== 'Closure Requested') fail(400, 'This finding is not awaiting closure')
+  if ((await rulesFor(r.project_id)).preventSelfApprove && [r.assignee_id, r.reporter_id].includes(user.id))
+    fail(403, 'Project rules: the assignee or reporter cannot approve closure of their own finding — another approver must do it')
   await setStatus(r, 'Closed', user.id)
   if (r.assignee_id !== user.id) await notify(r.assignee_id, `Closure approved for ${r.ref_id}`, r.id, 'closure')
   return { ok: true }
@@ -465,14 +694,26 @@ on('POST', '/api/reports/:ref/severity', async ({ user, params, body }) => {
   if (r.reporter_id !== user.id) await notify(r.reporter_id, `Severity of ${r.ref_id} changed to ${sev}`, r.id, 'status')
   return { ok: true }
 })
+on('DELETE', '/api/reports/:ref', async ({ user, params }) => {
+  const r = await loadReport(params.ref, user.id, 'delete_report')
+  await q(T('files').delete().eq('report_id', r.id))
+  await q(T('comments').delete().eq('report_id', r.id))
+  await q(T('report_history').delete().eq('report_id', r.id))
+  await q(T('reports').delete().eq('id', r.id))
+  await audit(r.project_id, user.id, 'Deleted report', r.ref_id)
+  return { ok: true }
+})
 
 // ---------- files ----------
 on('POST', '/api/reports/:ref/files', async ({ user, params, body: b }) => {
   const r = await loadReport(params.ref, user.id, 'comment')
+  const rules = await rulesFor(r.project_id)
+  const maxMb = Number(rules.maxFileSizeMb) > 0 ? Number(rules.maxFileSizeMb) : 2
+  const maxFiles = Number(rules.maxFilesPerReport) > 0 ? Number(rules.maxFilesPerReport) : 10
   const bytes = Buffer.from(String(b.b64 || '').replace(/^data:[^,]*,/, ''), 'base64')
   if (!bytes.length) fail(400, 'Empty file')
-  if (bytes.length > 2 * 1024 * 1024) fail(400, 'Files must be under 2 MB')
-  if ((await q(T('files').select('id').eq('report_id', r.id))).length >= 10) fail(400, 'Max 10 files per report')
+  if (bytes.length > maxMb * 1024 * 1024) fail(400, `Files must be under ${maxMb} MB (project setting)`)
+  if ((await q(T('files').select('id').eq('report_id', r.id))).length >= maxFiles) fail(400, `Max ${maxFiles} files per report (project setting)`)
   await q(T('files').insert({
     id: uid('f'), project_id: r.project_id, report_id: r.id, name: String(b.name || 'file').slice(0, 120),
     mime: String(b.mime || 'application/octet-stream').slice(0, 100), b64: bytes.toString('base64'), size: bytes.length, uploaded_by: user.id
@@ -506,17 +747,76 @@ on('DELETE', '/api/files/:id', async ({ user, params }) => {
 on('PATCH', '/api/projects/:pid/rules', async ({ user, params: { pid }, body: b }) => {
   await need('edit_rules', pid, user.id, 'Your role cannot edit rules')
   const cur = await rulesFor(pid)
-  const next = { ...cur, sla: { ...cur.sla, ...(b.sla || {}) } }
-  for (const k of ['scheme', 'whoCanReport', 'autoAssign', 'approveBy', 'revalWho']) if (b[k]) next[k] = String(b[k])
-  for (const k of ['retestMandatory', 'commitRequired', 'evidenceRequired', 'escalateOverdue', 'notifyStatus']) if (b[k] !== undefined) next[k] = !!b[k]
-  if (Array.isArray(b.required)) next.required = b.required
-  if (b.revalCooldownDays !== undefined) next.revalCooldownDays = Math.max(0, Number(b.revalCooldownDays) || 0)
+  const num = (v, lo, hi, dflt) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : dflt }
+  const next = { ...cur, sla: { ...cur.sla } }
+  if (b.sla) for (const s of SEVS) if (b.sla[s] !== undefined) next.sla[s] = num(b.sla[s], 0, 3650, cur.sla[s] ?? 30)
+  for (const k of ['scheme', 'whoCanReport', 'autoAssign', 'approveBy', 'revalWho']) if (b[k]) next[k] = String(b[k]).slice(0, 40)
+  for (const k of ['retestMandatory', 'commitRequired', 'evidenceRequired', 'escalateOverdue', 'notifyStatus', 'slaWarn', 'allowApiKeys', 'allowWebhooks', 'businessDaysSla', 'requireAssigneeBeforeFix', 'preventSelfApprove', 'allowDrafts', 'notifyOnComment', 'severityFromCvss']) if (b[k] !== undefined) next[k] = !!b[k]
+  if (Array.isArray(b.required)) next.required = b.required.filter(x => typeof x === 'string').slice(0, 20)
+  if (b.revalCooldownDays !== undefined) next.revalCooldownDays = num(b.revalCooldownDays, 0, 365, 0)
+  if (b.slaWarnDays !== undefined) next.slaWarnDays = num(b.slaWarnDays, 0, 90, 2)
+  if (b.maxFileSizeMb !== undefined) next.maxFileSizeMb = num(b.maxFileSizeMb, 0, 25, 2)
+  if (b.maxFilesPerReport !== undefined) next.maxFilesPerReport = Math.round(num(b.maxFilesPerReport, 0, 50, 10))
+  if (b.retentionDays !== undefined) next.retentionDays = Math.round(num(b.retentionDays, 0, 3650, 0))
+  if (b.staleFixedWarnDays !== undefined) next.staleFixedWarnDays = Math.round(num(b.staleFixedWarnDays, 0, 365, 0))
+  if (Array.isArray(b.customFields)) {
+    const seen = new Set()
+    next.customFields = b.customFields.slice(0, 12)
+      .map((f, i2) => ({
+        key: /^[a-z0-9_-]{1,30}$/.test(String(f?.key || '')) ? String(f.key) : `field_${i2 + 1}`,
+        label: String(f?.label || 'Field').slice(0, 50),
+        type: ['text', 'textarea', 'number', 'select'].includes(f?.type) ? f.type : 'text',
+        options: String(f?.options || '').slice(0, 300),
+        required: !!f?.required
+      }))
+      .filter(f => f.label.trim() && !seen.has(f.key) && seen.add(f.key))
+  }
+  if (Array.isArray(b.templates)) {
+    const TF = ['type', 'cwe', 'owasp', 'description', 'impact', 'steps', 'poc', 'remediation']
+    next.templates = b.templates.slice(0, 10)
+      .map(t => ({
+        name: String(t?.name || 'Template').slice(0, 40),
+        fields: Object.fromEntries(TF.filter(k => typeof t?.fields?.[k] === 'string').map(k => [k, String(t.fields[k]).slice(0, 4000)]))
+      }))
+      .filter(t => t.name.trim())
+  }
+  if (b.admin && typeof b.admin === 'object') {
+    let tz = String(b.admin.timezone || '').slice(0, 60)
+    if (tz) { try { Intl.DateTimeFormat(undefined, { timeZone: tz }) } catch { fail(400, 'Unknown timezone: ' + tz) } }
+    next.admin = {
+      archived: !!b.admin.archived,
+      code: String(b.admin.code || '').slice(0, 40),
+      timezone: tz,
+      defaultAssigneeId: String(b.admin.defaultAssigneeId || '').slice(0, 64)
+    }
+  }
   await q(T('rules').upsert({ project_id: pid, data: next }, { onConflict: 'project_id' }))
   await audit(pid, user.id, 'Changed project rules', 'Rules')
   return { ok: true }
 })
+const WEBHOOK_EVENTS = ['status change', 'closure', 'report created', 'comment', 'sla breach']
+const httpJson = async (url, payload, headers = {}, method = 'POST') => {
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), 10000)
+  try {
+    return await fetch(url, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: payload === undefined ? undefined : JSON.stringify(payload), signal: ctl.signal })
+  } finally { clearTimeout(timer) }
+}
+// Fire-and-forget: a dead webhook endpoint must never slow down or fail a request.
+async function fireWebhooks(pid, event, data) {
+  try {
+    const hooks = await q(T('webhooks').select('*').eq('project_id', pid))
+    for (const h of hooks) {
+      const events = String(h.events || '').split(',').map(s => s.trim()).filter(Boolean)
+      if (!events.includes(event) && !(event === 'closure' && events.includes('status change'))) continue
+      void httpJson(h.url, { tool: 'mitigo', event, at: now(), projectId: pid, data }).catch(() => {})
+    }
+  } catch { /* webhooks are best-effort */ }
+}
+
 on('POST', '/api/projects/:pid/keys', async ({ user, params: { pid }, body }) => {
-  await need('manage_members', pid, user.id, 'Only managers can create API keys')
+  await needAny(['manage_integrations', 'manage_members'], pid, user.id, 'Only managers can create API keys')
+  if ((await rulesFor(pid)).allowApiKeys === false) fail(403, 'API keys are disabled in this project\'s settings')
   const name = String(body.name || '').trim().slice(0, 60)
   if (!name) fail(400, 'Key name required')
   const token = 'mtg_' + crypto.randomBytes(20).toString('hex')
@@ -527,7 +827,7 @@ on('POST', '/api/projects/:pid/keys', async ({ user, params: { pid }, body }) =>
 })
 on('DELETE', '/api/keys/:id', async ({ user, params }) => {
   const k = await one(T('api_keys').select('id,project_id').eq('id', params.id))
-  if (!k || !(await can('manage_members', k.project_id, user.id))) fail(403, 'Not allowed')
+  if (!k || !(await canAny(['manage_integrations', 'manage_members'], k.project_id, user.id))) fail(403, 'Not allowed')
   await q(T('api_keys').delete().eq('id', k.id))
   return { ok: true }
 })
@@ -535,14 +835,32 @@ on('POST', '/api/webhooks', async ({ user, body }) => {
   const url = String(body.url || '')
   if (!/^https:\/\/.+/.test(url)) fail(400, 'Enter a valid https URL')
   const pid = String(body.projectId || '')
-  await need('manage_members', pid, user.id, 'Only managers can add webhooks')
+  await needAny(['manage_integrations', 'manage_members'], pid, user.id, 'Only managers can add webhooks')
+  if ((await rulesFor(pid)).allowWebhooks === false) fail(403, 'Webhooks are disabled in this project\'s settings')
+  const events = (Array.isArray(body.events) ? body.events.filter(e => WEBHOOK_EVENTS.includes(e)) : [])
   const id = uid('w')
-  await q(T('webhooks').insert({ id, project_id: pid, url, events: 'status change, closure', created_by: user.id }))
+  await q(T('webhooks').insert({ id, project_id: pid, url, events: (events.length ? events : ['status change', 'closure']).join(', '), created_by: user.id }))
+  await audit(pid, user.id, 'Added webhook', url.slice(0, 60))
   return { ok: true, id }
 })
 on('DELETE', '/api/webhooks/:id', async ({ user, params }) => {
-  await q(T('webhooks').delete().eq('id', params.id).eq('created_by', user.id))
+  const h = await one(T('webhooks').select('*').eq('id', params.id))
+  if (!h) fail(404, 'Webhook not found')
+  if (h.created_by !== user.id && !(await canAny(['manage_integrations', 'manage_members'], h.project_id, user.id))) fail(403, 'Not allowed')
+  await q(T('webhooks').delete().eq('id', h.id))
   return { ok: true }
+})
+on('POST', '/api/webhooks/:id/test', async ({ user, params }) => {
+  const h = await one(T('webhooks').select('*').eq('id', params.id))
+  if (!h) fail(404, 'Webhook not found')
+  if (h.created_by !== user.id && !(await canAny(['manage_integrations', 'manage_members'], h.project_id, user.id))) fail(403, 'Not allowed')
+  const started = Date.now()
+  try {
+    const res = await httpJson(h.url, { tool: 'mitigo', event: 'ping', at: now(), projectId: h.project_id, data: { message: 'Mitigo webhook test from test button' } })
+    return { ok: res.ok, status: res.status, latencyMs: Date.now() - started, message: res.ok ? `Delivered (HTTP ${res.status}) in ${Date.now() - started} ms` : `Endpoint answered HTTP ${res.status}` }
+  } catch (e) {
+    return { ok: false, latencyMs: Date.now() - started, message: 'Could not reach the endpoint: ' + (e.name === 'AbortError' ? 'timed out after 10 s' : e.message) }
+  }
 })
 on('POST', '/api/notifications/read-all', async ({ user }) => {
   await q(T('notifications').update({ read: true }).eq('user_id', user.id))
@@ -553,26 +871,395 @@ on('POST', '/api/notifications/:id/read', async ({ user, params }) => {
   return { ok: true }
 })
 
+// ---------- backup connections (your VPS / S3 / WebDAV) ----------
+// Connections are stored (encrypted) in the owner's profile prefs. Types:
+//   https  — PUT the backup JSON to any HTTPS endpoint (a VPS script, n8n, …)
+//   s3     — PUT to an S3-compatible bucket (AWS, MinIO on a VPS, R2, Backblaze)
+//   webdav — PUT to a WebDAV folder (Nextcloud, rclone serve, Apache mod_dav)
+const BLOCKED_HOSTS = ['169.254.169.254', '100.100.100.200', 'metadata.google.internal', 'metadata']
+const destHost = (c) => {
+  try {
+    if (c.type === 's3') return c.endpoint ? new URL(c.endpoint).hostname : `s3.${c.region || 'auto'}.amazonaws.com`
+    return new URL(c.url).hostname
+  } catch { return '' }
+}
+const assertDestAllowed = (c) => {
+  const h = destHost(c).toLowerCase()
+  if (BLOCKED_HOSTS.includes(h)) fail(400, 'That host is a cloud metadata endpoint and is blocked')
+}
+const fetchTimed = async (url, init, ms = 30000) => {
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), ms)
+  try { return await fetch(url, { ...init, signal: ctl.signal }) } finally { clearTimeout(timer) }
+}
+const loadConns = async (userId) => {
+  const p = await one(T('profiles').select('prefs').eq('id', userId))
+  return Array.isArray(p?.prefs?.backupConnections) ? p.prefs.backupConnections : []
+}
+const saveConns = async (userId, list) => {
+  const p = await one(T('profiles').select('prefs').eq('id', userId))
+  await q(T('profiles').update({ prefs: { ...(p?.prefs || {}), backupConnections: list } }).eq('id', userId))
+}
+const connInput = (b, existing) => {
+  const type = String(b.type || existing?.type || 'https')
+  if (!['https', 's3', 'webdav'].includes(type)) fail(400, 'Unknown destination type')
+  const url = String(b.url ?? existing?.url ?? '').trim()
+  const endpoint = String(b.endpoint ?? existing?.endpoint ?? '').trim().replace(/\/+$/, '')
+  const bucket = String(b.bucket ?? existing?.bucket ?? '').trim()
+  const accessKeyId = String(b.accessKeyId ?? existing?.accessKeyId ?? '').trim().slice(0, 200)
+  const username = String(b.username ?? existing?.username ?? '').trim().slice(0, 120)
+  if (type === 'https' && !/^https:\/\/.+/.test(url)) fail(400, 'Enter the full https URL of your backup endpoint, e.g. https://your-vps.example/backup')
+  if (type === 'webdav' && !/^https?:\/\/.+/.test(url)) fail(400, 'Enter the full WebDAV folder URL, e.g. https://your-vps.example/backups/')
+  if (type === 's3') {
+    if (endpoint && !/^https?:\/\/.+/.test(endpoint)) fail(400, 'S3 endpoint must start with https:// or http:// (leave blank for AWS)')
+    if (!bucket) fail(400, 'Bucket name is required')
+    if (!accessKeyId) fail(400, 'Access key ID is required')
+    if (!existing && !b.secret) fail(400, 'Secret access key is required')
+  }
+  if (type === 'webdav' && !existing && !username) fail(400, 'Username is required for WebDAV')
+  const conn = {
+    id: existing?.id || uid('bk'),
+    name: String(b.name ?? existing?.name ?? 'Backup destination').trim().slice(0, 60) || 'Backup destination',
+    type, url, endpoint, bucket,
+    region: String(b.region ?? existing?.region ?? 'auto').trim().slice(0, 30) || 'auto',
+    prefix: String(b.prefix ?? existing?.prefix ?? '').trim().replace(/^\/+|\/+$/g, '').slice(0, 120),
+    username, accessKeyId,
+    secretEnc: b.secret ? encrypt(String(b.secret)) : existing?.secretEnc || '',
+    passphraseEnc: b.passphrase ? encrypt(String(b.passphrase)) : (b.clearPassphrase ? '' : existing?.passphraseEnc || ''),
+    autoOnExport: b.autoOnExport !== undefined ? !!b.autoOnExport : !!existing?.autoOnExport,
+    includeFiles: b.includeFiles !== undefined ? !!b.includeFiles : existing?.includeFiles !== false,
+    lastRunAt: existing?.lastRunAt || null, lastStatus: existing?.lastStatus || '', lastError: existing?.lastError || '',
+    lastTestAt: existing?.lastTestAt || null, createdAt: existing?.createdAt || now()
+  }
+  assertDestAllowed(conn)
+  return conn
+}
+const findConn = async (userId, id) => {
+  const list = await loadConns(userId)
+  const conn = list.find(c => c.id === id)
+  if (!conn) fail(404, 'Backup destination not found')
+  return { list, conn }
+}
+const updateConn = async (userId, list, conn, patch) => {
+  const next = { ...conn, ...patch }
+  await saveConns(userId, list.map(c => c.id === conn.id ? next : c))
+  return next
+}
+
+// Optional passphrase encryption of the payload itself, so a backup sitting
+// on a VPS/S3 bucket is unreadable without it. Decrypt: scrypt + AES-256-GCM
+// with the salt/iv/tag in the envelope (openssl enc cannot do GCM; small
+// scripts in any language with scrypt support can).
+const encryptBackupPayload = (text, passphrase) => {
+  const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12)
+  const key = crypto.scryptSync(passphrase, salt, 32)
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv)
+  const data = Buffer.concat([c.update(text, 'utf8'), c.final()])
+  return JSON.stringify({
+    tool: 'mitigo-encrypted-backup', version: 1, algorithm: 'AES-256-GCM', kdf: 'scrypt',
+    createdAt: now(), salt: salt.toString('base64'), iv: iv.toString('base64'),
+    tag: c.getAuthTag().toString('base64'), data: data.toString('base64')
+  })
+}
+
+const s3Sign = (conn, method, urlObj, bodyHash, extraHeaders) => {
+  const secret = decrypt(conn.secretEnc)
+  const region = conn.region && conn.region !== 'auto' ? conn.region : 'us-east-1'
+  const nowD = new Date()
+  const amzDate = nowD.toISOString().replace(/[:-]|\.\d{3}/g, '')
+  const dateStamp = amzDate.slice(0, 8)
+  const headers = { host: urlObj.host, 'x-amz-content-sha256': bodyHash, 'x-amz-date': amzDate, ...extraHeaders }
+  const signed = Object.keys(headers).sort()
+  const canonical = [method, urlObj.pathname, '', ...signed.map(k => `${k}:${String(headers[k]).trim()}`), '', signed.join(';'), bodyHash].join('\n')
+  const scope = `${dateStamp}/${region}/s3/aws4_request`
+  const toSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256(canonical)].join('\n')
+  const hmac = (key, msg) => crypto.createHmac('sha256', key).update(msg).digest()
+  const signing = hmac(hmac(hmac(hmac('AWS4' + secret, dateStamp), region), 's3'), 'aws4_request')
+  const signature = crypto.createHmac('sha256', signing).update(toSign).digest('hex')
+  return { ...headers, Authorization: `AWS4-HMAC-SHA256 Credential=${conn.accessKeyId}/${scope}, SignedHeaders=${signed.join(';')}, Signature=${signature}` }
+}
+const s3Base = (conn) => (conn.endpoint || `https://s3.${conn.region && conn.region !== 'auto' ? conn.region : 'us-east-1'}.amazonaws.com`).replace(/\/+$/, '')
+const s3Url = (conn, key) => new URL(s3Base(conn) + '/' + conn.bucket + (key ? '/' + key.split('/').map(encodeURIComponent).join('/') : ''))
+const deliverBackup = async (conn, filename, text) => {
+  assertDestAllowed(conn)
+  const secret = decrypt(conn.secretEnc)
+  if (conn.type === 'https') {
+    const headers = { 'Content-Type': 'application/json', 'X-Mitigo-Backup': '1' }
+    if (secret) headers.Authorization = `Bearer ${secret}`
+    const res = await fetchTimed(conn.url, { method: 'PUT', headers, body: text })
+    if (!res.ok) throw new Error(`Backup endpoint answered HTTP ${res.status}`)
+    return res
+  }
+  if (conn.type === 'webdav') {
+    const base = conn.url.replace(/\/+$/, '')
+    const auth = 'Basic ' + Buffer.from(`${conn.username}:${secret}`).toString('base64')
+    if (conn.prefix) {
+      const folder = base + '/' + conn.prefix.split('/').map(encodeURIComponent).join('/')
+      void fetchTimed(folder, { method: 'MKCOL', headers: { Authorization: auth } }, 10000).catch(() => {})
+    }
+    const url = base + '/' + (conn.prefix ? conn.prefix.split('/').map(encodeURIComponent).join('/') + '/' : '') + encodeURIComponent(filename)
+    const res = await fetchTimed(url, { method: 'PUT', headers: { Authorization: auth, 'Content-Type': 'application/json' }, body: text })
+    if (!res.ok) throw new Error(`WebDAV server answered HTTP ${res.status} (check folder URL, username and password)`)
+    return res
+  }
+  const key = (conn.prefix ? conn.prefix + '/' : '') + filename
+  const urlObj = s3Url(conn, key)
+  const headers = s3Sign(conn, 'PUT', urlObj, sha256(text), { 'content-type': 'application/json' })
+  const res = await fetchTimed(urlObj.toString(), { method: 'PUT', headers, body: text })
+  if (!res.ok) throw new Error(`Storage answered HTTP ${res.status} (check bucket, keys, region and endpoint)`)
+  return res
+}
+const testConn = async (conn) => {
+  assertDestAllowed(conn)
+  const secret = decrypt(conn.secretEnc)
+  if (conn.type === 'https') {
+    const headers = { 'Content-Type': 'application/json' }
+    if (secret) headers.Authorization = `Bearer ${secret}`
+    const res = await fetchTimed(conn.url, { method: 'PUT', headers, body: JSON.stringify({ tool: 'mitigo-backup-ping', at: now(), message: 'Mitigo backup connection test' }) }, 15000)
+    return res.ok ? { ok: true, message: `Endpoint accepted the test (HTTP ${res.status})` } : { ok: false, message: `Endpoint answered HTTP ${res.status}` }
+  }
+  if (conn.type === 'webdav') {
+    const base = conn.url.replace(/\/+$/, '')
+    const auth = 'Basic ' + Buffer.from(`${conn.username}:${secret}`).toString('base64')
+    const url = base + '/' + (conn.prefix ? conn.prefix.split('/').map(encodeURIComponent).join('/') + '/' : '') + '.mitigo-ping.txt'
+    const res = await fetchTimed(url, { method: 'PUT', headers: { Authorization: auth }, body: 'mitigo ping ' + now() }, 15000)
+    void fetchTimed(url, { method: 'DELETE', headers: { Authorization: auth } }, 8000).catch(() => {})
+    return res.ok ? { ok: true, message: `Folder accepted the test file (HTTP ${res.status}); note: your server must accept PUT/WebDAV` } : { ok: false, message: `WebDAV server answered HTTP ${res.status}` }
+  }
+  const urlObj = s3Url(conn, '')
+  const headers = s3Sign(conn, 'HEAD', urlObj, sha256(''), {})
+  const res = await fetchTimed(urlObj.toString(), { method: 'HEAD', headers }, 15000)
+  if (res.ok) return { ok: true, message: 'Bucket reachable with these credentials' }
+  if (res.status === 404) return { ok: false, message: 'Bucket not found — check the bucket name, region and endpoint' }
+  if (res.status === 403) return { ok: false, message: 'Access denied (403) — check the access key, secret and bucket policy' }
+  return { ok: false, message: `Storage answered HTTP ${res.status}` }
+}
+
+const buildBackupPayload = async (user, profile, conn, pids) => {
+  const nameCache = {}
+  const uname = async (id) => {
+    if (!id) return null
+    if (!(id in nameCache)) nameCache[id] = (await one(T('profiles').select('name,email').eq('id', id)))?.name || id
+    return nameCache[id]
+  }
+  let fileBytesLeft = 20 * 1024 * 1024
+  const projects = []
+  for (const pid of pids) {
+    const [proj, assets, reports, members, customRoles, invites, auditRows, apiKeyRows, hookRows] = await Promise.all([
+      one(T('projects').select('*').eq('id', pid)),
+      all(() => T('assets').select('*').eq('project_id', pid).order('created_at')),
+      all(() => T('reports').select('*').eq('project_id', pid).order('created_at')),
+      all(() => T('members').select('*').eq('project_id', pid)),
+      all(() => T('custom_roles').select('*').eq('project_id', pid)),
+      all(() => T('invites').select('*').eq('project_id', pid)),
+      all(() => T('audit').select('*').eq('project_id', pid).order('created_at', { ascending: false })),
+      q(T('api_keys').select('id,name,prefix,created_at,created_by').eq('project_id', pid)).catch(() => []),
+      q(T('webhooks').select('id,url,events,created_by').eq('project_id', pid)).catch(() => [])
+    ])
+    if (!proj) continue
+    const findings = []
+    for (const r of reports) {
+      const [hist, comments, files] = await Promise.all([
+        q(T('report_history').select('*').eq('report_id', r.id).order('at')).catch(() => []),
+        q(T('comments').select('*').eq('report_id', r.id).order('created_at')).catch(() => []),
+        conn.includeFiles
+          ? q(T('files').select('id,name,mime,size,b64,uploaded_by,created_at').eq('report_id', r.id)).catch(() => [])
+          : q(T('files').select('id,name,mime,size,uploaded_by,created_at').eq('report_id', r.id)).catch(() => [])
+      ])
+      const pd = parseDetails(r.description)
+      findings.push({
+        id: r.id, refId: r.ref_id, seq: r.seq, title: r.title, assetId: r.asset_id, endpoint: r.endpoint,
+        type: r.type, cwe: r.cwe, owasp: r.owasp, cve: r.cve, cvss: r.cvss, cvssVersion: r.cvss_version,
+        cvssVector: r.cvss_vector, severity: r.severity, status: r.status, description: pd.clean, details: pd.details,
+        impact: r.impact, steps: r.steps, poc: r.poc, remediation: r.remediation, refs: r.refs, tags: r.tags,
+        reporterId: r.reporter_id, reporter: await uname(r.reporter_id), assigneeId: r.assignee_id, assignee: await uname(r.assignee_id),
+        discoveryDate: r.discovery_date, dueDate: r.due_date, fix: r.fix, reval: r.reval,
+        closedAt: r.closed_at, createdAt: r.created_at,
+        history: hist.map(h => ({ status: h.status, who: h.who, at: h.at })),
+        comments: comments.map(c => ({ id: c.id, who: c.who, by: null, text: c.text, at: c.created_at })),
+        files: files.map(f => {
+          const keep = conn.includeFiles && f.b64 && f.b64.length <= fileBytesLeft
+          if (keep) fileBytesLeft -= f.b64.length
+          return { id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploaded_by, at: f.created_at, ...(keep ? { b64: f.b64 } : { omitted: true }) }
+        })
+      })
+      for (const c of findings.at(-1).comments) c.by = await uname(c.who)
+    }
+    projects.push({
+      id: proj.id, name: proj.name, description: proj.description, prefix: proj.prefix, ownerId: proj.owner_id,
+      rules: await rulesFor(pid),
+      findings,
+      assets: assets.map(a => ({ id: a.id, parentId: a.parent_id, name: a.name, type: a.type, url: a.url, env: a.env, ownerId: a.owner_id, criticality: a.criticality, stack: a.stack, scope: a.scope })),
+      members: await Promise.all(members.map(async m => ({ id: m.id, userId: m.user_id, name: await uname(m.user_id), role: m.role, customRole: m.custom_role, status: m.status }))),
+      roles: customRoles.map(c => ({ id: c.id, name: c.name, perms: c.perms })),
+      invites: invites.map(i => ({ id: i.id, email: i.email, role: i.role, status: i.status, expiresAt: i.expires_at, invitedBy: i.invited_by })),
+      audit: await Promise.all(auditRows.map(async a => ({ at: a.created_at, who: a.who, by: await uname(a.who), action: a.action, item: a.item }))),
+      apiKeys: (apiKeyRows || []).map(k => ({ id: k.id, name: k.name, prefix: k.prefix, createdAt: k.created_at, createdBy: k.created_by })),
+      webhooks: (hookRows || []).map(w => ({ id: w.id, url: w.url, events: w.events, createdBy: w.created_by }))
+    })
+  }
+  const myNotifications = await q(T('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(100)).catch(() => [])
+  return {
+    tool: 'mitigo-backup', version: 1, exportedAt: now(),
+    exportedBy: { id: user.id, email: profile.email, name: profile.name },
+    destination: { name: conn.name, type: conn.type },
+    note: 'Asset credential notes, invite tokens and API key hashes are excluded. File contents (b64) are included up to a 20 MB total cap; anything past it is listed with omitted:true.',
+    projects,
+    myNotifications: (myNotifications || []).map(n => ({ text: n.text, reportId: n.report_id, kind: n.kind, read: n.read, at: n.created_at }))
+  }
+}
+
+on('GET', '/api/me/connections', async ({ user }) => ({ connections: (await loadConns(user.id)).map(maskConnection) }))
+on('POST', '/api/me/connections', async ({ user, body }) => {
+  const conn = connInput(body, null)
+  const list = await loadConns(user.id)
+  list.push(conn)
+  await saveConns(user.id, list)
+  await audit(null, user.id, 'Added backup destination ' + conn.name, 'Backups')
+  return { ok: true, connection: maskConnection(conn) }
+})
+on('PATCH', '/api/me/connections/:id', async ({ user, params, body }) => {
+  const { list, conn } = await findConn(user.id, params.id)
+  const next = connInput(body, conn)
+  await saveConns(user.id, list.map(c => c.id === conn.id ? next : c))
+  return { ok: true, connection: maskConnection(next) }
+})
+on('DELETE', '/api/me/connections/:id', async ({ user, params }) => {
+  const { list, conn } = await findConn(user.id, params.id)
+  await saveConns(user.id, list.filter(c => c.id !== conn.id))
+  await audit(null, user.id, 'Removed backup destination ' + conn.name, 'Backups')
+  return { ok: true }
+})
+on('POST', '/api/me/connections/:id/test', async ({ user, params }) => {
+  const { list, conn } = await findConn(user.id, params.id)
+  const started = Date.now()
+  let out
+  try { out = await testConn(conn) } catch (e) { out = { ok: false, message: e.message || 'Connection failed' } }
+  await updateConn(user.id, list, conn, { lastTestAt: now(), lastStatus: out.ok ? 'OK (test)' : 'Test failed', lastError: out.ok ? '' : out.message })
+  return { ok: out.ok, message: out.message, latencyMs: Date.now() - started }
+})
+on('POST', '/api/me/connections/:id/run', async ({ user, profile, params, body }) => {
+  const { list, conn } = await findConn(user.id, params.id)
+  const mine = await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active'))
+  const minePids = [...new Set(mine.map(m => m.project_id))]
+  const wanted = Array.isArray(body.projectIds) && body.projectIds.length ? body.projectIds.filter(p => minePids.includes(p)) : minePids
+  const pids = []
+  for (const pid of wanted) if ((await permsOf(pid, user.id)).includes('export')) pids.push(pid)
+  if (!pids.length) return { ok: false, message: 'Nothing to back up: pick at least one project where your role has the Export permission' }
+  try {
+    const payload = await buildBackupPayload(user, profile, conn, pids)
+    const text = conn.passphraseEnc ? encryptBackupPayload(JSON.stringify(payload), decrypt(conn.passphraseEnc)) : JSON.stringify(payload)
+    const stamp = now().slice(0, 19).replace(/[:T]/g, '-')
+    await deliverBackup(conn, `mitigo-backup-${stamp}.json`, text)
+    await updateConn(user.id, list, conn, { lastRunAt: now(), lastStatus: 'OK', lastError: '' })
+    for (const pid of pids) await audit(pid, user.id, 'Backup sent to ' + conn.name, 'Backup')
+    return { ok: true, message: `Backup sent to ${conn.name} — ${(text.length / 1024).toFixed(0)} KB, ${pids.length} project(s)${conn.passphraseEnc ? ', payload encrypted with your passphrase' : ''}`, bytes: text.length, projects: pids }
+  } catch (e) {
+    const msg = e.name === 'AbortError' ? 'Destination timed out' : (e.message || 'Backup failed')
+    await updateConn(user.id, list, conn, { lastRunAt: now(), lastStatus: 'Failed', lastError: msg }).catch(() => {})
+    return { ok: false, message: `Backup to ${conn.name} failed: ${msg}` }
+  }
+})
+
+// ---------- connectors: free public vulnerability APIs ----------
+// Server-side only, fixed hosts, so no API keys ever reach the browser and
+// there is no arbitrary-URL fetching. OSV (CVE/GHSA details), CISA KEV
+// (known-exploited check, cached 6 h) and NVD (recently modified CVEs).
+let kevCache = { at: 0, vulns: [] }
+const fetchJson = async (url) => {
+  const res = await httpJson(url, undefined, {}, 'GET')
+  if (!res.ok) throw new Error(`upstream answered HTTP ${res.status}`)
+  return res.json()
+}
+on('GET', '/api/connectors/cve/:id', async ({ params }) => {
+  const id = normCveId(params.id)
+  if (!isCveId(id)) fail(400, 'Enter a CVE id like CVE-2024-3094')
+  let vuln
+  try { vuln = mapOsvVuln(await fetchJson(`https://api.osv.dev/v1/vulns/${encodeURIComponent(id)}`)) }
+  catch (e) { fail(502, 'CVE lookup failed: ' + e.message) }
+  if (!vuln) fail(404, 'No OSV record found for ' + id)
+  let kev = null
+  try {
+    if (!kevCache.vulns.length || Date.now() - kevCache.at > 6 * 3600e3) {
+      const cat = await fetchJson('https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json')
+      kevCache = { at: Date.now(), vulns: cat.vulnerabilities || [] }
+    }
+    kev = findKev({ vulnerabilities: kevCache.vulns }, id)
+  } catch { /* the KEV check is best-effort */ }
+  return { vuln, kev }
+})
+on('GET', '/api/connectors/latest', async ({ url }) => {
+  const n = Math.min(30, Math.max(1, Number(url?.searchParams.get('n')) || 20))
+  const start = new Date(Date.now() - 7 * 864e5).toISOString()
+  const end = new Date().toISOString()
+  const q = `?lastModStartDate=${encodeURIComponent(start)}&lastModEndDate=${encodeURIComponent(end)}&resultsPerPage=${n}`
+  let data
+  try { data = await fetchJson('https://services.nvd.nist.gov/rest/json/cves/2.0' + q) }
+  catch (e) { fail(502, 'NVD feed is unavailable right now (unauthenticated calls are rate-limited — try again in a minute): ' + e.message) }
+  const items = (data.vulnerabilities || [])
+    .map(v => mapNvdCve(v.cve))
+    .filter(Boolean)
+    .sort((a, b) => new Date(b.modified || b.published) - new Date(a.modified || a.published))
+    .slice(0, n)
+  return { items, total: data.totalResults ?? items.length, source: 'NVD', note: 'CVEs modified in the last 7 days (NVD, no API key).' }
+})
+
 // ---------- state ----------
 // Once per report per day, tell managers and the assignee about SLA breaches.
 async function escalate(reports, rules, members) {
   const today = now().slice(0, 10)
-  const overdue = reports.filter(r => {
+  const nowMs = Date.now()
+  const dueOf = (r) => {
     const rl = rules[r.project_id]
-    if (!rl.escalateOverdue || CLOSED_SET.includes(r.status) || r.status === 'Draft') return false
-    return new Date(r.created_at).getTime() + (rl.sla[r.severity] ?? 30) * 864e5 < Date.now()
+    const created = new Date(r.created_at).getTime()
+    const sla = rl?.sla?.[r.severity] ?? 30
+    return rl?.businessDaysSla ? addBusinessDays(created, sla) : created + sla * 864e5
+  }
+  const active = reports.filter(r => !CLOSED_SET.includes(r.status) && r.status !== 'Draft')
+  const overdue = active.filter(r => rules[r.project_id]?.escalateOverdue && dueOf(r) < nowMs)
+  const dueSoon = active.filter(r => {
+    const rl = rules[r.project_id]
+    if (!rl?.slaWarn || !(Number(rl.slaWarnDays) > 0)) return false
+    const left = dueOf(r) - nowMs
+    return left >= 0 && left <= rl.slaWarnDays * 864e5
   })
-  if (!overdue.length) return
-  const fresh = await q(T('sla_log').upsert(overdue.map(r => ({ report_id: r.id, day: today })), { onConflict: 'report_id,day', ignoreDuplicates: true }).select())
+  // Fixed findings nobody has retested yet: remind the reporter and assignee.
+  const staleFixed = reports.filter(r => {
+    const rl = rules[r.project_id]
+    if (r.status !== 'Fixed' || !(Number(rl?.staleFixedWarnDays) > 0) || !r.fix?.at) return false
+    return nowMs - new Date(r.fix.at).getTime() > rl.staleFixedWarnDays * 864e5
+  })
+  const candidates = [
+    ...overdue.map(r => ({ r, warn: false })),
+    ...dueSoon.map(r => ({ r, warn: true })),
+    ...staleFixed.map(r => ({ r, warn: false, stale: true }))
+  ]
+  if (!candidates.length) return
+  const fresh = await q(T('sla_log').upsert(candidates.map(({ r }) => ({ report_id: r.id, day: today })), { onConflict: 'report_id,day', ignoreDuplicates: true }).select())
   const ids = new Set(fresh.map(x => x.report_id))
-  await notifyMany(overdue.filter(r => ids.has(r.id)).flatMap(r => {
+  await notifyMany(candidates.filter(({ r }) => ids.has(r.id)).flatMap(({ r, warn, stale }) => {
     const sla = rules[r.project_id].sla[r.severity] ?? 30
-    const managers = members.filter(m => m.project_id === r.project_id && ['Project Manager', 'Owner'].includes(m.role))
+    const managers = members.filter(m => m.project_id === r.project_id && m.status === 'active' && MANAGER_ROLES.includes(m.role))
+    if (stale) {
+      const days = Math.floor((nowMs - new Date(r.fix.at).getTime()) / 864e5)
+      const text = `${r.ref_id} was marked fixed ${days} day(s) ago and is still waiting for retest`
+      return [
+        { userId: r.reporter_id, text, reportId: r.id, kind: 'sla' },
+        ...(r.assignee_id && r.assignee_id !== r.reporter_id ? [{ userId: r.assignee_id, text, reportId: r.id, kind: 'sla' }] : [])
+      ]
+    }
+    const text = warn
+      ? `SLA due soon: ${r.ref_id} (${r.severity}) is due in ${Math.max(0, Math.ceil((dueOf(r) - nowMs) / 864e5))} day(s)`
+      : `SLA overdue: ${r.ref_id} is past its ${sla}-day ${r.severity} SLA`
     return [
-      ...managers.map(m => ({ userId: m.user_id, text: `SLA overdue: ${r.ref_id} is past its ${sla}-day ${r.severity} SLA`, reportId: r.id, kind: 'sla' })),
-      { userId: r.assignee_id, text: `SLA warning: ${r.ref_id} is overdue`, reportId: r.id, kind: 'sla' }
+      ...managers.map(m => ({ userId: m.user_id, text, reportId: r.id, kind: 'sla' })),
+      { userId: r.assignee_id, text: warn ? `SLA warning: ${r.ref_id} is due soon` : `SLA warning: ${r.ref_id} is overdue`, reportId: r.id, kind: 'sla' }
     ]
   }))
+  for (const pid of [...new Set(candidates.filter(({ r }) => ids.has(r.id)).map(({ r }) => r.project_id))]) {
+    const refs = candidates.filter(({ r }) => ids.has(r.id) && r.project_id === pid).map(({ r, warn }) => ({ refId: r.ref_id, severity: r.severity, dueSoon: warn }))
+    void fireWebhooks(pid, 'sla breach', { findings: refs })
+  }
 }
 
 on('GET', '/api/state', async ({ user, profile }) => {
@@ -600,7 +1287,7 @@ on('GET', '/api/state', async ({ user, profile }) => {
   const userIds = [...new Set(members.map(m => m.user_id).concat(user.id))]
   const managePids = mine.filter(m => {
     const perms = m.role === 'custom' ? customRoles.find(c => c.project_id === m.project_id && c.name === m.custom_role)?.perms || [] : ROLE_PERMS[m.role] || []
-    return perms.includes('manage_members')
+    return perms.includes('manage_members') || perms.includes('manage_integrations')
   }).map(m => m.project_id)
 
   const [profiles, invites, myInvites, auditRows, notifications, apiKeys] = await Promise.all([
@@ -623,18 +1310,18 @@ on('GET', '/api/state', async ({ user, profile }) => {
     members: members.map(m => ({ id: m.id, projectId: m.project_id, userId: m.user_id, role: m.role, customRole: m.custom_role, status: m.status })),
     users,
     assets: assets.map(a => ({ id: a.id, projectId: a.project_id, parentId: a.parent_id, name: a.name, type: a.type, url: a.url, env: a.env, ownerId: a.owner_id, criticality: a.criticality, stack: a.stack, scope: a.scope, creds: decrypt(a.creds) })),
-    reports: reports.map(r => ({
+    reports: reports.map(r => { const pd = parseDetails(r.description); return {
       id: r.id, refId: r.ref_id, seq: r.seq, projectId: r.project_id, title: r.title, assetId: r.asset_id,
       endpoint: r.endpoint, type: r.type, cwe: r.cwe, owasp: r.owasp, cve: r.cve, cvss: r.cvss,
       cvssVersion: r.cvss_version, cvssVector: r.cvss_vector, severity: r.severity, status: r.status,
-      description: r.description, impact: r.impact, steps: r.steps, poc: r.poc, remediation: r.remediation,
+      description: pd.clean, details: pd.details, impact: r.impact, steps: r.steps, poc: r.poc, remediation: r.remediation,
       refs: r.refs, tags: r.tags, reporterId: r.reporter_id, assigneeId: r.assignee_id,
       discoveryDate: r.discovery_date, dueDate: r.due_date, fix: r.fix, reval: r.reval,
       closedAt: r.closed_at, createdAt: r.created_at,
       history: hist.filter(h => h.report_id === r.id).map(h => ({ status: h.status, who: h.who, at: h.at })),
       comments: comments.filter(c => c.report_id === r.id).map(c => ({ id: c.id, who: c.who, text: c.text, at: c.created_at })),
       files: files.filter(f => f.report_id === r.id).map(f => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploaded_by, at: f.created_at }))
-    })),
+    } }),
     rules,
     roles: Object.fromEntries(pids.map(pid => [pid, customRoles.filter(c => c.project_id === pid).map(c => ({ id: c.id, name: c.name, perms: c.perms }))])),
     invites: invites.map(invite).concat(myInvites.map(i => ({ ...invite(i), forMe: true }))),
@@ -650,16 +1337,31 @@ const json = (body, status = 200) => Response.json(body, { status, headers: { 'C
 
 export async function handleApi(request) {
   try {
-    const path = new URL(request.url).pathname.replace(/\/$/, '')
+    const urlObj = new URL(request.url)
+    const path = urlObj.pathname.replace(/\/$/, '')
     let params
     const route = routes.find(r => r.method === request.method && (params = r.regex.exec(path)))
     if (!route) return json({ error: 'Not found' }, 404)
 
     const token = (request.headers.get('authorization') || '').replace(/^Bearer /, '')
     if (!token) return json({ error: 'Sign in required' }, 401)
+    // Two ways in: a user's session token, or a project API key (mtg_…).
     // getUser asks the auth server, so revoked sessions are refused.
-    const { data, error } = await supabaseAdmin.auth.getUser(token)
-    if (error || !data.user) return json({ error: 'Sign in required' }, 401)
+    // An API key acts as its creator, but only inside its own project.
+    let authUser, keyProject = null, keyProfile = null
+    if (token.startsWith('mtg_')) {
+      const key = await one(T('api_keys').select('*').eq('token_hash', sha256(token)))
+      if (!key) return json({ error: 'Invalid API key' }, 401)
+      if ((await rulesFor(key.project_id)).allowApiKeys === false) return json({ error: 'API keys are disabled for this project' }, 403)
+      keyProfile = await one(T('profiles').select('*').eq('id', key.created_by))
+      if (!keyProfile) return json({ error: 'Invalid API key' }, 401)
+      authUser = { id: key.created_by, email: keyProfile.email }
+      keyProject = key.project_id
+    } else {
+      const { data, error } = await supabaseAdmin.auth.getUser(token)
+      if (error || !data.user) return json({ error: 'Sign in required' }, 401)
+      authUser = data.user
+    }
 
     let body = {}
     if (['POST', 'PATCH', 'DELETE'].includes(request.method)) {
@@ -667,9 +1369,41 @@ export async function handleApi(request) {
       if (text.length > 4_000_000) return json({ error: 'Request is too large' }, 413)
       try { body = JSON.parse(text || '{}') || {} } catch { return json({ error: 'Invalid request' }, 400) }
     }
-    const profile = await ensureProfile(data.user)
+    const profile = keyProfile || (await ensureProfile(authUser))
     const params_ = Object.fromEntries(Object.entries(params.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)]))
-    const out = await route.handler({ user: data.user, profile, token, params: params_, body })
+
+    const projectOfRef = async (ref) =>
+      (await one(T('reports').select('project_id').eq('id', ref)))?.project_id ||
+      (await one(T('reports').select('project_id').eq('ref_id', ref)))?.project_id || null
+    const projectOfId = async (table, id) => (await one(T(table).select('project_id').eq('id', id)))?.project_id || null
+
+    // API keys stay inside their project and out of account-level endpoints.
+    if (keyProject) {
+      if (path === '/api/state' || path === '/api/me' || path.startsWith('/api/me/') || path.startsWith('/api/auth/'))
+        return json({ error: 'API keys cannot use account endpoints — use the project endpoints' }, 403)
+      let targetPid = params_.pid || null
+      if (!targetPid && params_.ref) targetPid = await projectOfRef(params_.ref)
+      if (!targetPid && params_.id && path.startsWith('/api/files/')) targetPid = await projectOfId('files', params_.id)
+      if (!targetPid && params_.id && path.startsWith('/api/members/')) targetPid = await projectOfId('members', params_.id)
+      if (!targetPid && params_.id && path.startsWith('/api/keys/')) targetPid = await projectOfId('api_keys', params_.id)
+      if (!targetPid && params_.id && path.startsWith('/api/webhooks/')) targetPid = await projectOfId('webhooks', params_.id)
+      if (!targetPid && params_.id && path.startsWith('/api/assets/')) targetPid = await projectOfId('assets', params_.id)
+      if (!targetPid && path === '/api/webhooks' && request.method === 'POST') targetPid = String(body.projectId || '') || null
+      if (targetPid && targetPid !== keyProject) return json({ error: 'This API key belongs to a different project' }, 403)
+    }
+
+    // Archived projects are read-only (except rules/members admin, which stay open
+    // so a manager can unarchive). Checked here once instead of in every handler.
+    if (['POST', 'PATCH', 'DELETE'].includes(request.method)) {
+      let apid = (params_.pid && /(assets|reports)$/.test(path)) ? params_.pid : null
+      if (!apid && params_.ref) apid = await projectOfRef(params_.ref)
+      if (!apid && params_.id && path.startsWith('/api/files/')) apid = await projectOfId('files', params_.id)
+      if (!apid && params_.id && path.startsWith('/api/assets/')) apid = await projectOfId('assets', params_.id)
+      if (apid && (await rulesFor(apid)).admin?.archived)
+        return json({ error: 'This project is archived — a manager can unarchive it in Project settings' }, 403)
+    }
+
+    const out = await route.handler({ user: authUser, profile, token, params: params_, body, url: urlObj })
     return out instanceof Response ? out : json(out)
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.message }, e.status)
