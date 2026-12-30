@@ -278,6 +278,17 @@ body[data-density=compact] label{margin-bottom:7px}
 .btnlink:hover{border-color:var(--lil);text-decoration:none}
 .btnlink.pri{background:#fff;color:#000;border-color:#fff}
 .btnlink.pri:hover{background:var(--lime);border-color:var(--lime)}
+.btnlink.on{border-color:var(--pur)}
+.head-search{width:140px}
+/* Guide "On this page" for narrow screens (the right rail hides under 1180px) */
+.guide-toc-mobile{display:none;border:1px solid var(--line);background:var(--card);border-radius:14px;padding:11px 14px;margin-bottom:18px}
+.guide-toc-mobile summary{cursor:pointer;font-weight:600;font-size:13.5px;color:var(--txt)}
+.guide-toc-mobile nav{margin-top:8px}
+.guide-toc-mobile .guide-toc-link{border-left:none;padding-left:6px}
+.guide-toc-mobile .guide-toc-link.lvl3{padding-left:20px}
+@media(max-width:1180px){
+  .guide-toc-mobile{display:block}
+}
 /* Clickable KPI cards become real buttons */
 button.kpi{text-align:left;width:100%}
 button.kpi:hover{border-color:var(--lil)}
@@ -318,10 +329,10 @@ button.kpi:hover{border-color:var(--lil)}
 @media(max-width:640px){
   #root{padding:10px}
   header.top{gap:8px;margin-bottom:16px}
-  header.top nav{order:3;flex-basis:100%;justify-content:flex-start;flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
-  header.top nav::-webkit-scrollbar{display:none}
-  header.top nav button{flex:0 0 auto}
-  header.top .right input{display:none}
+  header.top nav{order:3;flex-basis:100%;justify-content:flex-start;flex-wrap:wrap}
+  header.top nav button,header.top nav .btnlink{flex:0 0 auto}
+  header.top .right{gap:6px}
+  header.top .right .head-search{width:104px}
   .hero{margin:4vh auto 20px}
   .hero h1{font-size:31px;line-height:1.15}
   .hero .sub{font-size:14.5px}

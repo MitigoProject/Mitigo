@@ -9,8 +9,29 @@ function Header() {
   const { user, unread, nav, route } = ctx
   const [open, setOpen] = useState(false)
   useEffect(() => setOpen(false), [route.page])
-  if (!user || !ctx.data || ['login', 'auth'].includes(route.page)) return null
+  if (['login', 'auth'].includes(route.page)) return null
   const on = (p) => route.page === p ? 'on' : ''
+  // Signed out on public pages: always show Sign in / Create account up top.
+  // (Previously these pages had no header at all - Terms and Privacy had no
+  // sign-in path anywhere on the page.)
+  if (!user) {
+    if (!['landing', 'docs', 'terms', 'privacy'].includes(route.page)) return null
+    return (
+      <header className="top">
+        <span className="logo" onClick={() => nav('landing')}>Mitigo</span>
+        <nav>
+          <a className={'btnlink ' + on('docs')} href="/docs">Guide</a>
+          <a className={'btnlink ' + on('terms')} href="/terms">Terms</a>
+          <a className={'btnlink ' + on('privacy')} href="/privacy">Privacy</a>
+        </nav>
+        <div className="right">
+          <a className="btnlink" href="/login">Sign in</a>
+          <a className="btnlink pri" href="/login">Create account</a>
+        </div>
+      </header>
+    )
+  }
+  if (!ctx.data) return null
   return (
     <header className="top">
       <span className="logo" onClick={() => nav('dashboard')}>Mitigo</span>
@@ -23,7 +44,7 @@ function Header() {
         <Btn go="docs" kind={on('docs')}>Docs</Btn>
       </nav>
       <div className="right">
-        <input placeholder="Search" aria-label="Search" style={{ width: 140 }}
+        <input className="head-search" placeholder="Search" aria-label="Search"
           onKeyDown={e => { if (e.key === 'Enter' && e.target.value.trim()) { ctx.searchQ = e.target.value.trim(); nav('search') } }} />
         <Btn go="notifications" title="Inbox">Inbox{unread > 0 ? <span className="pillnum">{unread}</span> : ''}</Btn>
         <button style={{ padding: '4px 8px' }} onClick={() => setOpen(o => !o)} aria-expanded={open} aria-label="Account menu">
