@@ -343,7 +343,8 @@ export default function StoreProvider({ children }) {
       }).then(tok => { if (tok) say('Key created - copy it now, shown once'); return tok })
     },
     revokeApiKey(id) { return run(a => a.del(`/api/keys/${id}`), 'Key revoked') },
-    addWebhook(url, pid, events, format) { return run(a => a.post('/api/webhooks', { url, projectId: pid, events, format: format || 'generic' }), 'Webhook added') },
+    addWebhook(url, pid, events, format, signingSecret) { return run(a => a.post('/api/webhooks', { url, projectId: pid, events, format: format || 'generic', signingSecret: signingSecret || '' }), 'Webhook added') },
+    reactToComment(r, cid, emoji) { return run(a => a.post(`/api/reports/${r.id}/comments/${cid}/react`, { emoji }), null) },
     watchReport(r, watch) { return run(a => a.post(`/api/reports/${r.id}/watch`, { watch }), watch ? 'Watching this report - you will be notified of comments and status changes' : 'Stopped watching this report') },
     removeWebhook(id) { return run(a => a.del(`/api/webhooks/${id}`), 'Webhook removed') },
     testWebhook(id) { return run(a => a.post(`/api/webhooks/${id}/test`, {})) },

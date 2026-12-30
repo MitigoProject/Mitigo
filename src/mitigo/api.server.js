@@ -10,7 +10,8 @@ import { severityOf } from './cvss.js'
 import { addBusinessDays } from './tracker-data.js'
 import { DEFAULT_ACCESS, VISIBILITY_LABELS, accessOf, canViewNonMember, normalizeAccess, publicReportSummary, sameAccess } from './access.js'
 import { outboundUrlProblem, ipIsBlocked, isIpLiteral } from './netguard.js'
-import { encryptText, decryptText, passphraseStrength } from './crypto.server.js'
+import { encryptText, decryptText, passphraseStrength, hmacSha256Hex } from './crypto.server.js'
+import { toggleReaction, normalizeReactions, isAllowedReaction } from './reactions.js'
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status } }
 const fail = (status, message) => { throw new HttpError(status, message) }
@@ -627,6 +628,17 @@ on('POST', '/api/reports/:ref/comments', async ({ user, profile, params, body })
   return { ok: true }
 })
 
+on('POST', '/api/reports/:ref/comments/:cid/react', async ({ user, params, body }) => {
+  const r = await loadReport(params.ref, user.id, 'comment')
+  const emoji = String(body.emoji || '')
+  if (!isAllowedReaction(emoji)) fail(400, 'Unsupported reaction')
+  const c = await one(T('comments').select('*').eq('id', params.cid).eq('report_id', r.id))
+  if (!c) fail(404, 'Comment not found')
+  const reactions = toggleReaction(c.reactions, user.id, emoji)
+  await q(T('comments').update({ reactions }).eq('id', c.id))
+  return { ok: true, reactions }
+})
+
 async function notifyWatchers(r, actorId, text, kind) {
   try {
     const rows = await q(T('report_watchers').select('user_id').eq('report_id', r.id))
@@ -876,13 +888,18 @@ const httpJson = async (url, payload, headers = {}, method = 'POST') => {
   } finally { clearTimeout(timer) }
 }
 
+const webhookSigHeaders = (h, payload) => {
+  if (!h.signing_secret_enc) return {}
+  try { return { 'X-Mitigo-Signature': 'sha256=' + hmacSha256Hex(decrypt(h.signing_secret_enc), JSON.stringify(payload)) } } catch { return {} }
+}
+
 async function deliverWebhook(h, event, data, pid) {
   const payload = buildWebhookPayload(h.format, event, data, { at: now(), projectId: pid })
   const delays = [0, 800, 3200]
   for (let attempt = 0; attempt < delays.length; attempt++) {
     if (delays[attempt]) await new Promise(r => setTimeout(r, delays[attempt]))
     try {
-      const res = await httpJson(h.url, payload)
+      const res = await httpJson(h.url, payload, webhookSigHeaders(h, payload))
       if (res.ok) return true
       if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) return false
     } catch { }
@@ -929,7 +946,7 @@ on('POST', '/api/webhooks', async ({ user, body }) => {
   const events = (Array.isArray(body.events) ? body.events.filter(e => WEBHOOK_EVENTS.includes(e)) : [])
   const format = normalizeWebhookFormat(body.format)
   const id = uid('w')
-  await q(T('webhooks').insert({ id, project_id: pid, url, events: (events.length ? events : ['status change', 'closure']).join(', '), format, created_by: user.id }))
+  await q(T('webhooks').insert({ id, project_id: pid, url, events: (events.length ? events : ['status change', 'closure']).join(', '), format, signing_secret_enc: body.signingSecret ? encrypt(String(body.signingSecret).slice(0, 200)) : '', created_by: user.id }))
   await audit(pid, user.id, 'Added webhook', url.slice(0, 60))
   return { ok: true, id }
 })
@@ -947,7 +964,8 @@ on('POST', '/api/webhooks/:id/test', async ({ user, params }) => {
   const started = Date.now()
   try {
     await assertOutboundUrl(h.url)
-    const res = await httpJson(h.url, buildWebhookPayload(h.format, 'ping', { message: 'Mitigo webhook test from test button' }, { at: now(), projectId: h.project_id }))
+    const pingPayload = buildWebhookPayload(h.format, 'ping', { message: 'Mitigo webhook test from test button' }, { at: now(), projectId: h.project_id })
+    const res = await httpJson(h.url, pingPayload, webhookSigHeaders(h, pingPayload))
     return { ok: res.ok, status: res.status, latencyMs: Date.now() - started, message: res.ok ? `Delivered (HTTP ${res.status}) in ${Date.now() - started} ms` : `Endpoint answered HTTP ${res.status}` }
   } catch (e) {
     const msg = e instanceof HttpError ? e.message : 'Could not reach the endpoint: ' + (e.name === 'AbortError' ? 'timed out after 10 s' : e.message)
@@ -1209,7 +1227,7 @@ const buildBackupPayload = async (user, profile, conn, pids) => {
       invites: invites.map(i => ({ id: i.id, email: i.email, role: i.role, status: i.status, expiresAt: i.expires_at, invitedBy: i.invited_by })),
       audit: await Promise.all(auditRows.map(async a => ({ at: a.created_at, who: a.who, by: await uname(a.who), action: a.action, item: a.item }))),
       apiKeys: (apiKeyRows || []).map(k => ({ id: k.id, name: k.name, prefix: k.prefix, createdAt: k.created_at, lastUsedAt: k.last_used_at, createdBy: k.created_by })),
-      webhooks: (hookRows || []).map(w => ({ id: w.id, url: w.url, events: w.events, format: normalizeWebhookFormat(w.format), createdBy: w.created_by }))
+      webhooks: (hookRows || []).map(w => ({ id: w.id, url: w.url, events: w.events, format: normalizeWebhookFormat(w.format), hasSigningSecret: !!w.signing_secret_enc, createdBy: w.created_by }))
     })
   }
   const myNotifications = await q(T('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(100)).catch(() => [])
@@ -1598,7 +1616,7 @@ on('GET', '/api/state', async ({ user, profile }) => {
       discoveryDate: r.discovery_date, dueDate: r.due_date, fix: r.fix, reval: r.reval,
       closedAt: r.closed_at, createdAt: r.created_at,
       history: hist.filter(h => h.report_id === r.id).map(h => ({ status: h.status, who: h.who, at: h.at })),
-      comments: comments.filter(c => c.report_id === r.id).map(c => ({ id: c.id, who: c.who, text: c.text, at: c.created_at })),
+      comments: comments.filter(c => c.report_id === r.id).map(c => ({ id: c.id, who: c.who, text: c.text, at: c.created_at, reactions: normalizeReactions(c.reactions) })),
       files: files.filter(f => f.report_id === r.id).map(f => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploaded_by, at: f.created_at }))
     } }),
     rules,
@@ -1612,7 +1630,7 @@ on('GET', '/api/state', async ({ user, profile }) => {
     apiKeys,
     
     
-    webhooks: webhooks.filter(w => managePids.includes(w.project_id)).map(w => ({ id: w.id, url: w.url, events: w.events, format: normalizeWebhookFormat(w.format), projectId: w.project_id }))
+    webhooks: webhooks.filter(w => managePids.includes(w.project_id)).map(w => ({ id: w.id, url: w.url, events: w.events, format: normalizeWebhookFormat(w.format), hasSigningSecret: !!w.signing_secret_enc, projectId: w.project_id }))
   }
 })
 

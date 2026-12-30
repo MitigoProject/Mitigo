@@ -82,3 +82,29 @@ export function attentionQueues(reports, rulesFor, userId) {
   ]
   return { groups, total: new Set(groups.flatMap(g => g.rows.map(r => r.id))).size }
 }
+
+export function executiveSummary(reports, rulesFor, now = Date.now()) {
+  const list = (reports || []).filter(r => r && r.status !== 'Draft')
+  const open = list.filter(isOpen)
+  const closedWithDates = list.filter(r => DONE.includes(r.status) && r.closedAt)
+  const mttrDays = closedWithDates.length
+    ? Math.round((closedWithDates.reduce((a, r) => a + (new Date(r.closedAt).getTime() - new Date(r.createdAt).getTime()), 0) / closedWithDates.length / DAY) * 10) / 10
+    : null
+  const since30 = now - 30 * DAY
+  const bySeverity = {}
+  for (const s of SEVS) bySeverity[s] = 0
+  for (const r of open) bySeverity[r.severity] = (bySeverity[r.severity] || 0) + 1
+  const overdue = rulesFor ? open.filter(r => slaDaysLeft(r, rulesFor(r.projectId)).overdue).length : 0
+  const assetCounts = {}
+  for (const r of open) if (r.assetId) assetCounts[r.assetId] = (assetCounts[r.assetId] || 0) + 1
+  return {
+    open: open.length,
+    closedTotal: list.filter(r => DONE.includes(r.status)).length,
+    bySeverity,
+    mttrDays,
+    closedLast30: closedWithDates.filter(r => new Date(r.closedAt).getTime() >= since30).length,
+    newLast30: list.filter(r => new Date(r.createdAt).getTime() >= since30).length,
+    overdue,
+    topAssets: Object.entries(assetCounts).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([assetId, count]) => ({ assetId, count })),
+  }
+}

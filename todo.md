@@ -264,3 +264,125 @@ live-service testing that cannot happen inside this repo.
 
 - [ ] Plans/usage metering, self-serve signup billing (Stripe), org admin console
 - [ ] Compliance mapping packs (SOC 2 / ISO 27001 evidence exports from audit log)
+
+---
+
+## 10. Reporting features to add (reports, exports, executive reporting)
+
+### Report generation and delivery
+
+- [ ] Scheduled email reports (weekly executive digest to stakeholders, PDF attached)
+- [ ] Custom report builder: pick sections (summary, findings table, by-severity, SLA breaches, appendix) and save named templates per project
+- [ ] Board-ready one-page PDF: logo, period-over-period deltas, top risks, trend sparkline
+- [ ] Per-client report branding (logo, accent color, footer) stored per project
+- [ ] Expiring public share links for a single report / project summary (signed URL, view-only, auto-expire)
+- [ ] Evidence bundle download (.zip: PDF + findings CSV + attachments) for auditors
+- [ ] Print stylesheet for the report detail page ("Print report" that actually prints clean)
+
+### Metrics and trend reporting
+
+- [x] Executive summary card (open count, SLA overdue, avg days to close, new vs closed 30d, severity split, hottest assets)
+  *(shipped PR #16 on the Dashboard; util `executiveSummary` in metrics.js)*
+- [ ] MTTR/MTTD trend lines per severity over 12 months (not just averages)
+- [ ] SLA burndown chart (open overdue trend) for PM standups
+- [ ] Asset × severity heatmap (which systems concentrate risk)
+- [ ] CWE / OWASP coverage report (are findings clustered in one weakness class?)
+- [ ] Dormant findings report (open > 180 days, never touched) for cleanup sprints
+- [ ] Retest pass-rate report (how often fixes fail revalidation, by assignee/team)
+- [ ] Cross-project rollup for Owners (all projects combined, filter by client/tag)
+- [ ] Compare periods (this quarter vs last: opened/closed/overdue deltas in export)
+
+### Finding-level reporting quality
+
+- [ ] Report version history view (field-level diff when a finding is edited)
+- [ ] "Copy as Jira ticket" / "Copy as GitHub issue" formatted clipboard export
+- [ ] Markdown lint hints in the editor (missing impact/steps warnings before submit, beyond required-fields)
+- [ ] Screenshot annotation (draw boxes/arrows on evidence images in-browser)
+- [ ] PoC replay checklist template (steps with expected vs actual results)
+
+## 11. Collaboration features to add
+
+- [x] Emoji reactions on comments (👍 ❤️ 👀 🎉, toggle, counts + your state)
+  *(shipped PR #16; migration 0005)*
+- [ ] Threaded comment replies (one level deep, collapsible threads)
+- [ ] @mention groups (@pentesters, @managers) expanding to role members
+- [ ] Presence: "Alice is viewing this finding" avatars via realtime channels
+- [ ] Typing indicators in the comment box (who is writing now)
+- [ ] Internal notes vs client-visible comments flag (two comment channels, permission-gated)
+- [ ] Action items inside comments: checklist lines with owner + done state
+- [ ] Canned responses library (saved comment templates for repeat retest notes)
+- [ ] Inline file preview for images/PDFs/video in the files list (no download needed)
+- [ ] Co-editing awareness: who edited this finding last, and field-level "last edited by" on the report page
+- [ ] Project-wide announcements (Owner/PM broadcast pinned in notification center)
+- [ ] Follow a whole project (watcher for all current + future findings in it)
+- [ ] Digest of watched-item activity (daily rollup instead of per-event pings)
+- [ ] Share-to-Slack/Teams button on a finding (formatted deep link + summary)
+- [ ] Meeting notes attach: link an external doc/meeting recording to a finding
+- [ ] Approval quorum: closure needs N distinct approvers (two-person rule is 1-step today)
+
+## 12. Project advanced settings to add
+
+- [x] Webhook payload signing (HMAC-SHA256 `X-Mitigo-Signature` header, secret encrypted at rest)
+  *(shipped PR #16; migration 0006)*
+- [ ] Webhook replay: resend a past delivery from the UI (delivery log per webhook)
+- [ ] Project archiving: freeze a finished project read-only (mutations blocked server-side, banner in UI, Owner can unfreeze)
+- [ ] Project cloning: copy settings/rules/assets/members to a new project (optionally without reports)
+- [ ] Per-project landing page (Owner chooses Overview / Reports / Kanban as the project home)
+- [ ] Per-project notification quiet windows / maintenance mode (pause SLA clocks + notifications)
+- [ ] API key expiry dates (keys auto-expire; UI warns 7 days before) + per-key scopes beyond project
+- [ ] API key IP allowlist (CIDR list enforced on key auth)
+- [ ] Custom workflow states (rename/add/reorder lifecycle stages per project; today FLOW is fixed)
+- [ ] Mandatory-field matrix per status (e.g. remediation required only at "Fixed")
+- [ ] Auto-close stale drafts (drafts older than N days get deleted/archived with audit entry)
+- [ ] Data retention policies (auto-delete audit rows / files / closed findings after N days)
+- [ ] Project tags/categories + portfolio grouping on the Projects page
+- [ ] Default assignee rules (new findings of severity X on asset Y auto-assign to Z)
+- [ ] SLA calendar with holidays (skip company holidays in business-day mode)
+- [ ] Require 2MB+ evidence for Critical closures (evidence-size rules per severity)
+- [ ] Project-level branding for exports (header logo/text on PDF/CSV preamble)
+
+## 13. User settings to add
+
+- [x] Default landing project ("On sign-in, open" in Settings; falls back to Dashboard if the project is gone)
+  *(shipped PR #16)*
+- [ ] Per-kind email notifications once SMTP exists (today: in-app kinds + quiet hours)
+- [ ] Digest frequency setting (immediate / hourly rollup / daily digest / off per kind)
+- [ ] Watchlist page: all findings I watch across projects in one queue
+- [ ] Saved report filters ("My Criticals", "Overdue assignments") persisted server-side
+- [ ] Display timezone override (profile tz exists; force all dates to render in it)
+- [ ] Compact/comfortable density + font-size preference
+- [ ] Language preference (UI strings; pair with i18n below)
+- [ ] Keyboard shortcuts overlay (press ?) + remappable shortcuts
+- [ ] Profile completeness + avatar (exists) plus working-hours status ("focusing until 15:00" pauses assignment notifications)
+- [ ] Vacation/out-of-office mode: auto-reassign or hold notifications, return-date aware
+- [ ] Self-service data export (GDPR-style download of everything about me) - partially exists via Export everything; make it account-scoped
+- [ ] Self-service account deletion/anonymisation (delete my profile, keep project audit coherent)
+- [ ] Active sessions list + revoke per device (needs sessions table; sign-out-everywhere exists today)
+- [ ] Login history (last sign-ins: time, IP, provider) in Settings
+
+## 14. Major helpful features for people (big-ticket, cross-cutting)
+
+- [ ] **Demo mode / sample project seeder**: one click creates a realistic project (assets, members, findings, SLA states) so new users learn by poking, not by blank screens
+- [ ] **Trash + restore**: soft-delete for reports/projects with a 30-day restore window (today deletes are permanent)
+- [ ] **Editor autosave**: report drafts autosaved to the browser (and server drafts if enabled), restored after a crash/refresh with a "recovered draft" banner
+- [ ] **Global command palette** (exists via header search - extend with actions: "new report", "assign to me", "export")
+- [ ] **Onboarding checklist v2**: role-aware first-run path (Pentester gets template+CVSS tour, Developer gets assignment queue, PM gets SLA setup)
+- [ ] **Accessibility pass**: skip links, focus-visible states, ARIA on tables/menus, screen-reader labels on charts (data tables behind every chart)
+- [ ] **Dark/light + system theme** polish (theme toggle exists; add system-follow + chart legibility in light mode)
+- [ ] **PWA offline mode**: service worker, cached shell, offline comment drafting with sync-on-reconnect (manifest already shipped)
+- [ ] **i18n framework** (string extraction + en first, then hi/es/ar; guide translation pilot)
+- [ ] **In-app changelog** ("What's new" page fed from GUIDE.md) so teams notice shipped features
+- [ ] **In-app feedback**: "Report a bug in Mitigo" creates a finding in a dedicated feedback project (dogfooding)
+- [ ] **Rate-limit transparency**: API center shows your current usage vs limits per bucket
+- [ ] **Bulk import members** (CSV invite) and bulk role changes for Owners of large projects
+- [ ] **Scheduled maintenance announcements** banner (admin-set, dismissible, expiring)
+- [ ] **Status page history** (90-day uptime bars from /api/public/health probes stored server-side)
+
+## 15. Security/compliance hardeners worth adding later
+
+- [ ] Passkeys (WebAuthn) as primary sign-in - needs Supabase project support + device testing
+- [ ] TOTP 2FA with recovery codes (Supabase MFA)
+- [ ] Audit log tamper-evidence: hash-chained audit entries (each row seals the previous)
+- [ ] Field-level encryption for custom fields marked "sensitive" (reuse crypto.server.js patterns)
+- [ ] Download watermarking on exports (exported-by + timestamp in footer)
+- [ ] Project-level audit webhook stream (see section 9 SIEM item)

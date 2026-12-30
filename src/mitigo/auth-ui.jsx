@@ -8,6 +8,13 @@ export const safeNext = (n) =>
   typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') && !n.includes('\\') && !/^\/(login|auth)(\/|\?|$)/.test(n) ? n : ''
 const NEXT_KEY = 'mitigo-next'
 export const rememberNext = (n) => { try { sessionStorage.setItem(NEXT_KEY, safeNext(n)) } catch {} }
+export const homeDestination = (prefs, projectIds, next) => {
+  const kept = safeNext(next)
+  if (kept) return kept
+  const hp = prefs?.homeProjectId
+  if (hp && (projectIds || []).includes(hp)) return '/overview/' + hp
+  return '/dashboard'
+}
 const storedNext = () => { try { return safeNext(sessionStorage.getItem(NEXT_KEY)) } catch { return '' } }
 
 export const Skeleton = ({ label = 'Loading…' }) => (
@@ -84,7 +91,7 @@ export function LoginPage({ next }) {
   useEffect(() => { rememberNext(next) }, [next])
   useEffect(() => {
     if (!ctx.ready || !ctx.user) return
-    router.navigate({ to: ctx.user.onboarded ? safeNext(next) || '/dashboard' : '/onboarding', replace: true })
+    router.navigate({ to: ctx.user.onboarded ? homeDestination(ctx.user.prefs, ctx.projects.map(pr => pr.id), next) : '/onboarding', replace: true })
   }, [ctx.ready, ctx.user])
   useEffect(() => {
     if (wait <= 0) return

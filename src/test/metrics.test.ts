@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attentionQueues, dashboardMetrics } from "../mitigo/metrics.js";
+import { attentionQueues, dashboardMetrics, executiveSummary } from "../mitigo/metrics.js";
 
 const now = Date.parse("2026-12-29T12:00:00Z");
 const daysAgo = (d: number) => new Date(now - d * 864e5).toISOString();
@@ -113,5 +113,37 @@ describe("dashboard attention queues", () => {
     const calm = [FINDING({ id: "ok", severity: "Low", createdAt: ago(1) })];
     const { total } = attentionQueues(calm as never[], rules as never, "me");
     expect(total).toBe(0);
+  });
+});
+
+describe("executiveSummary", () => {
+  const rulesFor = () => ({ sla: { Critical: 3, High: 7, Medium: 30, Low: 90, Info: 0 } });
+  const R = (over: Record<string, unknown>) => ({
+    status: "Reported", severity: "High", assetId: "a1", projectId: "p1",
+    createdAt: daysAgo(40), closedAt: null, ...over,
+  });
+
+  it("summarizes open risk, MTTR, 30-day flow and hottest assets", () => {
+    const reports = [
+      R({ severity: "Critical", createdAt: daysAgo(10) }),
+      R({ severity: "Critical", assetId: "a2", createdAt: daysAgo(2) }),
+      R({ severity: "Low", assetId: "a2", createdAt: daysAgo(5) }),
+      R({ status: "Closed", createdAt: daysAgo(50), closedAt: daysAgo(10) }),
+      R({ status: "Closed", createdAt: daysAgo(90), closedAt: daysAgo(80), severity: "Medium" }),
+      R({ status: "Draft", createdAt: daysAgo(1) }),
+    ];
+    const ex = executiveSummary(reports as never[], rulesFor as never, now);
+    expect(ex.open).toBe(3);
+    expect(ex.bySeverity).toMatchObject({ Critical: 2, Low: 1, High: 0 });
+    expect(ex.mttrDays).toBe(25);
+    expect(ex.closedLast30).toBe(1);
+    expect(ex.newLast30).toBe(3);
+    expect(ex.overdue).toBe(1);
+    expect(ex.topAssets).toEqual([{ assetId: "a2", count: 2 }, { assetId: "a1", count: 1 }]);
+  });
+
+  it("handles empty input", () => {
+    const ex = executiveSummary([], rulesFor as never, now);
+    expect(ex).toMatchObject({ open: 0, mttrDays: null, overdue: 0, topAssets: [] });
   });
 });

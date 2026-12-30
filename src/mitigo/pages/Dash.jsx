@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { useApp, slaDaysLeft, SEVS } from '../store.jsx'
 import { Card, Grid, Btn, Head, Table, SevPill, Chart, Heat, List, heatBuckets, download, refCell } from '../comps.jsx'
 import { Kpi, Donut, HBars, VBars, SEV_COLOR } from '../charts.jsx'
-import { dashboardMetrics, isOpen, attentionQueues } from '../metrics.js'
+import { dashboardMetrics, isOpen, attentionQueues, executiveSummary } from '../metrics.js'
 import { CumulativeChart } from '../tracker-viz.jsx'
 
 
@@ -90,6 +90,7 @@ export function Dashboard() {
     return { label: sev, parts: [{ name: sev, value: Math.round(avg * 10) / 10, color: SEV_COLOR[sev] }] }
   }).filter(Boolean)
 
+  const exec = executiveSummary(scopedReports, ctx.rulesFor)
   const slaLabel = (r) => {
     const s = slaDaysLeft(r, ctx.rulesFor(r.projectId))
     if (['Closed', 'Risk Accepted'].includes(r.status)) return 'Done'
@@ -197,6 +198,22 @@ export function Dashboard() {
       </Section>
 
       <Section title="Risk breakdown">
+        <Card title="Executive summary" sub="open risk at a glance" className="span12">
+          <div className="row" style={{ gap: 18, flexWrap: 'wrap' }}>
+            <span><b style={{ fontSize: 20 }}>{exec.open}</b> <span className="m">open findings</span></span>
+            <span><b style={{ fontSize: 20 }}>{exec.overdue}</b> <span className="m">SLA overdue</span></span>
+            <span><b style={{ fontSize: 20 }}>{exec.mttrDays ?? '-'}</b> <span className="m">avg days to close</span></span>
+            <span><b style={{ fontSize: 20 }}>+{exec.newLast30} / -{exec.closedLast30}</b> <span className="m">new / closed (30d)</span></span>
+          </div>
+          <p style={{ marginTop: 8 }}>
+            {SEVS.map(s => <span key={s} className="p" style={{ marginRight: 6 }}>{s}: {exec.bySeverity[s] || 0}</span>)}
+          </p>
+          {exec.topAssets.length > 0 && (
+            <p className="m" style={{ fontSize: 12.5, marginTop: 6 }}>
+              Hottest assets: {exec.topAssets.map(a => `${ctx.assets.find(x => x.id === a.assetId)?.name || a.assetId} (${a.count})`).join(' · ')}
+            </p>
+          )}
+        </Card>
         <Card title="SLA health" className="span4">
           {m.open
             ? <Donut caption="on time" center={Math.round((m.onTrack / m.open) * 100) + '%'} items={[
