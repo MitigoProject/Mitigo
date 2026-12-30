@@ -429,6 +429,13 @@ body[data-theme=light] .guide-md pre{background:#17171c}
 .guide-sec-head .guide-sec-caret{margin-left:auto;order:2}
 .guide-sec{margin-bottom:2px}
 .guide-editrow a{color:var(--lil);text-decoration:underline;text-underline-offset:3px}
+.guide a.guide-topic,.guide a.guide-home,.guide a.guide-result,.guide a.guide-toc-link,.guide a.guide-pn-card,.guide a.guide-ext-more{cursor:pointer;text-decoration:none}
+.guide-index-card a{display:block;width:100%;text-align:left;color:var(--mut);font-size:13px;padding:4px 2px;white-space:normal;border-radius:8px;text-decoration:none;cursor:pointer}
+.guide-index-card a:hover{color:var(--lil);background:var(--chip)}
+.guide-toc-box a{display:block;padding:3px 0;color:var(--lil);font-size:12.5px;text-align:left;white-space:normal;text-decoration:none;cursor:pointer}
+.guide-toc-box a:hover{text-decoration:underline}
+.guide a.guide-crumb-link{text-decoration:none;cursor:pointer}
+.guide a.guide-crumb-link:hover{text-decoration:underline}
 @media(min-width:1024px){.guide-side .guide-search{display:none}.guide-count{display:none}}
 @media(max-width:1023px){.guide-hsearch{display:none}}
 
@@ -563,7 +570,7 @@ button.kpi{text-align:left;width:100%;cursor:pointer;font:inherit;color:inherit}
 /* Landing page v2 (centered pill-nav hero redesign) */
 .lp2 { --muted:#8e8e8e; --nav-text:#2e2e2e; --pill-dark:#28282a; --sign-in-text:#c8c8c8; --nav-shadow:0 4px 14px rgba(0,0,0,.16); --trust-bg:#28282a; --trust-border:rgba(255,255,255,.4); --trust-text:#c4c2c3; color:#fff; background:#000; font-family:'Nohemi',system-ui,sans-serif; }
 .lp2-hero { position:relative; height:100svh; min-height:600px; overflow:hidden; display:flex; flex-direction:column; padding:clamp(16px,2.4vh,28px) clamp(14px,3vw,32px); }
-.lp2-bg { position:absolute; inset:0; background:radial-gradient(1000px 560px at 50% -10%, rgba(255,255,255,.12), transparent 60%), radial-gradient(800px 600px at 8% 108%, rgba(59,130,246,.18), transparent 60%), radial-gradient(800px 600px at 92% 108%, rgba(34,211,238,.14), transparent 60%), linear-gradient(180deg,#070708,#000); }
+.lp2-bg { position:absolute; inset:0; background:linear-gradient(180deg, rgba(3,3,5,.58), rgba(3,3,5,.66) 52%, rgba(0,0,0,.9)), radial-gradient(1000px 560px at 50% -10%, rgba(255,255,255,.10), transparent 60%), radial-gradient(800px 600px at 8% 108%, rgba(59,130,246,.14), transparent 60%), radial-gradient(800px 600px at 92% 108%, rgba(34,211,238,.10), transparent 60%), url('/night-sky.jpg') center 42% / cover no-repeat, #000; }
 .lp2-bg::after { content:""; position:absolute; inset:0; background:radial-gradient(620px 420px at 50% 44%, rgba(255,255,255,.05), transparent 70%); }
 .lp2-header { position:relative; z-index:5; flex-shrink:0; display:flex; align-items:center; justify-content:center; width:100%; max-width:840px; margin:0 auto; gap:clamp(14px,2vw,24px); animation:lp2-slideDown .7s cubic-bezier(.22,1,.36,1) both; }
 .lp2-logo { width:clamp(40px,4.4vw,46px); height:clamp(40px,4.4vw,46px); border-radius:50%; background:#fff; box-shadow:var(--nav-shadow); display:grid; place-items:center; flex-shrink:0; transition:transform .3s; color:#000; text-decoration:none; }

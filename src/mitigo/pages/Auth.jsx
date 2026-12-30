@@ -161,7 +161,7 @@ export function Landing() {
               <span>Verified Closed.</span>
             </h1>
             <p className="lp2-sub lp2-anim" style={{ '--d': '.28s' }}>
-              Mitigo tracks every vulnerability from first report to verified closure — triage, fixes, retests
+              Mitigo tracks every vulnerability from first report to verified closure, with triage, fixes, retests
               and approvals kept moving against SLA, with evidence and a hash-chained audit trail.
             </p>
             <div className="lp2-ctas lp2-anim" style={{ '--d': '.4s' }}>
@@ -172,7 +172,7 @@ export function Landing() {
             </div>
             {!ctx.user && (
               <p className="lp2-note lp2-anim" style={{ '--d': '.48s' }}>
-                New to Mitigo? <a href="/login">Create an account</a> — or explore instantly as a guest.
+                New to Mitigo? <a href="/login">Create an account</a>, or explore instantly as a guest.
               </p>
             )}
           </div>
