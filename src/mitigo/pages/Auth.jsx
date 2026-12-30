@@ -53,7 +53,7 @@ export function Landing() {
         <div className="row" style={{ justifyContent: 'center' }}>
           {ctx.user
             ? <a className="btnlink cta" href="/dashboard">Open dashboard</a>
-            : <><a className="btnlink cta" href="/login">Create an account</a><a className="btnlink" href="/login">Sign in</a></>}
+            : <><a className="btnlink cta" href="/login">Create an account</a><a className="btnlink" href="/login">Sign in</a><a className="btnlink" href="/login">Continue as guest</a></>}
           <a className="btnlink" href="/docs">Read the guide</a>
         </div>
       </div>

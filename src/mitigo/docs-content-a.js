@@ -164,6 +164,87 @@ Many pages accept an optional project: without one they default to your first pr
 - Enter on a focused table row opens it
 - In Docs, press **/** to focus search, **Esc** to clear
 ` },
+      { slug: 'guest-mode', title: 'Guest mode (no account)', body: `
+Guest mode gives you a full Mitigo workspace **without signing up**: no email, no password, and nothing leaves this browser.
+
+## Start a guest workspace, step by step
+
+1. Open the sign-in page (the home page **Continue as guest** button lands here too)
+2. Optionally type a display name, then click **Continue as guest**
+3. Mitigo creates a workspace and shows your **guest ID** (it looks like GUEST-AB12CD) - save it somewhere safe, it is the only key to this workspace in this browser
+4. After a short first-time profile step you land on the dashboard, and everything works as usual: projects, reports, Markdown writing, CVSS, assets, lifecycle actions, exports
+
+## Where the data lives
+
+Everything is stored in this browser's **local storage** under your guest ID: projects, findings, files, comments, rules, settings and the audit log. Clearing site data, using private browsing, or switching browser or device loses the workspace - a guest ID typed into a different browser starts a fresh, empty workspace there.
+
+## Resume, sign out, erase
+
+- **Resume**: on the sign-in page, paste your guest ID into **Resume with a guest ID**, optionally set the display name again, then click **Resume guest workspace**
+- **Sign out of guest**: keeps the data in this browser; resume any time with the ID
+- **Erase guest data**: Profile page, **Guest workspace** card - permanently deletes the workspace from this browser
+- **Copy guest ID**: the same Profile card has a copy button (the ID itself stays hidden until you tap View)
+
+## Limits to know
+
+- Backup destinations need a real account: payloads are built and sent server-side
+- Invite links, API keys and webhooks created as a guest exist only in this browser; other people cannot join a guest workspace
+- CVE lookup still works (OSV, KEV, NVD and EPSS are public APIs)
+- Storage is capped by your browser (roughly 5 MB), so attach large evidence sparingly and export often
+
+Guest mode is ideal for trying Mitigo, demos and offline drafting. Create a real account when you need sync, teammates or backups.
+` },
+      { slug: 'magic-link-sign-in', title: 'Sign-in options: magic link', body: `
+Email codes and sign-in links let you get in **without remembering a password**. They sit alongside email + password and the Google/Azure buttons on the sign-in page.
+
+## Sign in with a link, step by step
+
+1. On the sign-in page, type your email address
+2. Click **Email me a sign-in link instead**
+3. Open your inbox and click the link Mitigo sent (it expires in about an hour)
+4. Open the link in the **same browser** to finish signing in - you land back in Mitigo, signed in
+5. First time? The link also creates your account; complete the short profile step once
+
+## Good to know
+
+- **Resend**: if the mail is slow, the countdown button on the confirmation screen sends a fresh link
+- **Spam folder**: provider mail sometimes lands there first - check before resending
+- **Expired or already used**: links are single-use; request a new one and click the newest message
+- **Different method on the same email**: if the address already has a password or an OAuth provider, use that method (or sign in with a code, then connect the provider under Settings)
+- **New device**: a link works anywhere the email can be opened, but finish in the browser you started from if the app asks you to
+
+Prefer passwords? Nothing changes: email + password and the provider buttons keep working exactly as before.
+` },
+      { slug: 'install-app', title: 'Install Mitigo as an app', body: `
+Mitigo ships a web app manifest (app name, icon and theme colour), so most browsers offer an **Install** option that pins Mitigo to your home screen or dock in its own window.
+
+## Install it, step by step
+
+Desktop (Chrome or Edge):
+
+1. Open Mitigo and sign in
+2. Click the install icon in the address bar (or open the browser menu and choose **Install Mitigo**)
+3. Confirm - Mitigo now opens from your dock or start menu like a desktop app
+
+Android (Chrome):
+
+1. Open Mitigo and sign in
+2. Open the menu (three dots), then choose **Install app** or **Add to Home screen**
+3. Tap **Install** and launch it from the new Mitigo icon
+
+iPhone and iPad (Safari):
+
+1. Open Mitigo and sign in
+2. Tap **Share**, then **Add to Home Screen**
+3. Tap **Add** - it opens full-screen from the home screen icon
+
+## Honest limits
+
+- There is **no offline mode**: the installed app still needs a connection, and data loads live as usual
+- Signing in works the same inside the installed app - email, password, OAuth and magic link all behave normally
+- A guest workspace lives in the browser profile that created it, so install from the profile you guest in
+- Firefox on desktop has no install prompt; bookmark Mitigo instead
+` },
     ]
   },
   {
@@ -437,6 +518,47 @@ Projects define templates in **Project settings → Project templates**, cloned 
 ## When drafts are off
 
 A project can disable drafts entirely: the button disappears and submissions must be complete. Plan evidence gathering accordingly - the error message names missing fields precisely.
+` },
+      { slug: 'import-findings', title: 'Import findings from SARIF or CSV', body: `
+Bring scanner results in bulk instead of retyping them. The **Import findings** button on the Reports page accepts SARIF and CSV files and creates **draft** reports you triage before publishing.
+
+## Import, step by step
+
+1. Export a SARIF report from your scanner (for example SAST or DAST tooling) or prepare a CSV (columns below)
+2. Open the project Reports page and click **Import findings**
+3. Choose a .sarif, .json or .csv file - parsing happens locally in your browser
+4. Mitigo creates one draft per finding (up to **200 per file** - split bigger exports)
+5. Open each draft, check severity and evidence, then publish through the normal lifecycle
+
+You need permission to create reports in that project. If a create fails partway (for example a required field is missing), drafts created so far stay in place - fix the cause, then re-import the remainder.
+
+## How SARIF maps across
+
+- **Title**: the result message, falling back to the rule description
+- **Severity**: the result security-severity or severity property, or the level (error, warning, note), normalised to Critical, High, Medium, Low or Info
+- **Asset**: file URI plus line number from the first location
+- **CVE**: auto-detected anywhere in the result text
+- **Description**: rule guidance plus the scanner message, tagged with the tool name
+
+## CSV columns it recognises
+
+The first row must be headers (case-insensitive). Recognised names:
+
+| Field | Headers |
+|---|---|
+| Title | title, name, vulnerability, issue, summary |
+| Severity | severity, risk, priority |
+| Description | description, details, impact, evidence, notes |
+| CVE | cve, cve id, vulnerability id, reference |
+| Asset | asset, asset name, host, url, target, endpoint, affected asset |
+
+Severity accepts words (critical, high, medium, low, info) or a CVSS-style number from 0 to 10. Quoted fields are handled, so commas inside descriptions are fine.
+
+## Before you import big batches
+
+- Required-field rules apply on publish, not import, so rough rows become drafts safely
+- Duplicates are **not** merged - de-dupe in the scanner export, or triage drafts into Duplicate afterwards
+- Large evidence still belongs in attachments; imports carry text only
 ` },
     ]
   }

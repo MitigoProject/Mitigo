@@ -221,6 +221,44 @@ Fixed findings waiting for retest longer than the configured days (default off; 
 
 SLA notifications are the exception that pierces personal quiet hours - by design, since deadlines do not care about sleep schedules. Everything else waits.
 ` },
+      { slug: 'watching-reports', title: 'Watching a report', body: `
+Some reports matter to more people than their reporter and assignee - a QA lead tracking a nasty regression, a client contact awaiting a fix. **Watch** adds you to that report's notifications without assigning you anything.
+
+## Watch or unwatch, step by step
+
+1. Open the report
+2. Click **Watch** in the report actions - it switches to **Watching** and saves immediately
+3. You now get an in-app notification for **new comments** and **status changes** on that report
+4. Click **Watching** again to stop watching; no confirmation, no fuss
+
+## How notifications stack up
+
+- Your own actions never notify you, and the reporter and assignee already receive their own notifications - watchers are the extra audience, not a replacement
+- Watch notifications follow the same personal settings as everything else (notification kinds, quiet hours - see the Personal settings topics)
+- Watching is per person and per report; there is no project-wide watch switch
+- In guest mode, watching works inside the browser workspace exactly like comments and statuses
+
+Use watch for escalations you are advising on, findings you reported that someone else now owns, and anything going to retest where you want first sight of the verdict.
+` },
+      { slug: 'comment-reactions', title: 'Reactions on comments', body: `
+A comment thread does not always need another comment. Reactions give instant, low-noise signals under any Developer chat message.
+
+## React, step by step
+
+1. Open a report and find the **Developer chat**
+2. Tap **+ emoji** under a comment to add your reaction, or tap an existing emoji chip to toggle yours on or off
+3. Four emojis are allowed: thumbs-up (agreed), heart (thanks), eyes (seen), party (fixed or celebrating)
+4. Chips show the count per emoji and highlight when **your** reaction is included; tap again to undo
+
+## Rules
+
+- One reaction per emoji per person (tapping toggles it on or off) - counts are people, not taps
+- You need the **comment** permission on the project; reactions ride the same protections as comments
+- Reactions are also available to API clients: POST to the comment react endpoint with {emoji}
+- They never trigger notifications - pure signal, no inbox cost
+
+Eyes means seen it - pair it with a comment when action is still needed. Party on the fix comment is how the thread says done without reopening chat. Reactions also work in guest workspaces, inside the browser.
+` },
     ]
   },
   {
@@ -507,6 +545,10 @@ Beyond members, every project decides **who else can see it** and **how sensitiv
 - **Members only** (default): only people invited to the project. This is the classic behaviour, unchanged.
 - **Any signed-in user**: anyone with a Mitigo account can open a read-only summary. Handy for internal transparency across teams.
 - **Anyone (public)**: listed in the public API (/api/public/projects) as sanitized summaries. Anonymous visitors can read it read-only via the API; no full project page is published.
+
+## Guest access
+
+When visibility is **Anyone (public)**, a checkbox appears: **Allow guests (no account) to view this public project**. Guests use a browser-local workspace with no Mitigo account (see the guest mode topic in Getting started). With the box ticked, guest viewers are allowed readers of the public summary; unticked - or at any stricter visibility - guests get the same not-found response as anonymous visitors. Real accounts are unaffected either way: this switch only governs the no-account audience. Changing it needs the same Change project settings permission as the rest of this card.
 
 ## Confidentiality
 

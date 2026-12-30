@@ -6,6 +6,7 @@
 
 
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import '@fontsource-variable/inter'
 import { useApp } from './store.jsx'
 import { renderMarkdown } from './markdown.js'
 import { DOCS_A } from './docs-content-a.js'

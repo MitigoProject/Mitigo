@@ -82,10 +82,10 @@ export function accessSummary(access) {
   if (a.visibility === "private")
     return `${VISIBILITY_LABELS.private} - only project members can see this project`;
   if (a.visibility === "signed_in")
-    return "Any signed-in Mitigo user can view it read-only";
+    return "Any signed-in Mitigo user can view it read-only - guests and anonymous visitors cannot";
   return a.guestAccess
-    ? "Anyone on the internet can view it read-only, no account needed"
-    : "Anyone with a Mitigo account can view it read-only";
+    ? "Anyone on the internet can view it read-only, including guests with no account"
+    : "Anyone with a Mitigo account can view it read-only - guests and anonymous visitors cannot";
 }
 
 

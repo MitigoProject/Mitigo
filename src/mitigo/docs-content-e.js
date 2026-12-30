@@ -194,6 +194,81 @@ State reads page internally at 1,000 rows; audit API exposes limit (max 10,000) 
 
 Additive forever: fields are added, names are stable, backup payloads carry a version field for your parsers.
 ` },
+      { slug: 'webhook-formats', title: 'Webhook formats: Slack, Teams, Discord', body: `
+Mitigo can shape each webhook delivery for the tool on the receiving end, so channel posts render natively instead of raw JSON. The format is chosen **per webhook**, at creation time.
+
+## Add a formatted webhook, step by step
+
+1. Open Settings for the project and find the webhooks card
+2. Paste the target URL: a Slack incoming-webhook URL, a Microsoft Teams channel webhook, or a Discord channel webhook
+3. Set **Payload format**: Generic JSON, Slack incoming webhook, Microsoft Teams webhook, or Discord webhook
+4. Choose the events (status change, closure, report created, comment, sla breach)
+5. Click **Add webhook**, then **Test** to send a sample delivery and confirm it renders
+
+## What each format sends
+
+- **Generic JSON**: {tool, event, at, projectId, data} - the full payload for your own automation
+- **Slack**: a text summary plus Block Kit blocks (bold summary line, event and timestamp context)
+- **Teams**: an Office 365 MessageCard with summary text and the Mitigo purple theme colour
+- **Discord**: message content plus an embed (title, description, colour, timestamp)
+
+## Delivery behaviour
+
+- Up to **3 attempts** per delivery (immediately, then after about 0.8s and 3.2s)
+- Client errors (4xx) stop retries, except 408 and 429 which do retry; 5xx and network errors retry
+- URLs are checked before sending - private or internal addresses are rejected by design, so point hooks at public HTTPS endpoints
+- The summary line always reads the same way (event, reference, severity, optional message), whatever the wrapper format
+` },
+      { slug: 'webhook-signing', title: 'Signing webhooks (HMAC)', body: `
+A signed webhook proves the delivery really came from your Mitigo server - nobody can forge a plausible payload to your receiver. Mitigo adds an **X-Mitigo-Signature** header when a webhook has a signing secret.
+
+## Turn signing on, step by step
+
+1. Generate a long random secret, for example with the openssl command on any shell (openssl rand -hex 32 gives 64 hex characters)
+2. When adding the webhook, fill the **Signing secret (optional)** password field - the value is never shown again
+3. The webhook list marks it **signed**; Mitigo stores the secret encrypted (see the encryption guide topic)
+4. Deliveries - including the **Test** button - now carry an \`X-Mitigo-Signature: sha256=...\` header
+
+## Verify on your receiver
+
+Compute HMAC-SHA256 over the **raw request body bytes** with the shared secret and compare in constant time:
+
+\`\`\`js
+import crypto from 'node:crypto'
+
+// SECRET is your shared signing secret; rawBody is the untouched request body
+const expected = 'sha256=' + crypto.createHmac('sha256', SECRET).update(rawBody).digest('hex')
+const got = req.headers['x-mitigo-signature'] || ''
+const ok = got.length === expected.length && crypto.timingSafeEqual(Buffer.from(got), Buffer.from(expected))
+if (!ok) return res.status(401).end('bad signature')
+\`\`\`
+
+rawBody must be the untouched bytes - read the stream before any JSON parsing, or use your framework raw-body option. Re-serialising parsed JSON will not match.
+
+## Rotating the secret
+
+There is no reveal or copy of a stored secret, by design: delete the webhook, re-add it with the new secret, and update the receiver with the same value. Leave the field empty to deliver unsigned, exactly as before.
+` },
+      { slug: 'status-page', title: 'Public status page (/status)', body: `
+\`/status\` is a login-free page that shows whether your Mitigo instance is healthy right now. Share it in incident comms, pin it in your ops channel, or point an external monitor at the same data.
+
+## Use it
+
+- Open **/status** on your instance - no account, no sign-in
+- It polls the public health endpoint every minute and shows overall status plus per-service bars (response time and uptime percentage)
+- **Refresh now** forces an immediate re-probe
+- Anything red means that check is failing right now; the API Center page (signed in) shows the same probes with more detail
+
+## For monitors and scripts
+
+The page is a thin view over a public JSON endpoint:
+
+\`\`\`bash
+curl https://YOUR-MITIGO-HOST/api/public/health
+\`\`\`
+
+The response carries an overall status (operational or degraded), per-service ok flags with timings and uptime, and a probe timestamp. Alert on degraded or unreachable - and keep the raw responses, they double as incident evidence.
+` },
     ]
   },
   {
@@ -506,6 +581,34 @@ Expect acknowledgement, a fix or mitigation window, and credit in release notes 
 ## Scope discipline
 
 This process is for Mitigo itself. Vulnerabilities in your *assets* belong in findings, not advisories.
+` },
+      { slug: 'encryption-at-rest', title: 'Encryption at rest: protecting secrets', body: `
+Some values in Mitigo must never sit in the database as readable text: webhook signing secrets, backup destination credentials and passphrases, and asset credential notes. The server encrypts them at rest **before** they are stored.
+
+## What is protected
+
+- **Webhook signing secrets** (see the webhook signing guide topic)
+- **Backup connection secrets and passphrases** for VPS, S3 and WebDAV destinations
+- **Asset credentials** - and those are only ever decrypted for members holding the asset permission in the first place
+
+## How it works
+
+Each value is encrypted with AES-256-GCM under a key derived from the server MITIGO_ENCRYPTION_KEY using scrypt (memory-hard, N=32768), with a fresh random salt and IV per value plus an authentication tag - tampering is detected, not silently accepted. Older ciphertexts produced by the previous scheme still decrypt; saving the value again upgrades it to the current format automatically.
+
+## Operator setup, step by step
+
+1. Generate a long key, for example with the openssl command (openssl rand -hex 32 produces 64 hex characters)
+2. Set it as MITIGO_ENCRYPTION_KEY in the server environment and restart
+3. Store a copy **offline**, separately from the server - this is the master secret for everything above
+4. Re-enter any webhook or backup secrets once, so every stored value uses the current format
+
+## If the key is lost or rotated
+
+- **Lost key means lost secrets.** Encrypted values cannot be recovered; re-enter them (webhooks, backup destinations, asset credentials)
+- **Rotation**: set the new key, restart, then re-save each stored secret so it re-encrypts under the new key
+- The server warns at boot if the key is short (under 32 characters) - treat that warning as an error and fix it
+
+Encryption at rest complements TLS (which protects data in transit) and strict permissions (which decide who may ask for a secret at all). It protects the database file itself if a backup or dump walks away.
 ` },
     ]
   }

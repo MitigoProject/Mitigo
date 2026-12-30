@@ -330,6 +330,28 @@ The KEV catalog is cached in server memory for six hours. Other connectors fetch
 
 Open the source record (quick links in the editor) and cite it in References. Yourself > any aggregator.
 ` },
+      { slug: 'epss-scores', title: 'EPSS scores: exploitation prediction', body: `
+CVSS says how **bad** a vulnerability is if exploited. EPSS (Exploit Prediction Scoring System, published by FIRST) estimates how **likely** exploitation is in the next 30 days. Mitigo shows both, for free and with no API key.
+
+## Read the EPSS line
+
+Run a CVE lookup in the report editor (or the API Center lookup) and the result card adds a line like this:
+
+> EPSS: 42.1% predicted exploitation probability (percentile 97.4), scored 2026-12-29
+
+- **Probability**: the model-estimated chance this CVE gets exploited soon, as a percentage
+- **Percentile**: how this CVE ranks against every scored CVE (97.4 means riskier than 97.4% of them)
+- **Scored date**: EPSS republishes daily, so watch the number move over time instead of treating it as fixed
+
+## Use EPSS in triage, step by step
+
+1. Look up the CVE and note CVSS severity **and** EPSS percentile together
+2. **Percentile 90 or higher, or KEV-listed**: treat as urgent even at Medium CVSS - exploitation is likely or already happening
+3. **Low percentile and not in KEV**: normal queue even at High CVSS - patch in the regular cycle and re-check later
+4. Record the reasoning in a comment (for example: KEV-listed with percentile 99 settled it) so the decision stays auditable
+
+EPSS favours vulnerabilities attackers are already reaching for - widely deployed products, public exploit code, ransomware interest. It complements CVSS, exposure and asset criticality; it never replaces them. The same CVE on an internet-facing payment host still outranks a quiet internal one. Mitigo fetches EPSS server-side from FIRST, so lookups need no key of your own.
+` },
     ]
   },
   {
@@ -495,6 +517,65 @@ Ageing, stalls, SLA breaches, retest loops. Audits and deadline marathons.
 ## The meta-rule
 
 If a question involves **who/what**, think graph. **When/how long**, think timeline. **What next**, think board. **Give me the list**, think table. Analytics numbers arbitrate all four.
+` },
+      { slug: 'bulk-triage', title: 'Bulk triage: many reports at once', body: `
+When a scanner dump lands as fifty drafts, fixing them one by one is misery. The Reports table can update many findings in a single pass.
+
+## Bulk-update, step by step
+
+1. Filter the Reports list down to the set you mean to touch (project, status, severity, search text)
+2. Tick the checkbox on each row (clicking the row itself still opens the report)
+3. A bar appears: **N selected**, with **Assign to** and **Severity** dropdowns (both default to No change)
+4. Pick an assignee and/or a severity, then click **Apply to selected**
+5. Read the confirmation: **Bulk update: X ok, Y failed (permissions?)** - fix the failures one by one
+
+## Rules worth knowing
+
+- Each report is updated individually and checked against **your** permissions - you need the assign permission to set assignees, and edit rights for severity
+- Severity changes flow into SLA queues immediately (the new severity deadline applies from now)
+- Assignments notify the new owner per report, exactly like single assignment
+- Nothing is deleted here; for clean-up use lifecycle side-exits (Duplicate, False Positive) per report
+
+## Pair it with filters
+
+Filter first, then tick. The Assignee dropdown offers **Assigned to me** and **Reported by me** queues (see the My queues guide topic), which makes personal clean-up sessions quick.
+` },
+      { slug: 'queue-filters', title: 'My queues: Assigned to me, Reported by me', body: `
+Your two most common questions - what is mine to fix, and what did I report that is still open - have one-click answers in the **Assignee** dropdown on the Reports page.
+
+## Use a queue filter, step by step
+
+1. Open the project Reports page
+2. Set **Assignee** to **Assigned to me** (everything currently assigned to you) or **Reported by me** (everything you filed, whatever its owner)
+3. Stack it with the other filters: status, severity, search text, SLA markers
+4. Clear back to **All assignees** when you want the whole project again
+
+## Picking the right queue
+
+- **Assigned to me**: your work list. Pairs with the Dashboard attention queue and the workload card when you are the bottleneck
+- **Reported by me**: chasing fixes and closures on findings you raised - watch a report (see the Watching a report guide topic) to get pinged on its comments and status changes
+- **A specific person**: hand-over checks - what will land on a colleague while they are away
+
+Filters apply to the current project view; the Dashboard queues already group Assigned to me across projects.
+` },
+      { slug: 'workload-by-assignee', title: 'Workload by assignee', body: `
+The **Workload by assignee** card on the Overview page shows who is carrying the open work, weighted by severity instead of raw counts - five Mediums are not one Critical.
+
+## Read the card
+
+- People are sorted heaviest first (top 8 shown), each with a bar plus **N open (w W)**
+- **w** is the weighted load: Critical counts 5, High 4, Medium 3, Low 2, Info 1 (unknown severities count 3)
+- Drafts are excluded, as are closed-side-exit statuses (Closed, Risk Accepted, Duplicate, False Positive)
+- **Unassigned** appears when open work has no owner - often the real finding of the exercise
+
+## Use it before assigning, step by step
+
+1. Open the project Overview and check the card
+2. Shortlist candidate owners, then compare their **w** values, not just counts
+3. Assign with the heaviest load in mind (single assignment on the report, or bulk triage for many)
+4. Re-check after a sprint or an import: a single Critical import can quietly double someone's load
+
+Counts flatter; weighted load tells the truth about effort and risk. If one person dominates every week, that is a resourcing conversation the card makes hard to dodge.
 ` },
     ]
   }

@@ -1,6 +1,6 @@
 import { downloadFile, api } from '../api.js'
 import { parseImportFile } from '../importers.js'
-import { reactionSummary } from '../reactions.js'
+import { reactionSummary, REACTION_EMOJIS } from '../reactions.js'
 import { DownloadBar } from '../download.jsx'
 import { CvssCalculator } from '../cvss-calculator.jsx'
 import React, { useMemo, useState } from 'react'
@@ -670,7 +670,9 @@ function ReportView({ param }) {
                   {reactionSummary(c.reactions, ctx.user.id).map(x => (
                     <button key={x.emoji} type="button" className={'p' + (x.byMe ? ' on' : '')} onClick={() => ctx.reactToComment(r, c.id, x.emoji)}>{x.emoji} {x.count}</button>
                   ))}
-                  <button type="button" className="p" title="React with thumbs up" onClick={() => ctx.reactToComment(r, c.id, '👍')}>+ 👍</button>
+                  {REACTION_EMOJIS.map(e => (
+                    <button key={e} type="button" className="p" title={`React with ${e}`} onClick={() => ctx.reactToComment(r, c.id, e)}>+ {e}</button>
+                  ))}
                 </div>
               </div>
             ))}
