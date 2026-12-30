@@ -1,6 +1,6 @@
 # Mitigo
 
-[![CI](https://github.com/alham-rizvi/swift-shield-launchpad/actions/workflows/ci.yml/badge.svg)](https://github.com/alham-rizvi/swift-shield-launchpad/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![CI](https://github.com/alham-rizvi/Mitigo/actions/workflows/ci.yml/badge.svg)](https://github.com/alham-rizvi/Mitigo/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 
 **Report, fix, retest, close.** A vulnerability management workspace for
@@ -30,8 +30,8 @@ There is no public project browsing page.
 Requires Node 20+ (22 recommended, see `.nvmrc`).
 
 ```sh
-git clone https://github.com/alham-rizvi/swift-shield-launchpad.git
-cd swift-shield-launchpad
+git clone https://github.com/alham-rizvi/Mitigo.git
+cd Mitigo
 cp .env.example .env     # fill in YOUR OWN Supabase values (never commit .env)
 npm install
 npm run dev              # http://localhost:3000 (or your Vite port)

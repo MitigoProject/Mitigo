@@ -5,7 +5,7 @@ import { useApp } from '../store.jsx'
 import { Card, Btn, F, Sel, Head, Avatar, List } from '../comps.jsx'
 import { buildGraphData } from '../tracker-data.js'
 
-const REPO_URL = 'https://github.com/alham-rizvi/swift-shield-launchpad'
+const REPO_URL = 'https://github.com/alham-rizvi/Mitigo'
 const FORK_URL = REPO_URL + '/fork'
 const ISSUES_URL = REPO_URL + '/issues/new'
 const ISSUES_LIST_URL = REPO_URL + '/issues'

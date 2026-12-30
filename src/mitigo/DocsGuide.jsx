@@ -282,9 +282,9 @@ export function DocsGuide() {
               All external resources in the guide →
             </button>
             <div className="guide-ext-title" style={{ marginTop: 14 }}>Contribute & support</div>
-            <a href="https://github.com/alham-rizvi/swift-shield-launchpad/fork" target="_blank" rel="noopener noreferrer">Contribute: fork on GitHub ↗</a>
-            <a href="https://github.com/alham-rizvi/swift-shield-launchpad/issues/new" target="_blank" rel="noopener noreferrer">Report an issue ↗</a>
-            <a href="https://github.com/alham-rizvi/swift-shield-launchpad/issues" target="_blank" rel="noopener noreferrer">Browse open issues ↗</a>
+            <a href="https://github.com/alham-rizvi/Mitigo/fork" target="_blank" rel="noopener noreferrer">Contribute: fork on GitHub ↗</a>
+            <a href="https://github.com/alham-rizvi/Mitigo/issues/new" target="_blank" rel="noopener noreferrer">Report an issue ↗</a>
+            <a href="https://github.com/alham-rizvi/Mitigo/issues" target="_blank" rel="noopener noreferrer">Browse open issues ↗</a>
             <p className="m" style={{ fontSize: 12, marginTop: 10 }}>
               {FLAT.length} topics across {DOC_SECTIONS.length} sections - including
               troubleshooting for the errors you are most likely to meet.
@@ -376,7 +376,7 @@ export function DocsGuide() {
                 or into the app.</p>
             )}
             <p className="m guide-editrow" style={{ fontSize: 13, marginTop: 22 }}>
-              Guide source lives in the repo (<a href="https://github.com/alham-rizvi/swift-shield-launchpad/tree/main/src/mitigo" target="_blank" rel="noopener noreferrer">docs-content-*.js</a>) - corrections and new topics are welcome via pull request.
+              Guide source lives in the repo (<a href="https://github.com/alham-rizvi/Mitigo/tree/main/src/mitigo" target="_blank" rel="noopener noreferrer">docs-content-*.js</a>) - corrections and new topics are welcome via pull request.
             </p>
           </article>
 

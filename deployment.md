@@ -223,8 +223,8 @@ authorized in the Firebase console.
 ### Clone, configure, run everything
 
 ```bash
-git clone https://github.com/alham-rizvi/swift-shield-launchpad.git
-cd swift-shield-launchpad
+git clone https://github.com/alham-rizvi/Mitigo.git
+cd Mitigo
 
 cp .env.example .env
 # edit .env: paste your Supabase URL, publishable key, project ref and
