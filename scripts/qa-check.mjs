@@ -27,7 +27,7 @@ for (const p of pages) {
 }
 
 // static essentials
-for (const p of ['/robots.txt', '/sitemap.xml', '/humans.txt', '/manifest.webmanifest', '/favicon.svg', '/.well-known/security.txt']) {
+for (const p of ['/robots.txt', '/sitemap.xml', '/humans.txt', '/manifest.webmanifest', '/favicon.ico', '/logo.png', '/.well-known/security.txt']) {
   const r = await fetch(BASE + p)
   if (r.status !== 200) note(true, `STATIC ${p} -> ${r.status}`)
   else console.log(`ok   STATIC ${p} -> 200`)

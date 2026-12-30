@@ -33,7 +33,7 @@ function Header() {
     if (!['terms', 'privacy', 'status', 'share'].includes(route.page)) return null
     return (
       <header className="top">
-        <span className="logo" onClick={() => nav('landing')}>Mitigo</span>
+        <span className="logo" onClick={() => nav('landing')}><img src="/logo.png" alt="" />Mitigo</span>
         <div className="right">
           <a className="btnlink" href="/login">Sign in</a>
           <a className="btnlink cta" href="/login">Create account</a>
@@ -61,7 +61,7 @@ function Header() {
   if (!ctx.data) return null
   return (
     <header className="top">
-      <span className="logo" onClick={() => nav('dashboard')}>Mitigo</span>
+      <span className="logo" onClick={() => nav('dashboard')}><img src="/logo.png" alt="" />Mitigo</span>
       <div className="right">
         <input className="head-search" placeholder="Search" aria-label="Search"
           onKeyDown={e => { if (e.key === 'Enter' && e.target.value.trim()) { ctx.searchQ = e.target.value.trim(); nav('search') } }} />
