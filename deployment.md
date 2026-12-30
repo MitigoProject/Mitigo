@@ -341,3 +341,27 @@ tracked in git was untracked and `.env` is now gitignored; the Firebase build
 reads its config only from `VITE_FIREBASE_*` environment variables (no
 committed project defaults). See `todo.md` for the full operator checklist
 (domain, DNS, dashboard configuration) and the future-feature roadmap.
+
+## Go-live verification
+
+After deploying (any target), run the automated §7 checks against the
+live domain and then walk the manual boxes in order:
+
+```bash
+npm run go-live -- https://yourdomain
+# with an API key:
+npm run go-live -- https://yourdomain --key mtg_xxx --project <project-id> --create-draft
+```
+
+The full runbook - pre-flight (migrations 0000-0009 applied, env,
+Supabase Auth providers/redirects, custom SMTP), every manual box from
+`todo.md` section 7 (OTP inbox+spam, Google/Microsoft sign-in, invite
+end-to-end, API key curl checks, backup destination Run, webhook Test
+at a request bin, Firebase domain test, mobile pass) and rollback
+notes - lives in [`docs/GOLIVE.md`](docs/GOLIVE.md).
+
+Docker images are also published to GHCR on version tags
+(`vX.Y.Z` -> `ghcr.io/alham-rizvi/mitigo:<tag>` and
+`ghcr.io/alham-rizvi/mitigo-firebase:<tag>`) by
+`.github/workflows/docker-publish.yml`; PRs build both images without
+pushing (`.github/workflows/docker-build.yml`).

@@ -1,4 +1,4 @@
-.PHONY: help install dev build build-docker test lint up down logs \
+.PHONY: help install dev build build-docker test lint up down logs go-live \
 	firebase-build firebase-deploy clean
 
 help: ## Show available targets
@@ -40,3 +40,6 @@ firebase-deploy: firebase-build ## Deploy SPA + Firestore rules to Firebase Host
 
 clean: ## Remove build outputs
 	rm -rf .output firebase-app/dist
+
+go-live: ## Run automated go-live checks (make go-live BASE_URL=https://yourdomain [KEY=mtg_... PROJECT=<id>])
+	node scripts/go-live-check.mjs $(BASE_URL) $(if $(KEY),--key $(KEY),) $(if $(PROJECT),--project $(PROJECT) --create-draft,)

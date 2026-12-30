@@ -17,7 +17,17 @@ export default defineConfig({
         client: { files: ["**/server/**"], specifiers: ["server-only"] },
       },
     }),
-    nitro({ preset: "node-server" }),
+    nitro({
+      preset: "node-server",
+      routeRules: {
+        "/**": {
+          headers: {
+            "x-content-type-options": "nosniff",
+            "x-frame-options": "SAMEORIGIN",
+          },
+        },
+      },
+    }),
     viteReact(),
   ],
   resolve: {
