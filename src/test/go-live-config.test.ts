@@ -150,3 +150,32 @@ describe("Firebase Hosting caching (blank-page guard)", () => {
     expect(order.indexOf("**")).toBeLessThan(order.indexOf("**/*.@(js|css)"));
   });
 });
+
+// The Render blueprint must prompt for every env var the server actually
+// reads, or the free deploy boots into guest-only mode and gated routes 500.
+describe("Render blueprint (free UAT, real app)", () => {
+  it("render.yaml declares every env var the server requires", async () => {
+    const yaml = await readFile(resolve(ROOT, "render.yaml"), "utf8");
+    for (const key of [
+      "SUPABASE_URL",
+      "SUPABASE_PUBLISHABLE_KEY", // auth-middleware.ts throws without it
+      "SUPABASE_SERVICE_ROLE_KEY",
+      "MITIGO_ENCRYPTION_KEY",
+      "VITE_SUPABASE_URL",
+      "VITE_SUPABASE_PUBLISHABLE_KEY",
+      "VITE_SUPABASE_PROJECT_ID",
+    ]) {
+      expect(yaml).toMatch(new RegExp(`key:\\s+${key}\\b`));
+    }
+    // never commit a key value into the blueprint
+    expect(yaml).not.toMatch(/sb_secret_|sb_publishable_|eyJ/);
+  });
+
+  it("the blueprint targets the real app (Docker), not the Spark SPA", async () => {
+    const yaml = await readFile(resolve(ROOT, "render.yaml"), "utf8");
+    expect(yaml).toContain("runtime: docker");
+    expect(yaml).toContain("dockerfilePath: ./Dockerfile");
+    expect(yaml).toContain("plan: free");
+    expect(yaml).toContain("healthCheckPath: /api/public/health");
+  });
+});
