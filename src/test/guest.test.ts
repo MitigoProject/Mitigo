@@ -145,3 +145,83 @@ describe("guest workspace (localStorage engine)", () => {
     expect(await guestRequest("GET", "/api/me/connections")).toEqual({ connections: [] });
   });
 });
+
+describe("guest project access & confidentiality", () => {
+  it("defaults to members-only and lists only guest-accessible public projects", async () => {
+    createGuestSession("Sam");
+    const proj = await guestRequest("POST", "/api/projects", {
+      name: "Alpha",
+      description: "demo",
+    });
+    const pid = proj.id;
+
+    let pub = await guestRequest("GET", "/api/public/projects");
+    expect(pub.projects).toEqual([]);
+
+    await guestRequest("PATCH", `/api/projects/${pid}/rules`, {
+      access: { visibility: "public", guestAccess: true, confidentiality: "public" },
+    });
+    pub = await guestRequest("GET", "/api/public/projects");
+    expect(pub.projects).toHaveLength(1);
+    expect(pub.projects[0]).toMatchObject({
+      id: pid,
+      name: "Alpha",
+      guestAccess: true,
+      visibility: "public",
+    });
+
+    const detail = await guestRequest("GET", `/api/public/projects/${pid}`);
+    expect(detail.project.name).toBe("Alpha");
+
+    // Confidential forces visibility back to private everywhere.
+    await guestRequest("PATCH", `/api/projects/${pid}/rules`, {
+      access: { visibility: "public", guestAccess: true, confidentiality: "confidential" },
+    });
+    const st = await guestRequest("GET", "/api/state");
+    expect(st.rules[pid].access).toEqual({
+      visibility: "private",
+      guestAccess: false,
+      confidentiality: "confidential",
+    });
+    pub = await guestRequest("GET", "/api/public/projects");
+    expect(pub.projects).toEqual([]);
+    await expect(guestRequest("GET", `/api/public/projects/${pid}`)).rejects.toThrow(/not found/i);
+  });
+
+  it("public detail hides evidence fields", async () => {
+    createGuestSession("Sam");
+    const proj = await guestRequest("POST", "/api/projects", { name: "Alpha" });
+    const pid = proj.id;
+    await guestRequest("PATCH", `/api/projects/${pid}/rules`, {
+      access: { visibility: "public", guestAccess: true, confidentiality: "public" },
+    });
+    await guestRequest("POST", `/api/projects/${pid}/reports`, {
+      title: "SQL injection",
+      severity: "High",
+      impact: "Data leak",
+      steps: "1. Send payload",
+      poc: "GET /x?q=1'",
+      remediation: "Parameterize",
+    });
+    const detail = await guestRequest("GET", `/api/public/projects/${pid}`);
+    expect(detail.reports).toHaveLength(1);
+    expect(detail.reports[0].poc).toBeUndefined();
+    expect(JSON.stringify(detail.reports)).not.toContain("payload");
+  });
+
+  it("blocks Owner self-promotion and Owner invites for non-Owners", async () => {
+    createGuestSession("Sam");
+    const proj = await guestRequest("POST", "/api/projects", { name: "Alpha" });
+    const st = await guestRequest("GET", "/api/state");
+    const mine = st.members.find((m) => m.projectId === proj.id);
+    await expect(
+      guestRequest("PATCH", `/api/members/${mine.id}`, { role: "Owner" }),
+    ).rejects.toThrow(/Owner/);
+    await expect(
+      guestRequest("POST", `/api/projects/${proj.id}/invite`, {
+        email: "x@example.com",
+        role: "Owner",
+      }),
+    ).rejects.toThrow(/Owner/);
+  });
+});

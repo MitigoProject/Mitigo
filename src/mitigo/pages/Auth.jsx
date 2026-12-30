@@ -66,7 +66,7 @@ export function Landing() {
         {ctx.user
           ? <a className="btnlink pri" href="/dashboard">Open dashboard</a>
           : <><a className="btnlink pri" href="/login">Create an account</a>{' '}<a className="btnlink" href="/login">Sign in</a></>}
-        {' '}<a className="btnlink" href="/docs">Read the guide</a>{' '}<a className="btnlink" href="/login">Continue as guest</a>
+        {' '}<a className="btnlink" href="/docs">Read the guide</a>{' '}<a className="btnlink" href="/login">Continue as guest</a>{' '}<a className="btnlink" href="/public">Explore public projects</a>
       </div>
 
       <Grid>
@@ -190,7 +190,7 @@ export function Landing() {
         <div className="contrib-card">
           <h3>Read the guide</h3>
           <p>
-            <strong>130 topics</strong> across 14 sections: getting started, CVSS, CVE connectors, roles, backups,
+            <strong>131 topics</strong> across 14 sections: getting started, CVSS, CVE connectors, roles, backups,
             the API - plus a troubleshooting section that decodes the errors you are most likely to meet.
           </p>
           <div className="row">

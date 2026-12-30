@@ -3,6 +3,7 @@ import React, { useState } from 'react'
 import { useApp, PERMS, PERM_LABELS, BUILTIN_ROLES, ROLE_DESCS } from '../store.jsx'
 import { AdvancedUserCard, BackupConnectionsCard, DeveloperCard, ExportEverythingCard } from '../advanced.jsx'
 import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, ChkOne, download, Empty, Modal, Avatar, refCell } from '../comps.jsx'
+import { ACCESS_VISIBILITIES, CONFIDENTIALITIES, CONFIDENTIALITY_LABELS, VISIBILITY_LABELS, accessSummary, normalizeAccess } from '../access.js'
 import { fileToB64 } from '../api.js'
 import { Denied, NotFound } from './Work.jsx'
 import { DownloadBar } from '../download.jsx'
@@ -127,6 +128,48 @@ function CustomRoleEditor({ pid, role }) {
   )
 }
 
+// Who can see this project beyond its members, and how sensitive it is.
+// Saved separately from the workflow rules below (changing who can see a
+// project needs the stronger manage_settings permission, enforced server-side).
+function AccessCard({ pid, access }) {
+  const ctx = useApp()
+  const [acc, setAcc] = useState(() => normalizeAccess(access))
+  const canChange = ctx.can('manage_settings', pid)
+  const set = (k) => (v) => setAcc(o => normalizeAccess({ ...o, [k]: v }))
+  const noEdit = () => {}
+  const eff = normalizeAccess(acc)
+  return (
+    <Card title="Access & confidentiality">
+      <Sel label="Who can see this project" value={acc.visibility} onChange={canChange ? set('visibility') : noEdit}
+        options={ACCESS_VISIBILITIES.map(v => v + '|' + VISIBILITY_LABELS[v])} />
+      <Sel label="Confidentiality" value={acc.confidentiality} onChange={canChange ? set('confidentiality') : noEdit}
+        options={CONFIDENTIALITIES.map(v => v + '|' + CONFIDENTIALITY_LABELS[v])} />
+      {eff.visibility === 'public' ? (
+        <ChkOne label="Allow guests (no account) to view this public project"
+          checked={eff.guestAccess} onChange={canChange ? set('guestAccess') : noEdit} />
+      ) : (
+        <p className="m" style={{ fontSize: 12.5 }}>Guest access applies when visibility is Anyone (public): guests would then see this project read-only with no account.</p>
+      )}
+      <p className="m" style={{ fontSize: 12.5, margin: '8px 0' }}>{accessSummary(acc)}</p>
+      {acc.confidentiality === 'confidential' && (
+        <p className="m" style={{ fontSize: 12.5 }}>Confidential projects stay Members only - the visibility choice is locked, and nothing is ever listed publicly.</p>
+      )}
+      {acc.confidentiality === 'internal' && acc.visibility === 'public' && (
+        <p className="m" style={{ fontSize: 12.5 }}>Internal projects can be visible to signed-in users, but not public - this saves as signed-in only.</p>
+      )}
+      {canChange ? (
+        <Btn kind="pri" onClick={() => ctx.saveRules(pid, { access: normalizeAccess(acc) })}>Save access settings</Btn>
+      ) : (
+        <p className="m" style={{ fontSize: 12.5 }}>Only members with the Change project settings permission can change who can see this project.</p>
+      )}
+      <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+        Non-members never see evidence or credentials: public views hide impact, steps, PoC, remediation, comments,
+        files and asset credential notes, and show team members by name and role only. Members keep full access either way.
+      </p>
+    </Card>
+  )
+}
+
 export function Rules({ param }) {
   const ctx = useApp()
   const pid = param || ctx.projects[0]?.id
@@ -151,6 +194,7 @@ export function Rules({ param }) {
           <Btn kind="pri" onClick={() => ctx.updateProject(pid, basic)}>Save basics</Btn>
           <p className="m" style={{ fontSize: 12, marginTop: 8 }}>The prefix applies to findings created from now on; existing references keep theirs.</p>
         </Card>
+        <AccessCard pid={pid} access={rules.access} />
         {isOwner && (
           <Card title="Ownership">
             <Sel label="Transfer ownership to" value={transferTo} onChange={setTransferTo}
@@ -565,7 +609,7 @@ export function Settings() {
         <Card title="System">
           <List items={[
             'Sign-in: Google, Microsoft or an emailed code - no passwords',
-            'Data: Lovable Cloud database, credential notes encrypted with AES-256-GCM',
+            'Data: managed Postgres database, credential notes encrypted with AES-256-GCM',
             'Live updates: chat, status changes and notifications appear at once',
             'All permissions and workflow rules enforced server-side'
           ]} />
