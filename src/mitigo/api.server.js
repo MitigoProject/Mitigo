@@ -367,7 +367,7 @@ on('POST', '/api/projects/:pid/archive-toggle', async ({ user, params: { pid }, 
 
 on('GET', '/api/projects/:pid/webhooks/:id/deliveries', async ({ user, params: { pid, id } }) => {
   await needAny(['manage_integrations', 'manage_members'], pid, user.id, 'Only integration managers can view webhook deliveries')
-  const rows = await q(T('webhook_deliveries').select('*').eq('webhook_id', id).order('created_at', { ascending: false }).limit(50)).catch(() => [])
+  const rows = await q(T('webhook_deliveries').select('*').eq('webhook_id', id).order('at', { ascending: false }).limit(50)).catch(() => [])
   return { ok: true, deliveries: rows || [] }
 })
 
@@ -482,7 +482,7 @@ on('GET', '/api/public/share/:token', async ({ params }) => {
 
 on('GET', '/api/public/health-history', async () => {
   let rows = []
-  try { rows = await q(T('health_probes').select('*').order('created_at', { ascending: false }).limit(100)) } catch { rows = [] }
+  try { rows = await q(T('health_probes').select('*').order('at', { ascending: false }).limit(100)) } catch { rows = [] }
   const hist = (rows || []).reverse()
   const services = {}
   for (const name of ['database', 'osv', 'nvd']) {

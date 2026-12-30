@@ -47,7 +47,7 @@ create table if not exists public.report_versions (
   ref_id text not null default '', data jsonb not null default '{}'::jsonb, changed_by text not null default '',
   created_at timestamptz not null default now()
 );
-create index if not exists report_versions_report_idx on public.report_versions (report_id, at desc);
+create index if not exists report_versions_report_idx on public.report_versions (report_id, created_at desc);
 create table if not exists public.passkeys (
   id text primary key, user_id text not null, credential_id text not null unique,
   public_key text not null default '', sign_count bigint not null default 0,
