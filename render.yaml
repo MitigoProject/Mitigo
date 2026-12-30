@@ -1,0 +1,23 @@
+# Render Blueprint - free public UAT hosting for Mitigo (main Supabase app).
+# Deploy: https://render.com/deploy?repo=https://github.com/alham-rizvi/Mitigo
+# Free web services spin down after inactivity (cold start ~1 min) - fine for UAT/demos.
+# Env vars below are prompted for at deploy time (sync: false = never committed).
+# For a guest-mode-only demo you may leave Supabase values blank; fill them to
+# connect a real Supabase project (see .env.example / deployment.md).
+services:
+  - type: web
+    name: mitigo-uat
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/public/health
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: MITIGO_ENCRYPTION_KEY
+        sync: false
+      - key: MITIGO_MAIL_FROM
+        sync: false

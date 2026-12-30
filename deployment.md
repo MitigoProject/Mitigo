@@ -365,3 +365,16 @@ Docker images are also published to GHCR on version tags
 `ghcr.io/alham-rizvi/mitigo-firebase:<tag>`) by
 `.github/workflows/docker-publish.yml`; PRs build both images without
 pushing (`.github/workflows/docker-build.yml`).
+
+## Free public UAT (Render)
+
+One-click deploy of the main app on Render's free tier (Docker):
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/alham-rizvi/Mitigo)
+
+1. Merge the branch containing `render.yaml`, then click the button above (or go to render.com -> New -> Blueprint and point it at this repo).
+2. Render reads `render.yaml`, builds the `Dockerfile`, and prompts for the env vars (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `MITIGO_ENCRYPTION_KEY` - generate the last with `openssl rand -hex 32`).
+3. You get a public URL like `https://mitigo-uat.onrender.com`. Free services spin down when idle and cold-start in about a minute; the `/api/public/health` health check keeps Render honest about deploys.
+4. Add `https://mitigo-uat.onrender.com/auth/callback` to Supabase Auth redirect URLs (and set it as the Site URL for a demo-only project).
+
+For a guest-mode-only walkthrough you can leave the Supabase values empty - the app boots in guest mode with data stored in each visitor's browser. Fill them to run the real multi-user app against your Supabase project.
