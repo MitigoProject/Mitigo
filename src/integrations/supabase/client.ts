@@ -54,6 +54,44 @@ function createSupabaseFetch(supabaseUrl: string, supabaseKey: string): typeof f
 }
 
 
+function createStubClient(): ReturnType<typeof createClient> {
+  const notConfigured = () => ({
+    message:
+      'Supabase is not configured on this deployment. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY at build time (see deployment.md), or continue as guest.',
+    status: 503,
+  });
+  const fail = async () => ({ data: { user: null, session: null }, error: notConfigured() });
+  const stubChannel = {
+    on() { return this; },
+    subscribe(cb?: (status: string) => void) { try { cb?.('SUBSCRIBED'); } catch {} return this; },
+    unsubscribe: async () => ({ error: null }),
+  };
+  const queryStub = (): unknown => {
+    const s: Record<string, unknown> = {
+      select: () => s, eq: () => s, neq: () => s, in: () => s, order: () => s, limit: () => s,
+      range: () => s, single: async () => ({ data: null, error: notConfigured() }),
+      maybeSingle: async () => ({ data: null, error: null }),
+      then: (resolve: (v: unknown) => void) => Promise.resolve({ data: null, error: notConfigured() }).then(resolve),
+    };
+    return s;
+  };
+  const stub = {
+    auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
+      getUser: async () => ({ data: { user: null }, error: notConfigured() }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+      signOut: async () => ({ error: null }),
+      signInWithPassword: fail, signUp: fail, signInWithOAuth: fail, signInWithOtp: fail,
+      verifyOtp: fail, exchangeCodeForSession: fail, resetPasswordForEmail: fail,
+      resend: fail, updateUser: fail,
+    },
+    channel: () => stubChannel,
+    removeChannel: async () => {},
+    from: () => queryStub(),
+  };
+  return stub as unknown as ReturnType<typeof createClient>;
+}
+
 function createSupabaseClient() {
   // Use import.meta.env for client-side (Vite build-time replacement)
   // Fall back to process.env for SSR (server-side rendering)
@@ -61,13 +99,12 @@ function createSupabaseClient() {
   const SUPABASE_PUBLISHABLE_KEY = import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY'] || process.env['SUPABASE_PUBLISHABLE_KEY'];
 
   if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
-    const missing = [
-      ...(!SUPABASE_URL ? ['SUPABASE_URL'] : []),
-      ...(!SUPABASE_PUBLISHABLE_KEY ? ['SUPABASE_PUBLISHABLE_KEY'] : []),
-    ];
-    const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Set them in your .env file (see .env.example).`;
-    console.error(`[Supabase] ${message}`);
-    throw new Error(message);
+    // No Supabase configured (e.g. guest-mode UAT/demo build): never throw,
+    // or the whole app dies at boot before guest mode can start. The stub
+    // resolves "no session" so boot falls through to guest mode, and auth
+    // actions return a clear "not configured" error.
+    console.warn('[Supabase] Not configured (missing VITE_SUPABASE_URL/VITE_SUPABASE_PUBLISHABLE_KEY) - stub client active; guest mode works, sign-in disabled.');
+    return createStubClient();
   }
 
   const client = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {

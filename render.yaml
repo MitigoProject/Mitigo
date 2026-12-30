@@ -17,6 +17,10 @@ services:
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
         sync: false
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false
       - key: MITIGO_ENCRYPTION_KEY
         sync: false
       - key: MITIGO_MAIL_FROM

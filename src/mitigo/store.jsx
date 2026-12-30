@@ -99,7 +99,9 @@ export default function StoreProvider({ children }) {
   const boot = async () => {
     setBootError('')
     try {
-      const { data: s } = await supabase.auth.getSession()
+      let authSession = null
+      try { authSession = (await supabase.auth.getSession())?.data?.session || null } catch {}
+      const s = { session: authSession }
       const guest = getGuestSession()
       if (!s.session && !guest) { clear(); setReady(true); return }
       if (s.session) clearGuestSession()
@@ -122,7 +124,8 @@ export default function StoreProvider({ children }) {
     setPeriod(localStorage.getItem('mitigo-period') || 'Month')
     setThemeState(localStorage.getItem('mitigo-theme') || 'Dark')
     boot()
-    const { data: sub } = supabase.auth.onAuthStateChange((event, session) => {
+    let sub = { subscription: { unsubscribe() {} } }
+    try { sub = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') { clear(); return }
       
       if (event === 'SIGNED_IN' && session && session.user.id !== userIdRef.current) {
@@ -130,8 +133,8 @@ export default function StoreProvider({ children }) {
         setReady(false)
         setTimeout(boot, 0)
       }
-    })
-    return () => sub.subscription.unsubscribe()
+    }).data } catch {}
+    return () => { try { sub.subscription.unsubscribe() } catch {} }
   }, [])
 
   

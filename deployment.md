@@ -373,8 +373,10 @@ One-click deploy of the main app on Render's free tier (Docker):
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/alham-rizvi/Mitigo)
 
 1. Merge the branch containing `render.yaml`, then click the button above (or go to render.com -> New -> Blueprint and point it at this repo).
-2. Render reads `render.yaml`, builds the `Dockerfile`, and prompts for the env vars (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `MITIGO_ENCRYPTION_KEY` - generate the last with `openssl rand -hex 32`).
+2. Render reads `render.yaml`, builds the `Dockerfile`, and prompts for the env vars (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `MITIGO_ENCRYPTION_KEY` - generate the last with `openssl rand -hex 32` - plus the build-time `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`, i.e. your Supabase project URL and publishable/anon key; Render passes them into the Docker build). Leave the VITE_ pair blank for a guest-mode-only demo: the app boots without Supabase and **Continue as guest** works, while email/OAuth sign-in shows a not-configured message.
 3. You get a public URL like `https://mitigo-uat.onrender.com`. Free services spin down when idle and cold-start in about a minute; the `/api/public/health` health check keeps Render honest about deploys.
 4. Add `https://mitigo-uat.onrender.com/auth/callback` to Supabase Auth redirect URLs (and set it as the Site URL for a demo-only project).
 
 For a guest-mode-only walkthrough you can leave the Supabase values empty - the app boots in guest mode with data stored in each visitor's browser. Fill them to run the real multi-user app against your Supabase project.
+
+**Keep-awake cron:** Render free services spin down after ~15 minutes idle. The `.github/workflows/keep-uat-awake.yml` GitHub Actions workflow pings `/api/public/health` every 10 minutes so the UAT instance stays awake (a cold wake takes about a minute, and the workflow retries). If your service URL differs from `https://mitigo-uat.onrender.com`, set a repository variable `UAT_URL` (Settings -> Secrets and variables -> Actions -> Variables). Note GitHub may delay scheduled runs and auto-disables them after 60 days without repository activity.
