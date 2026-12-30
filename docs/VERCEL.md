@@ -75,3 +75,35 @@ Render accordingly.
 Project → **Settings → Domains → Add** → enter your domain, add Vercel's DNS
 records (A `76.76.21.21` for the apex, or CNAME `cname.vercel-dns.com` for a
 subdomain), then repeat step 3 with the new URL.
+
+## Connected project (this repo)
+
+The project `mitigo` is already created on the Hobby team and linked to
+`alham-rizvi/Mitigo` (`main` → production):
+
+- Project ID: `prj_V00kBY8qP5BoC9IyjBflWZxAb8zw`
+- Build command: `NITRO_PRESET=vercel npm run build`
+- Install command: `npm ci`
+- Output directory: `.vercel/output`
+- Region: `iad1` (default) — switch to `dub1` if the DB is `eu-west-1`
+- Env vars set (Production/Preview/Development): `SUPABASE_URL`,
+  `SUPABASE_PUBLISHABLE_KEY`, `MITIGO_ENCRYPTION_KEY` (sensitive),
+  `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`,
+  `VITE_SUPABASE_PROJECT_ID`.
+
+Still required for a fully working backend: `SUPABASE_SERVICE_ROLE_KEY`
+(Supabase dashboard → Project Settings → API keys → `service_role`).
+
+### First deploy (test) — 2026-12-30
+
+- Deployment `dpl_4q93YyYpkJTzBL4wYZbauMJ6t3uu` — `READY` in 33 s, built from
+  `main` @ `639a3cc`, region `iad1`.
+- Live: https://mitigo-seven.vercel.app (also
+  `mitigo-alhams-projects-66fb3b93.vercel.app`).
+- Verified: `/` 200 SSR, `/login` 200, `/docs` 200 (151 topics),
+  `/api/public/projects` 200 `{"projects":[]}`, `/api/public/health` 200
+  `degraded` (`database ok:false` — expected until
+  `SUPABASE_SERVICE_ROLE_KEY` is added).
+- Git auto-deploy is **off** for this project (`createDeployments: disabled`),
+  so new pushes to `main` do not deploy by themselves — trigger a deployment
+  explicitly (Vercel UI → Redeploy, or the Vercel API).
