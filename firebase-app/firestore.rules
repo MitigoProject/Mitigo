@@ -1,0 +1,121 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function projectData(pid) {
+      return get(/databases/$(database)/documents/projects/$(pid)).data;
+    }
+
+    function isMemberId(pid) {
+      return signedIn()
+        && exists(/databases/$(database)/documents/projects/$(pid))
+        && request.auth.uid in projectData(pid).memberIds;
+    }
+
+    function canManageProject(p) {
+      return request.auth.uid == p.ownerId || request.auth.uid in p.managers;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn();
+
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.displayName is string
+        && request.resource.data.keys().hasOnly(['email', 'displayName', 'photoURL', 'createdAt']);
+
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.keys().hasOnly(['email', 'displayName', 'photoURL', 'createdAt']);
+
+      allow delete: if false;
+    }
+
+    match /projects/{pid} {
+      allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
+
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.auth.uid in request.resource.data.memberIds
+        && request.auth.uid in request.resource.data.managers
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 200
+        && request.resource.data.nextRef is int
+        && request.resource.data.keys().hasOnly([
+          'name', 'description', 'prefix', 'ownerId', 'memberIds',
+          'managers', 'members', 'nextRef', 'createdAt', 'updatedAt'
+        ]);
+
+      allow update: if signedIn()
+        && request.auth.uid in resource.data.memberIds
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (
+          (canManageProject(resource.data)
+            && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerId'])
+                || request.auth.uid == resource.data.ownerId))
+          || request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nextRef', 'updatedAt'])
+        );
+
+      allow delete: if signedIn() && request.auth.uid == resource.data.ownerId;
+    }
+
+    match /reports/{rid} {
+      allow read: if isMemberId(resource.data.projectId);
+
+      allow create: if signedIn()
+        && request.resource.data.projectId is string
+        && isMemberId(request.resource.data.projectId)
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.status == 'Reported'
+        && request.resource.data.severity in ['Critical', 'High', 'Medium', 'Low', 'Info']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 500
+        && request.resource.data.keys().hasOnly([
+          'projectId', 'refId', 'title', 'severity', 'status', 'type',
+          'description', 'assetName', 'assigneeId', 'assigneeEmail', 'cve',
+          'reporterId', 'reporterEmail', 'createdAt', 'updatedAt', 'closedAt'
+        ]);
+
+      allow update: if isMemberId(resource.data.projectId)
+        && request.resource.data.projectId == resource.data.projectId
+        && request.resource.data.reporterId == resource.data.reporterId
+        && request.resource.data.refId == resource.data.refId
+        && request.resource.data.createdAt == resource.data.createdAt;
+
+      allow delete: if signedIn()
+        && exists(/databases/$(database)/documents/projects/$(resource.data.projectId))
+        && (resource.data.reporterId == request.auth.uid
+            || canManageProject(projectData(resource.data.projectId)));
+
+      match /comments/{cid} {
+        function reportDoc() {
+          return get(/databases/$(database)/documents/reports/$(rid)).data;
+        }
+
+        allow read: if signedIn()
+          && exists(/databases/$(database)/documents/reports/$(rid))
+          && isMemberId(reportDoc().projectId);
+
+        allow create: if signedIn()
+          && request.resource.data.authorId == request.auth.uid
+          && exists(/databases/$(database)/documents/reports/$(rid))
+          && isMemberId(reportDoc().projectId)
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0
+          && request.resource.data.text.size() <= 10000
+          && request.resource.data.keys().hasOnly(['authorId', 'authorEmail', 'text', 'createdAt']);
+
+        allow update, delete: if false;
+      }
+    }
+  }
+}
