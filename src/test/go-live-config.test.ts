@@ -179,3 +179,25 @@ describe("Render blueprint (free UAT, real app)", () => {
     expect(yaml).toContain("healthCheckPath: /api/public/health");
   });
 });
+
+// Vercel hosts the real app (SSR + /api/*) as one function. vercel.json must
+// point Vercel at Nitro's Output API v3 build, or the deploy 404s.
+describe("Vercel deploy config", () => {
+  it("vercel.json builds with the vercel Nitro preset and serves .vercel/output", async () => {
+    const cfg = JSON.parse(await readFile(resolve(ROOT, "vercel.json"), "utf8"));
+    expect(cfg.buildCommand).toContain("NITRO_PRESET=vercel");
+    expect(cfg.outputDirectory).toBe(".vercel/output");
+    expect(cfg.framework).toBe(null);
+  });
+
+  it("the vercel preset exists in the installed Nitro", async () => {
+    const { existsSync } = await import("node:fs");
+    expect(existsSync(resolve(ROOT, "node_modules", "nitro", "dist", "presets", "vercel"))).toBe(true);
+  });
+
+  it("the Vercel guide documents the Hobby non-commercial term", async () => {
+    const doc = await readFile(resolve(ROOT, "docs", "VERCEL.md"), "utf8");
+    expect(doc).toContain("non-commercial");
+    expect(doc).toContain("VITE_SUPABASE_URL");
+  });
+});
