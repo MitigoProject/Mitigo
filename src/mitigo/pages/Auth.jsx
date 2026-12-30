@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { Skeleton } from '../auth-ui.jsx'
 import { useApp } from '../store.jsx'
@@ -41,136 +41,168 @@ const demoById = new Map(DEMO_REPORTS.map(r => [r.id, r]))
 export function Landing() {
   const ctx = useApp()
   const [menuOpen, setMenuOpen] = useState(false)
-  const arrow = <svg viewBox="0 0 17 17" aria-hidden="true"><path d="M2.8 14.2L14.2 2.8M5 2.8h9.2V12" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" /></svg>
-  const shield = (cls) => (
-    <svg className={cls} viewBox="0 0 24 24" aria-hidden="true">
+  const statsRef = useRef(null)
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKey = (e) => { if (e.key === 'Escape') setMenuOpen(false) }
+    const onResize = () => { if (window.innerWidth > 720) setMenuOpen(false) }
+    document.body.classList.add('lp2-menu-open')
+    document.addEventListener('keydown', onKey)
+    window.addEventListener('resize', onResize)
+    return () => {
+      document.body.classList.remove('lp2-menu-open')
+      document.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [menuOpen])
+
+  useEffect(() => {
+    const root = statsRef.current
+    if (!root) return
+    const vals = Array.from(root.querySelectorAll('[data-t]'))
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    let done = false
+    const run = (el, i) => {
+      const t = parseFloat(el.dataset.t), d = parseInt(el.dataset.d || '0', 10), s = el.dataset.s || ''
+      const fmt = (v) => v.toFixed(d) + s
+      if (reduce) { el.textContent = fmt(t); return }
+      el.textContent = fmt(0)
+      setTimeout(() => {
+        const dur = 1500 + i * 80, st = performance.now()
+        const frame = (n) => {
+          const p = Math.min(1, (n - st) / dur), e = 1 - Math.pow(1 - p, 3)
+          el.textContent = fmt(t * e)
+          if (p < 1) requestAnimationFrame(frame)
+        }
+        requestAnimationFrame(frame)
+      }, 480 + i * 90)
+    }
+    const go = () => { if (done) return; done = true; vals.forEach(run) }
+    if ('IntersectionObserver' in window) {
+      const ob = new IntersectionObserver((es) => {
+        es.forEach(e => { if (e.isIntersecting) { go(); ob.disconnect() } })
+      }, { threshold: 0.25 })
+      ob.observe(root)
+      return () => ob.disconnect()
+    }
+    go()
+  }, [])
+
+  const shield = (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
       <path d="M12 2l7.2 2.6V10c0 4.8-3.1 8.3-7.2 9.9C7.9 18.3 4.8 14.8 4.8 10V4.6L12 2z" fill="currentColor" />
-      <path d="M8.8 11.8l2.2 2.2 4.2-4.4" fill="none" stroke="#060607" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M8.8 11.8l2.2 2.2 4.2-4.4" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   )
-  const check = (
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="1.9" /><path d="M8.3 12.4l2.5 2.5 4.9-5.3" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  const codeIcon = (
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6.5L3 12l5 5.5M16 6.5L21 12l-5 5.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
   )
-  const primaryBtn = ctx.user
-    ? <a className="lp-btn lp-btn-primary" href="/dashboard">Open dashboard<span className="lp-btn-icon" aria-hidden="true">{arrow}</span></a>
-    : <a className="lp-btn lp-btn-primary" href="/login">Get started<span className="lp-btn-icon" aria-hidden="true">{arrow}</span></a>
-  const ghostBtn = ctx.user
-    ? <a className="lp-btn lp-btn-ghost" href="/docs">Read the guide</a>
-    : <a className="lp-btn lp-btn-ghost" href="/login">Continue as guest</a>
+  const checkIcon = (
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M8.3 12.4l2.5 2.5 4.9-5.3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  )
+  const closeMenu = () => setMenuOpen(false)
+  const navLinks = [
+    { label: 'Home', href: '/', active: true },
+    { label: 'Demo', href: '#demo' },
+    { label: 'Guide', href: '/docs' },
+    { label: 'Status', href: '/status' }
+  ]
   return (
     <>
-      <div className="lp">
-        <header className="lp-hero">
-          <div className="lp-bg" aria-hidden="true" />
-          <div className="lp-stage">
-            <nav className="lp-nav" aria-label="Primary">
-              <a className="lp-brand" href="/" aria-label="Mitigo home">
-                {shield('lp-brand-mark')}
-                <span className="lp-brand-name">Mitigo</span>
-              </a>
-              <ul className={'lp-links' + (menuOpen ? ' is-open' : '')} id="lp-primary-links">
-                <li><a href="#platform" onClick={() => setMenuOpen(false)}>Platform</a></li>
-                <li><a href="#workflow" onClick={() => setMenuOpen(false)}>Workflow</a></li>
-                <li><a href="/docs">Docs</a></li>
-                <li><a href="/status">Status</a></li>
-                <li className="lp-links-auth"><a href="/login">Sign in</a></li>
-                <li className="lp-links-auth"><a href="/login">Continue as guest</a></li>
-              </ul>
-              {ctx.user
-                ? <a className="lp-nav-cta" href="/dashboard">Dashboard</a>
-                : <a className="lp-nav-cta" href="/login">Sign in</a>}
-              <button className="lp-menu-btn" type="button" aria-controls="lp-primary-links" aria-expanded={menuOpen} aria-label={menuOpen ? 'Close menu' : 'Open menu'} onClick={() => setMenuOpen(o => !o)}>
-                <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5.5h14M2 12.5h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" /></svg>
-              </button>
+      <div className="lp2">
+        <section className="lp2-hero">
+          <div className="lp2-bg" aria-hidden="true" />
+          {!ctx.user && (
+          <header className="lp2-header">
+            <a className="lp2-logo" href="/" aria-label="Mitigo home">{shield}</a>
+            <nav className="lp2-nav" aria-label="Primary">
+              {navLinks.map(l => (
+                <a key={l.label} href={l.href} className={l.active ? 'lp2-active' : undefined} aria-current={l.active ? 'page' : undefined}>{l.label}</a>
+              ))}
             </nav>
+            <a className="lp2-signin" href="/login">Sign in</a>
+            <a className="lp2-signup" href="/login">Create account</a>
+            <button className="lp2-burger" type="button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} aria-controls="lp2-menu" onClick={() => setMenuOpen(o => !o)}>
+              <span /><span /><span />
+            </button>
+          </header>
+          )}
 
-            <section className="lp-intro" aria-labelledby="lp-hero-title">
-              <h1 className="lp-title" id="lp-hero-title">
-                <span>Every finding.</span>
-                <span>Triaged. Tracked.</span>
-                <span>Verified closed.</span>
-              </h1>
-              <p className="lp-sub">Pentesters report, developers fix, and Mitigo keeps every vulnerability moving against SLA — with retests, evidence and an audit trail from first report to verified closure.</p>
-              <div className="lp-ctas">
-                {primaryBtn}
-                {ghostBtn}
+          {menuOpen && (
+            <>
+              <div className="lp2-overlay" onClick={closeMenu} aria-hidden="true" />
+              <div className="lp2-menu" id="lp2-menu" role="dialog" aria-label="Menu">
+                <nav className="lp2-mlinks" aria-label="Mobile" onClick={closeMenu}>
+                  {navLinks.map(l => (
+                    <a key={l.label} href={l.href} className={l.active ? 'lp2-active' : undefined} aria-current={l.active ? 'page' : undefined}>{l.label}</a>
+                  ))}
+                </nav>
+                {ctx.user
+                  ? <a className="lp2-signin" href="/dashboard" onClick={closeMenu}>Open dashboard</a>
+                  : <>
+                      <a className="lp2-signin" href="/login" onClick={closeMenu}>Sign in</a>
+                      <a className="lp2-signup" href="/login" onClick={closeMenu}>Create an account</a>
+                      <a className="lp2-menu-ghost" href="/login" onClick={closeMenu}>Continue as guest</a>
+                    </>}
               </div>
-              <div className="lp-badge">
-                <svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9.5" fill="none" stroke="currentColor" strokeWidth="1.3" /><circle cx="11" cy="11" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
-                <p>Open source under MIT. Self-host with Docker in minutes.</p>
-              </div>
-            </section>
+            </>
+          )}
 
-            <figure className="lp-flow" aria-label="Findings flow through Mitigo from report to verified closure">
-              <div className="lp-flow-col">
-                <div className="lp-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2.5h8L19 7v14.5H6z" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinejoin="round" /><path d="M14 2.5V7h5M9 12h6M9 15.5h6" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" /></svg><span>Pentest report</span></div>
-                <div className="lp-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v10.5m0 0L8 9.5m4 4l4-4M4 17.5V21h16v-3.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg><span>Scanner import</span></div>
-                <div className="lp-pill"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15" r="4.5" fill="none" stroke="currentColor" strokeWidth="1.9" /><path d="M11.2 11.8L20 3m-3 3l3 3M14.5 8l2.5 2.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg><span>API key</span></div>
-              </div>
-              <div className="lp-links lp-links-in" aria-hidden="true"><i className="lp-bracket" /><i className="lp-mid" /><i className="lp-dot lp-dot-1" /><i className="lp-dot lp-dot-2" /><i className="lp-dot lp-dot-3" /></div>
-              <div className="lp-hub">
-                <div className="lp-hub-tile">{shield('lp-hub-mark')}</div>
-                <i className="lp-stem" aria-hidden="true" />
-              </div>
-              <div className="lp-links lp-links-out" aria-hidden="true"><i className="lp-bracket" /><i className="lp-mid" /><i className="lp-dot lp-dot-1" /><i className="lp-dot lp-dot-2" /><i className="lp-dot lp-dot-3" /></div>
-              <div className="lp-flow-col">
-                <div className="lp-pill lp-pill-ok">{check}<span>Triaged</span></div>
-                <div className="lp-pill lp-pill-ok">{check}<span>SLA tracked</span></div>
-                <div className="lp-pill lp-pill-ok">{check}<span>Verified closed</span></div>
-              </div>
-            </figure>
+          <div className="lp2-hero-main">
+            <div className="lp2-trust lp2-anim" style={{ '--d': '.05s' }}>
+              <span className="lp2-av lp2-a1"><i>{shield}</i></span>
+              <span className="lp2-av lp2-a2"><i>{codeIcon}</i></span>
+              <span className="lp2-av lp2-a3"><i>{checkIcon}</i></span>
+              <span className="lp2-pill">Built for pentesters, developers &amp; PMs</span>
+            </div>
+            <h1 className="lp2-headline">
+              <span>Every Finding.</span>
+              <span>Verified Closed.</span>
+            </h1>
+            <p className="lp2-sub lp2-anim" style={{ '--d': '.28s' }}>
+              Mitigo tracks every vulnerability from first report to verified closure — triage, fixes, retests
+              and approvals kept moving against SLA, with evidence and a hash-chained audit trail.
+            </p>
+            <div className="lp2-ctas lp2-anim" style={{ '--d': '.4s' }}>
+              {ctx.user
+                ? <a className="lp2-cta" href="/dashboard">Open dashboard</a>
+                : <a className="lp2-cta" href="/login">Get started</a>}
+              <a className="lp2-cta lp2-cta-ghost" href={ctx.user ? '/docs' : '/login'}>{ctx.user ? 'Read the guide' : 'Continue as guest'}</a>
+            </div>
+            {!ctx.user && (
+              <p className="lp2-note lp2-anim" style={{ '--d': '.48s' }}>
+                New to Mitigo? <a href="/login">Create an account</a> — or explore instantly as a guest.
+              </p>
+            )}
           </div>
-        </header>
 
-        <section id="platform" className="lp-section" aria-labelledby="lp-features-title">
-          <h2 id="lp-features-title">Everything between found and fixed</h2>
-          <div className="lp-grid">
-            <div className="lp-feat"><h3>Triage that sticks</h3><p>Server-enforced workflow from Reported to verified closure, with mandatory fields per status, closure quorum and custom roles for every team.</p></div>
-            <div className="lp-feat"><h3>Imports in minutes</h3><p>SARIF, CSV, Burp, Nuclei and Dependabot output becomes tracked reports automatically — duplicates merged, evidence attached.</p></div>
-            <div className="lp-feat"><h3>SLAs with memory</h3><p>Business-day clocks, holiday calendars, escalation rules and burndown charts, so nothing rots quietly in a queue.</p></div>
-            <div className="lp-feat"><h3>API &amp; webhooks</h3><p>Project API keys with scopes, expiry and IP allowlists. Signed webhooks with delivery logs, and a full OpenAPI 3.1 playground.</p></div>
-            <div className="lp-feat"><h3>Proof, not promises</h3><p>Hash-chained audit log, evidence attachments, version snapshots and one-click compliance packs for SOC 2 and ISO 27001.</p></div>
-            <div className="lp-feat"><h3>Yours to host</h3><p>Supabase or Firebase, Docker in minutes, and a guest mode with zero setup. Exports never contain credentials.</p></div>
-          </div>
+          <footer className="lp2-stats" ref={statsRef} aria-label="Mitigo at a glance">
+            <div className="lp2-stat lp2-anim" style={{ '--d': '.5s' }}>
+              <div className="lp2-ico" aria-hidden="true">{'</>'}</div>
+              <div className="lp2-val" data-t="151" data-d="0" data-s="">151</div>
+              <div className="lp2-lbl">Guide topics</div>
+            </div>
+            <div className="lp2-stat lp2-anim" style={{ '--d': '.58s' }}>
+              <div className="lp2-ico" aria-hidden="true">{'{}'}</div>
+              <div className="lp2-val" data-t="43" data-d="0" data-s="">43</div>
+              <div className="lp2-lbl">OpenAPI paths</div>
+            </div>
+            <div className="lp2-stat lp2-anim" style={{ '--d': '.66s' }}>
+              <div className="lp2-ico" aria-hidden="true">*</div>
+              <div className="lp2-val" data-t="24" data-d="0" data-s="/7">24/7</div>
+              <div className="lp2-lbl">Always-on audit log</div>
+            </div>
+            <div className="lp2-stat lp2-anim" style={{ '--d': '.74s' }}>
+              <div className="lp2-ico" aria-hidden="true">#</div>
+              <div className="lp2-val" data-t="8" data-d="0" data-s="">8</div>
+              <div className="lp2-lbl">Export formats</div>
+            </div>
+          </footer>
         </section>
-
-        <section id="workflow" className="lp-section" aria-labelledby="lp-workflow-title">
-          <h2 id="lp-workflow-title">How it works</h2>
-          <ol className="lp-steps">
-            <li><b>1 · Report</b><p>Pentesters file evidence-rich findings with CVSS scores and live CVE intelligence.</p></li>
-            <li><b>2 · Triage</b><p>Managers confirm severity and assignment; required-field rules gate every status move.</p></li>
-            <li><b>3 · Fix</b><p>Developers ship the fix with commit evidence attached; owners and watchers stay in the loop.</p></li>
-            <li><b>4 · Retest</b><p>Pentesters revalidate — failed fixes reopen automatically with the whole history intact.</p></li>
-            <li><b>5 · Verify closure</b><p>Quorum approval closes only when the rules say so, and the audit log remembers all of it.</p></li>
-          </ol>
-        </section>
-
-        <section className="lp-section lp-cta-band" aria-labelledby="lp-cta-title">
-          <h2 id="lp-cta-title">Start your first project</h2>
-          <p>Five minutes from clone to first finding — or skip the setup and try a guest workspace right now.</p>
-          <div className="lp-ctas lp-ctas-center">
-            <a className="lp-btn lp-btn-primary" href="/login">Create an account<span className="lp-btn-icon" aria-hidden="true">{arrow}</span></a>
-            <a className="lp-btn lp-btn-ghost" href="/login">Continue as guest</a>
-          </div>
-          <p className="lp-cta-note">Already have an account? <a href="/login">Sign in</a> · <a href="/docs">Read the guide</a></p>
-        </section>
-
-        <footer className="lp-footer">
-          <a className="lp-brand" href="/" aria-label="Mitigo home">{shield('lp-brand-mark')}<span className="lp-brand-name">Mitigo</span></a>
-          <nav aria-label="Footer">
-            <a href="/docs">Guide</a>
-            <a href="/status">Status</a>
-            <a href="/terms">Terms</a>
-            <a href="/privacy">Privacy</a>
-            <a href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
-            <a href={FORK_URL} target="_blank" rel="noopener noreferrer">Fork</a>
-            <a href={ISSUES_URL} target="_blank" rel="noopener noreferrer">Report an issue</a>
-          </nav>
-          <p>Open source under MIT. Track every vulnerability from report to verified closure.</p>
-        </footer>
       </div>
 
-      <div style={{ maxWidth: 1180, margin: '0 auto', padding: '0 24px 8px' }}>
+      <div id="demo" style={{ maxWidth: 1180, margin: '0 auto', padding: '24px 24px 8px', scrollMarginTop: 24 }}>
         <Card title="Live demo: finding graph" className="wide">
           <Suspense fallback={<p className="m">Drawing the demo graph…</p>}>
             <GraphChartLazy data={demoGraph} reportsById={demoById} height={380} />
@@ -179,6 +211,13 @@ export function Landing() {
             Findings linked to assets, people and types. The same view lives in your tracker, with filters and click-through to each finding. <a href="/docs">Read the guide</a> for the full tour.
           </p>
         </Card>
+        <div className="row" style={{ justifyContent: 'center', marginTop: 24 }}>
+          <a className="btnlink" href={FORK_URL} target="_blank" rel="noopener noreferrer">Fork on GitHub</a>
+          <a className="btnlink" href={REPO_URL} target="_blank" rel="noopener noreferrer">Repository</a>
+          <a className="btnlink" href={ISSUES_URL} target="_blank" rel="noopener noreferrer">Report an issue</a>
+          <a className="btnlink" href="/terms">Terms</a>
+          <a className="btnlink" href="/privacy">Privacy</a>
+        </div>
       </div>
     </>
   )
