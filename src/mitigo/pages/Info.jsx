@@ -1,104 +1,16 @@
-// Public information pages: user guide (/docs), Terms (/terms) and Privacy
+// Public information pages: GitBook-style user guide (/docs, see DocsGuide.jsx),
+// Terms (/terms) and Privacy
 // (/privacy). Reachable signed-out; linked from the landing page and footer.
 // Terms/Privacy are honest templates — replace with your organisation's
 // adopted text before relying on them.
 import React from 'react'
-import { Card, Grid, Head, Btn, Table, List } from '../comps.jsx'
-import { BUILTIN_ROLES, PERMS, PERM_LABELS } from '../roles.js'
+import { Card, Grid, Head, Btn } from '../comps.jsx'
+import { DocsGuide } from '../DocsGuide.jsx'
 
 export function Docs() {
-  return (
-    <>
-      <Head title="Mitigo guide" muted="everything in one page"
-        actions={<><Btn go="login">Sign in</Btn><Btn go="dashboard">Open the app</Btn></>} />
-      <Grid>
-        <Card title="The shape of the work" className="wide">
-          <p className="m" style={{ fontSize: 13 }}>
-            A finding travels: <b style={{ color: 'var(--txt)' }}>Draft → Reported → Triaged → Assigned → In Progress → Fixed → Revalidation Requested → Closure Requested → Closed</b> —
-            with Reopened, Risk Accepted, Duplicate and False Positive as side exits. Project rules (Project settings) decide who may
-            move it at each step, what is required, and whether retesting is mandatory. All of it is enforced by the server, on every
-            request, for signed-in users and API keys alike.
-          </p>
-        </Card>
-
-        <Card title="Writing a great report">
-          <List items={[
-            'Use Markdown in Description, Impact, Business impact, Steps and Remediation — toggle Preview to see the rendered result. Headings, lists, code fences, tables and links are supported; raw HTML is escaped for safety.',
-            'Proof of concept stays literal — paste the exact HTTP request/response.',
-            'The CVSS calculator (3.1 and 4.0) scores as you pick options and fills the vector, score and severity.',
-            'Look up the CVE: the OSV connector can fill CWE, CVSS, references, affected versions and a summary draft, and warns you if the CVE is in CISA’s Known Exploited catalog.',
-            'Templates (built-in plus your project’s own) prefill common finding types.',
-            'Project-defined custom fields appear in their own section when a manager has added them.'
-          ]} />
-        </Card>
-
-        <Card title="Tracker views">
-          <List items={[
-            'Table — the classic list with severity/status/asset filters.',
-            'Board — Kanban by workflow column. Click a card to open the finding.',
-            'Graph (D3) — findings linked to assets, people and types; hover to highlight, drag to rearrange, click to open.',
-            'Timeline (D3) — lifecycle bars segmented by status with SLA due markers, or the cumulative reported-vs-closed chart.',
-            'Set your preferred view under Settings → Appearance and defaults.'
-          ]} />
-        </Card>
-
-        <Card title="Exports: everything, everywhere">
-          <List items={[
-            'Download on any finding, project or from Settings → Export everything.',
-            'Eight formats: PDF, Excel, Word, CSV, JSON, XML, HTML, Markdown — the ZIP adds every attachment, logs/audit-log.json + .csv (the full audit log), backup/state.json (complete redacted snapshot: members, rules, roles, invites, notifications, key/webhook metadata) and a manifest.',
-            'Credential notes, invite tokens and key secrets are never exported (this is covered by automated tests).',
-            'Projects can also be backed up straight to a VPS HTTPS endpoint, S3-compatible bucket or WebDAV folder — Settings → Backup destinations.'
-          ]} />
-        </Card>
-
-        <Card title="Connectors (free APIs)" className="wide">
-          <List items={[
-            'OSV (api.osv.dev) — CVE/GHSA details: summary, CVSS vectors, CWE ids, affected packages and references.',
-            'CISA KEV — flags CVEs known to be exploited in the wild, with remediation due dates. The catalog is cached on the server for 6 hours.',
-            'NVD — the “latest CVEs” feed (recently modified, last 7 days). Unauthenticated NVD calls are rate-limited, so an occasional retry prompt is normal.',
-            'All connector calls happen server-side against fixed hosts: no keys in the browser, no arbitrary URLs fetched.'
-          ]} />
-        </Card>
-
-        <Card title="Roles and permissions" className="wide">
-          <Table cols={['Role', ...PERMS.map(p => PERM_LABELS[p])]}
-            rows={BUILTIN_ROLES.map(r => [r.name, ...PERMS.map(p => r.perms.includes(p) ? '✓' : '—')])} />
-          <p className="m" style={{ fontSize: 12, marginTop: 10 }}>
-            {BUILTIN_ROLES.map(r => `${r.name} — ${r.desc}`).join('  ')}
-            Custom roles combine any of these permissions (View is mandatory) and are managed on the Members page.
-          </p>
-        </Card>
-
-        <Card title="Project administration, deeply">
-          <List items={[
-            'Basics: name, description, finding reference prefix (MTG-0001…).',
-            'Ownership transfer (Owner only); the last Owner cannot be suspended, demoted or removed until ownership moves.',
-            'Workflow: required fields (including CVE, references, CVSS, affected versions and custom fields), who can report, auto-assign rules, retest/closure gates, self-approval prevention, drafts on/off, comment notifications, business-day SLAs, stale-Fixed reminders.',
-            'Limits: attachment size/count, API-key and webhook switches, retention guidance stamped into exports.',
-            'Administration: engagement code, project timezone, archive mode (read-only but exportable and backable-up).',
-            'Members: bulk invites, invite revocation, suspend/reactivate.'
-          ]} />
-        </Card>
-
-        <Card title="API, webhooks and backups for developers">
-          <List items={[
-            'Project API keys (mtg_…) act as their creator, scoped to their own project; they cannot call account endpoints. Copyable curl examples live in Settings → Developer settings.',
-            'Webhooks fire for status changes, closures, new findings, comments and SLA breaches, with an HMAC-friendly JSON payload and a Test button.',
-            'Backup destinations accept a PUT (HTTPS), SigV4-signed PUT (S3/MinIO/R2/B2) or WebDAV PUT of a full JSON backup — manually, after every download, or from cron. Secrets are encrypted at rest; an optional passphrase encrypts the payload itself (scrypt + AES-256-GCM).',
-            'Full audit log: Audit page buttons or GET /api/audit (CSV/JSON).'
-          ]} />
-        </Card>
-
-        <Card title="Settings that follow you">
-          <List items={[
-            'Notification kinds and quiet hours (held instead of delivered; SLA alerts still arrive).',
-            'Density, date format, landing page, tracker default view, default severity.',
-            'Sign-in security: connected accounts, sign out everywhere, profile with avatar.'
-          ]} />
-        </Card>
-      </Grid>
-    </>
-  )
+  // GitBook-style guide: sidebar + search + on-page TOC + prev/next.
+  // Content lives in src/mitigo/docs-content-*.js (129 topics, 14 sections).
+  return <DocsGuide />
 }
 
 const P = ({ children }) => <p className="m" style={{ fontSize: 13, marginBottom: 10 }}>{children}</p>

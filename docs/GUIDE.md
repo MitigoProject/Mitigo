@@ -265,3 +265,17 @@ The “Everything (.zip)” download now contains the report in all eight format
 **Deep workflow customisation** (Project settings → Advanced workflow, all server-enforced): business-day SLAs (weekends skipped everywhere — dashboard, tracker, alerts), require-assignee-before-Fixed, prevent self-approval, drafts on/off, comment notifications on/off, stale-Fixed reminders, plus the extended required-fields list (CVE, endpoint, references, CVSS, affected versions, custom fields).
 
 **Public pages.** `/docs` is the in-app guide (roles matrix is generated from `roles.js`), `/terms` and `/privacy` are templates to replace with your organisation's adopted text — both say so on the page. The landing page now demos the D3 graph and timeline with sample data and links to all three; the app footer carries the same links.
+
+## 9. GitBook-style guide (/docs)
+
+`/docs` is now a full documentation site rendered by `src/mitigo/DocsGuide.jsx` over the content data in `src/mitigo/docs-content-a.js` … `docs-content-e.js`: **129 topics across 14 sections** (Getting started, Reports & writing, CVSS & scoring, CVE intelligence, Tracker views, Workflow, Roles & permissions, Project administration, Members & invites, Personal settings, Exports & backups, API/webhooks/developers, Troubleshooting & errors, Security & privacy).
+
+- **Layout** — collapsible left sidebar with every topic, centre article rendered through the safe Markdown renderer (`markdown.js`, heading ids injected for anchor links), right-hand "On this page" rail with scroll-spy, and previous/next cards across the flattened topic order. On narrow screens the sidebar becomes a toggleable panel and the rail hides.
+- **Search** — sidebar search (⌘K / Ctrl+K to focus) matches topic titles, section names and body text, ranked title-first, with a context snippet per result.
+- **Deep links** — the active topic lives in the URL hash (`/docs#permission-matrix`); the back button and `hashchange` keep the guide in sync. SSR renders the welcome topic and the mount effect applies the hash, avoiding hydration mismatches.
+- **External references** — the sidebar footer links NVD, OSV, the CISA KEV catalog, FIRST CVSS, OWASP and CVE.org, and the Security section's *External resources & references* topic lists them all in context. Connector topics explain rate limits and fallbacks.
+- **Troubleshooting** — a dedicated section decodes the errors users actually meet ("Sign in required", "Access denied", required fields, file-size limits, archived projects, invite failures, CVE/NVD/webhook failures, live-update lag), and the right rail's "Stuck?" box links straight to them.
+- **Generated content** — the permission-matrix topic is built from `roles.js` at import time (`matrixMd()` in `docs-content-c.js`), so it can never drift from what the server enforces.
+- **Guardrails** — `src/test/docs-content.test.ts` pins the 14 sections, ≥100 topics, unique URL-safe slugs, substantive bodies, the troubleshooting/external-resources/matrix topics, and that every body renders to safe HTML.
+
+To add a topic: append `{ slug, title, body }` (Markdown, template literal — escape backticks) to the right section in the relevant `docs-content-*.js` file. It appears in the sidebar, search, welcome-topic index and prev/next chain automatically.
