@@ -1932,10 +1932,13 @@ on('GET', '/api/public/health', async () => {
 
 on('GET', '/api/public/projects', async ({ user }) => {
   const signedIn = !!user
-  const memberPids = new Set(signedIn
-    ? (await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active'))).map(m => m.project_id)
-    : [])
-  const projects = await q(T('projects').select('*').order('created_at', { ascending: false }))
+  let memberPids = new Set(), projects = []
+  try {
+    memberPids = new Set(signedIn
+      ? (await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active'))).map(m => m.project_id)
+      : [])
+    projects = await q(T('projects').select('*').order('created_at', { ascending: false }))
+  } catch { return { projects: [] } }
   const visible = []
   for (const p of projects) {
     if (memberPids.has(p.id)) continue
@@ -1944,7 +1947,7 @@ on('GET', '/api/public/projects', async ({ user }) => {
     visible.push({ p, access })
   }
   if (!visible.length) return { projects: [] }
-  const reps = await q(T('reports').select('project_id,status,severity').in('project_id', visible.map(v => v.p.id)))
+  const reps = await q(T('reports').select('project_id,status,severity').in('project_id', visible.map(v => v.p.id))).catch(() => [])
   const counts = {}
   for (const r of reps) {
     const c = counts[r.project_id] || (counts[r.project_id] = { total: 0, open: 0, closed: 0, bySeverity: {} })
@@ -1962,7 +1965,8 @@ on('GET', '/api/public/projects', async ({ user }) => {
 }, { public: true })
 
 on('GET', '/api/public/projects/:id', async ({ user, params }) => {
-  const p = await one(T('projects').select('*').eq('id', params.id))
+  let p = null
+  try { p = await one(T('projects').select('*').eq('id', params.id)) } catch { p = null }
   if (!p) fail(404, 'Project not found')
   const access = accessOf(await rulesFor(p.id))
   const isMember = user ? !!(await memberOf(p.id, user.id)) : false
@@ -1992,10 +1996,13 @@ on('GET', '/api/public/projects/:id', async ({ user, params }) => {
 
 on('GET', '/api/public/stats', async ({ user }) => {
   const signedIn = !!user
-  const memberPids = new Set(signedIn
-    ? (await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active'))).map(m => m.project_id)
-    : [])
-  const projects = await q(T('projects').select('id').order('created_at', { ascending: false }))
+  let memberPids = new Set(), projects = []
+  try {
+    memberPids = new Set(signedIn
+      ? (await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active'))).map(m => m.project_id)
+      : [])
+    projects = await q(T('projects').select('id').order('created_at', { ascending: false }))
+  } catch { return { projects: 0, reports: { total: 0, open: 0, closed: 0 }, bySeverity: {}, byStatus: {}, generatedAt: new Date().toISOString() } }
   const visibleIds = []
   for (const p of projects) {
     if (memberPids.has(p.id)) continue
@@ -2006,7 +2013,7 @@ on('GET', '/api/public/stats', async ({ user }) => {
   const bySeverity = {}, byStatus = {}
   let total = 0, open = 0, closed = 0
   if (visibleIds.length) {
-    const reps = await q(T('reports').select('status,severity').in('project_id', visibleIds))
+    const reps = await q(T('reports').select('status,severity').in('project_id', visibleIds)).catch(() => [])
     for (const r of reps) {
       total++
       if (CLOSED_SET.includes(r.status)) closed++; else open++
