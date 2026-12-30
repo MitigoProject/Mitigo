@@ -567,8 +567,8 @@ export function Settings() {
             <Btn go="api-center">API &amp; health page</Btn>
           </div>
           {newKey && <p style={{ color: 'var(--lime)', fontSize: 13, marginBottom: 10 }}>Copy now, shown once: <code>{newKey}</code></p>}
-          {!!ctx.apiKeys.length && <Table cols={['Name', 'Key', 'Created', '']}
-            rows={ctx.apiKeys.map(k => [k.name, <code key="c">{k.prefix}…</code>, new Date(k.createdAt).toLocaleDateString('en-GB'),
+          {!!ctx.apiKeys.length && <Table cols={['Name', 'Key', 'Created', 'Last used', '']}
+            rows={ctx.apiKeys.map(k => [k.name, <code key="c">{k.prefix}…</code>, new Date(k.createdAt).toLocaleDateString('en-GB'), k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleDateString('en-GB') : 'Never',
               <Btn key="b" className="danger" onClick={() => ctx.revokeApiKey(k.id)}>Revoke</Btn>])} />}
           <hr className="sep" />
           <F label="Webhook URL" value={hookUrl} onChange={setHookUrl} placeholder="https://hooks.example.com/mitigo" />

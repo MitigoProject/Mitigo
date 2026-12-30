@@ -58,6 +58,8 @@ function withSecurityHeaders(response: Response, pathname = ""): Response {
     headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=()");
   if (!headers.has("cross-origin-opener-policy"))
     headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
+  if (!headers.has("strict-transport-security"))
+    headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   // Hashed client assets never change under their URL; cache them long. HTML
   // and API responses keep whatever cache policy they already declared.
   if (pathname.startsWith("/assets/") && !headers.has("cache-control"))

@@ -1,0 +1,59 @@
+import { createCipheriv, createHash, randomBytes } from "node:crypto";
+
+import { describe, expect, it } from "vitest";
+
+import {
+  decryptText,
+  encryptText,
+  isLegacyCiphertext,
+  passphraseStrength,
+} from "@/mitigo/crypto.server.js";
+
+const PASS = "correcthorsebatterystaple-0123456789abcdef";
+
+function legacyEncrypt(text: string, passphrase: string): string {
+  const key = createHash("sha256").update(passphrase).digest();
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", key, iv);
+  const enc = Buffer.concat([c.update(text, "utf8"), c.final()]);
+  return [iv.toString("base64"), c.getAuthTag().toString("base64"), enc.toString("base64")].join(".");
+}
+
+describe("field encryption (v2 scrypt + AES-256-GCM)", () => {
+  it("round-trips and produces versioned, non-deterministic ciphertext", () => {
+    const a = encryptText("db-password-hunter2", PASS);
+    const b = encryptText("db-password-hunter2", PASS);
+    expect(a.startsWith("v2.")).toBe(true);
+    expect(a).not.toBe(b);
+    expect(a).not.toContain("hunter2");
+    expect(decryptText(a, PASS)).toBe("db-password-hunter2");
+    expect(isLegacyCiphertext(a)).toBe(false);
+  });
+
+  it("still decrypts legacy SHA-256 blobs (pre-v2 rows)", () => {
+    const legacy = legacyEncrypt("asset-creds-123", PASS);
+    expect(isLegacyCiphertext(legacy)).toBe(true);
+    expect(decryptText(legacy, PASS)).toBe("asset-creds-123");
+  });
+
+  it("fails closed on tampering and wrong passphrases", () => {
+    const blob = encryptText("s3cr3t-value", PASS);
+    const tampered = blob.slice(0, -4) + "AAAA";
+    expect(() => decryptText(tampered, PASS)).toThrow();
+    expect(() => decryptText(blob, PASS + "x")).toThrow();
+  });
+
+  it("handles empty input like the old helpers", () => {
+    expect(encryptText("", PASS)).toBe("");
+    expect(decryptText("", PASS)).toBe("");
+  });
+});
+
+describe("passphrase strength", () => {
+  it("requires 32+ characters and rewards 48+ diverse ones", () => {
+    expect(passphraseStrength("short-key")).toMatchObject({ ok: false, strong: false });
+    expect(passphraseStrength("a".repeat(40))).toMatchObject({ ok: true, strong: false });
+    expect(passphraseStrength("0123456789abcdef".repeat(4))).toMatchObject({ length: 64, ok: true, strong: true });
+    expect(passphraseStrength("")).toMatchObject({ ok: false });
+  });
+});

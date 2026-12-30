@@ -147,3 +147,17 @@ export function cumulativeSeries(reports, { buckets = 24, endMs = Date.now(), wi
 }
 
 export const WEEKDAY_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+
+export function workloadByAssignee(reports, closedStatuses = []) {
+  const closed = new Set(closedStatuses)
+  const by = new Map()
+  for (const r of reports || []) {
+    if (!r || closed.has(r.status) || r.status === 'Draft') continue
+    const key = r.assigneeId || ''
+    const cur = by.get(key) || { assigneeId: key, open: 0, weighted: 0 }
+    cur.open++
+    cur.weighted += SEV_WEIGHT[r.severity] ?? 3
+    by.set(key, cur)
+  }
+  return [...by.values()].sort((a, b) => b.weighted - a.weighted)
+}

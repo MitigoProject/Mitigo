@@ -344,6 +344,7 @@ export default function StoreProvider({ children }) {
     },
     revokeApiKey(id) { return run(a => a.del(`/api/keys/${id}`), 'Key revoked') },
     addWebhook(url, pid, events, format) { return run(a => a.post('/api/webhooks', { url, projectId: pid, events, format: format || 'generic' }), 'Webhook added') },
+    watchReport(r, watch) { return run(a => a.post(`/api/reports/${r.id}/watch`, { watch }), watch ? 'Watching this report - you will be notified of comments and status changes' : 'Stopped watching this report') },
     removeWebhook(id) { return run(a => a.del(`/api/webhooks/${id}`), 'Webhook removed') },
     testWebhook(id) { return run(a => a.post(`/api/webhooks/${id}/test`, {})) },
 
@@ -375,7 +376,7 @@ export default function StoreProvider({ children }) {
     set searchQ(v) { searchRef.current = v },
     projects: data?.projects || [], reports: data?.reports || [], assets: data?.assets || [],
     members: data?.members || [], invites: data?.invites || [], audit: data?.audit || [], roles: data?.roles || {},
-    notifications: data?.notifications || [], apiKeys: (data?.apiKeys || []).map(k => ({ ...k, createdAt: k.created_at })),
+    notifications: data?.notifications || [], watchedIds: data?.watchedIds || [], apiKeys: (data?.apiKeys || []).map(k => ({ ...k, createdAt: k.created_at, lastUsedAt: k.last_used_at })),
     webhooks: data?.webhooks || [], backupConnections,
     users, userByName, projectOf, memberOf, rolePermsFor, can,
     reportsIn, reportByRef, assetsIn, rulesFor, unread, assetName, projectMembers,

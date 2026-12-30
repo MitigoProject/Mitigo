@@ -165,6 +165,13 @@ In the Firebase console (project `mitigo-1bba9` or your own new project):
 - [ ] Monthly: `npm outdated`, pull `main`, rebuild containers.
 - [ ] Rotate any credential that was ever pasted into a chat, screenshot,
   issue, or commit. Service-role key + OAuth secrets especially.
+- [x] Encryption hardened in code (2026-12-30, PR #15): field encryption now
+  uses scrypt-derived AES-256-GCM (v2 versioned ciphertexts; pre-v2 rows
+  remain readable with the same key), the server warns at boot if
+  `MITIGO_ENCRYPTION_KEY` is under 32 characters, encrypted-backup payloads
+  use stronger scrypt parameters stored in the file envelope, and the site
+  sends HSTS. Your only job: make sure the key itself is long
+  (`openssl rand -hex 32`) and backed up - see `.env.example` rotation steps.
 - [ ] Keep the domain auto-renew paid; an expired domain loses hosted
   custom-domain verification (Firebase) and email trust.
 
@@ -185,7 +192,8 @@ live-service testing that cannot happen inside this repo.
 - [x] Magic-link as an alternative to OTP codes *(shipped: "Email me a
   sign-in link instead" on the login page, PR #14)*
 - [ ] Active-session list with revoke
-  *(Supabase admin session listing is limited; needs a sessions table design)*
+  *(Supabase admin session listing is limited; needs a sessions table design.
+  API-key last-used timestamps shipped PR #15 as the integrations-side audit.)*
 
 ### Integrations
 
@@ -214,6 +222,14 @@ live-service testing that cannot happen inside this repo.
   *(auto-assign on create already shipped in earlier rounds)*
 - [x] Custom fields per project; finding templates library
   *(already shipped earlier: rules-driven custom fields + templates)*
+- [x] Report watchers (follow a finding without being assignee/reporter)
+  *(shipped PR #15: Watch toggle on the report page; watchers get comment +
+  status notifications respecting their notification/kind preferences)*
+- [x] Bulk triage actions (assign / set severity for many findings at once)
+  *(shipped PR #15: selection checkboxes + bulk bar on the Reports page)*
+- [x] "Assigned to me" / "Reported by me" queue filters + workload-by-assignee card
+  *(shipped PR #15: assignee filter on Reports; severity-weighted workload
+  bars on the project Overview for PMs)*
 
 ### Intelligence
 
@@ -232,6 +248,9 @@ live-service testing that cannot happen inside this repo.
   still future work - deliberately not shipped half-baked.)*
 - [x] Public status page from `/api/public/health`
   *(shipped PR #14 at `/status`, linked from the public header)*
+- [x] API-key usage audit (last-used timestamps)
+  *(shipped PR #15: `last_used_at` tracked on key auth (throttled writes),
+  shown in Settings - stale keys are revoke candidates)*
 - [x] Webhook delivery queue with retries and dead-letter handling
   *(bounded retries shipped PR #14: 3 attempts with backoff inside the
   server process. A persistent cross-restart queue/DLQ still needs a
