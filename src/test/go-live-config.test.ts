@@ -70,3 +70,57 @@ describe("database schema", () => {
     }
   });
 });
+
+// The free (Spark, no card) Firebase path is the static Firestore SPA in
+// firebase-app/. App Hosting/Cloud Run/Cloud Functions need Blaze, so the SPA
+// must stay config-free and carry its own composite index.
+describe("free Spark deploy path (firebase-app)", () => {
+  it("firebase.json wires the Firestore rules and indexes from firebase-app", async () => {
+    const cfg = JSON.parse(await readFile(resolve(ROOT, "firebase.json"), "utf8"));
+    expect(cfg.hosting.public).toBe("firebase-app/dist");
+    expect(cfg.firestore.rules).toBe("firebase-app/firestore.rules");
+    expect(cfg.firestore.indexes).toBe("firebase-app/firestore.indexes.json");
+  });
+
+  it("firestore.indexes.json declares the composite index the dashboard query needs", async () => {
+    const idx = JSON.parse(
+      await readFile(resolve(ROOT, "firebase-app", "firestore.indexes.json"), "utf8"),
+    );
+    const projects = idx.indexes.find((i) => i.collectionGroup === "projects");
+    expect(projects).toBeTruthy();
+    expect(projects.fields).toEqual([
+      { fieldPath: "memberIds", arrayConfig: "CONTAINS" },
+      { fieldPath: "createdAt", order: "DESCENDING" },
+    ]);
+    // every composite index must line up with a query the SPA actually runs
+    const dash = await readFile(resolve(ROOT, "firebase-app", "src", "Dashboard.jsx"), "utf8");
+    expect(dash).toContain("where('memberIds', 'array-contains', user.uid)");
+    expect(dash).toContain("orderBy('createdAt', 'desc')");
+  });
+
+  it("the dashboard never issues an `in` query over >10 projects (rules allow 10 get() per query)", async () => {
+    const dash = await readFile(resolve(ROOT, "firebase-app", "src", "Dashboard.jsx"), "utf8");
+    // the reports rule resolves membership via get(projects/<pid>); Firestore
+    // caps document-access calls at 10 per query, so `in` over up to 30 ids
+    // would be permission-denied. One `==` listener per project costs one get().
+    expect(dash).not.toMatch(/where\(\s*'projectId'\s*,\s*'in'/);
+    expect(dash).toMatch(/where\('projectId', '==', pid\)/);
+  });
+
+  it("the SPA auto-detects its web config from Hosting's reserved init.json", async () => {
+    const fb = await readFile(resolve(ROOT, "firebase-app", "src", "firebase.js"), "utf8");
+    expect(fb).toContain("/__/firebase/init.json");
+    // no hard-coded project credentials in source
+    expect(fb).not.toMatch(/AIza[0-9A-Za-z_-]{30,}/);
+    // and it must not initialize Auth/Firestore without a config
+    expect(fb).toContain("configured ? initializeApp");
+  });
+
+  it("the whole free deploy is one documented command", async () => {
+    const readme = await readFile(resolve(ROOT, "firebase-app", "README.md"), "utf8");
+    expect(readme).toContain(
+      "firebase deploy --only hosting,firestore:rules,firestore:indexes",
+    );
+    expect(readme).toContain("/__/firebase/init.json");
+  });
+});

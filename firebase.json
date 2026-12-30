@@ -44,7 +44,8 @@
     ]
   },
   "firestore": {
-    "rules": "firebase-app/firestore.rules"
+    "rules": "firebase-app/firestore.rules",
+    "indexes": "firebase-app/firestore.indexes.json"
   },
   "emulators": {
     "auth": {

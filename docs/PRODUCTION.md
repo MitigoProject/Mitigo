@@ -119,9 +119,21 @@ domain to Supabase **Authentication → URL Configuration** as in step 3.
 | Docker / Render / VPS | `npm run build:docker` | `.output/server/index.mjs` (Node server) |
 
 `vite.config.ts` picks the Nitro preset from `NITRO_PRESET`; CI and the
-Dockerfile keep their presets. `firebase-app/` is the separate static
-Firestore SPA (`firebase deploy --only hosting,firestore:rules`, manual
-workflow `.github/workflows/firebase-deploy.yml`).
+Dockerfile keep their presets.
+
+`firebase-app/` is the separate **static Firestore SPA** — the only Firebase
+target that runs on the **free Spark plan** (no Blaze, no card):
+
+- free on Spark: Hosting (static, 10 GB, 360 MB/day egress), Firestore
+  (1 GiB, 50K reads / 20K writes per day), Auth (50K MAU)
+- **not** available on Spark: App Hosting, Cloud Run, Cloud Build, Cloud
+  Functions, Cloud Storage, Secret Manager — they all require Blaze
+
+Deploy it with `firebase deploy --only hosting,firestore:rules,firestore:indexes`
+(or the manual workflow `.github/workflows/firebase-deploy.yml`). The web
+config is read from Hosting's reserved `/__/firebase/init.json`, so there is
+nothing to paste; the composite index for the dashboard query ships in
+`firebase-app/firestore.indexes.json`.
 
 ## Troubleshooting
 

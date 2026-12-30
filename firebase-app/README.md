@@ -47,8 +47,10 @@ Project: **Mitigo** (`mitigo-1bba9`).
    **Google**. (Google needs no extra keys; Firebase handles the OAuth client.)
 2. **Authentication > Settings > Authorized domains**: make sure
    `mitigo-1bba9.web.app` and `localhost` are present (defaults usually are).
-3. That's it. The web config in `src/firebase.js` already points at this
-   project; override with `VITE_FIREBASE_*` env vars only for other projects.
+3. That's it. **No web config to paste**: when the site is served by Firebase
+   Hosting, `src/firebase.js` reads `/__/firebase/init.json` (a URL Hosting
+   reserves and fills in for you). `VITE_FIREBASE_*` env vars still override it
+   for local dev or another project.
 
 ## Develop locally
 
@@ -80,21 +82,42 @@ From the **repo root** (firebase.json and .firebaserc live there):
 ```bash
 cd firebase-app && npm install && npm run build && cd ..
 firebase login
-firebase deploy --only hosting,firestore:rules
+firebase deploy --only hosting,firestore:rules,firestore:indexes
 ```
 
-Live at https://mitigo-1bba9.web.app afterwards.
+Or one command: `make firebase-deploy` (= `npm run firebase:deploy`).
+
+Live at https://mitigo-1bba9.web.app afterwards — on the **free Spark plan**
+(no Blaze, no card). This build is a static SPA, so it needs no Cloud
+Functions, no Cloud Run and no server: Hosting + Firestore + Auth are all
+free on Spark.
+
+`firestore.indexes.json` ships the one composite index the dashboard query
+needs (`projects` where `memberIds array-contains` + `orderBy createdAt`).
 
 CI alternative: `.github/workflows/firebase-deploy.yml` (manual trigger).
 Create a CI token once with `firebase login:ci`, add it as the repo secret
 `FIREBASE_TOKEN`, then run the workflow from the Actions tab.
 
+## First-deploy gotchas (Spark)
+
+- **Firestore database must exist first.** Firebase console → Firestore
+  Database → **Create database** → **Native mode** → pick a region. Deploying
+  rules/indexes to a project with no database fails. On Spark you get one free
+  database (1 GiB, 50K reads / 20K writes per day).
+- **`Site not found` / `site mitigo-1bba9 does not exist`.** Create the
+  Hosting site once: `firebase hosting:sites:create mitigo-1bba9`, or delete the
+  `"site"` line from `firebase.json` to deploy to the default site
+  (`<project-id>.web.app`).
+- **`Permission denied` on sign-in popup.** Add `mitigo-1bba9.web.app` under
+  Authentication → Settings → Authorized domains.
+
 ## Notes
 
-- The Firebase web `apiKey` and app IDs in `src/firebase.js` are public
-  client identifiers by design. Firestore Security Rules are the security
-  boundary; restrict the key in Google Cloud Console (HTTP referrer limits)
-  if you want an extra layer.
+- The Firebase web `apiKey` and app IDs are public client identifiers by
+  design (they come from `/__/firebase/init.json` or `VITE_FIREBASE_*`, never
+  committed). Firestore Security Rules are the security boundary; restrict the
+  key in Google Cloud Console (HTTP referrer limits) if you want an extra layer.
 - Spark plan limits are respected: no Cloud Functions, no Storage. File
   attachments are intentionally not part of this Firebase build.
 - The hosting site onboards automatically on first deploy to
