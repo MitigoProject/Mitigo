@@ -10,6 +10,8 @@ on:
 permissions:
   contents: read
   security-events: write
+  packages: read
+  actions: read
 
 jobs:
   analyze:
