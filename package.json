@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build && node scripts/obfuscate.mjs",
+    "build": "vite build",
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
@@ -16,7 +16,7 @@
     "qa:http": "node scripts/qa-check.mjs",
     "qa:guest": "node scripts/qa-guest.mjs",
     "qa": "node scripts/qa-guest.mjs && node scripts/qa-check.mjs",
-    "build:docker": "vite build --config vite.config.docker.ts && node scripts/obfuscate.mjs"
+    "build:docker": "vite build --config vite.config.docker.ts"
   },
   "overrides": {
     "rolldown": "1.2.1",

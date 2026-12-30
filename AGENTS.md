@@ -8,7 +8,7 @@ Node 20+ required, 22 recommended (`.nvmrc`).
 - `npm install` - install (lockfile of record: `package-lock.json`)
 - `npm run dev` - dev server
 - `npm test` - Vitest suite in `src/test/`
-- `npm run build` - production build (Cloudflare Worker) + obfuscation
+- `npm run build` - production build (Cloudflare Worker); readable client JS (no obfuscation)
 - `npm run build:docker` - Node-server build used by the Dockerfile
 - `cd firebase-app && npm install && npm run build` - Firebase SPA build
 

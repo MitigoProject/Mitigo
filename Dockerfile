@@ -1,6 +1,5 @@
 # Mitigo (main app: TanStack Start SSR + Supabase), Node runtime via the
-# Nitro node-server preset (vite.config.docker.ts). The client bundle is
-# obfuscated during the build, exactly like the Cloudflare build.
+# Nitro node-server preset (vite.config.docker.ts).
 FROM node:22-alpine AS build
 WORKDIR /app
 
