@@ -416,3 +416,18 @@ body[data-theme=light] .guide-md pre{background:#17171c}
 .guide-crumb{font-size:13px}
 @media(max-width:1240px){.guide-layout{grid-template-columns:260px minmax(0,1fr)}.guide-toc{display:none}}
 @media(max-width:860px){.guide-layout{grid-template-columns:minmax(0,1fr)}.guide-h1{font-size:32px}.guide-md{font-size:15.5px}}
+
+/* GitBook parity: header search + sidebar group labels */
+.guide-hsearch{position:relative;flex:1;max-width:480px;margin:0 auto;display:flex;align-items:center}
+.guide-hsearch input{flex:1;border-radius:10px;background:var(--chip);border:1px solid var(--line);padding-right:54px}
+.guide-hsearch input:focus{border-color:var(--pur);outline:none;box-shadow:0 0 0 3px color-mix(in srgb,var(--pur) 22%,transparent)}
+.guide-hsearch kbd{position:absolute;right:10px;color:var(--mut);font:11px ui-monospace,Menlo,monospace;border:1px solid var(--line);border-radius:6px;padding:1px 6px;background:var(--card)}
+.guide-hsearch button{position:absolute;right:6px;padding:4px 10px;font-size:12px}
+.guide-sec-head{text-transform:uppercase;font-size:12px;letter-spacing:.07em;color:var(--mut);font-weight:600;padding:20px 10px 6px;border-radius:8px}
+.guide-sec-head:hover{background:transparent;color:var(--txt)}
+.guide-sec-head .pillnum{display:none}
+.guide-sec-head .guide-sec-caret{margin-left:auto;order:2}
+.guide-sec{margin-bottom:2px}
+.guide-editrow a{color:var(--lil);text-decoration:underline;text-underline-offset:3px}
+@media(min-width:1024px){.guide-side .guide-search{display:none}.guide-count{display:none}}
+@media(max-width:1023px){.guide-hsearch{display:none}}
