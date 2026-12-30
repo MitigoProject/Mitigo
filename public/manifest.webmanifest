@@ -1,0 +1,13 @@
+{
+  "name": "Mitigo - Vulnerability Tracker",
+  "short_name": "Mitigo",
+  "description": "Track every vulnerability from report to closure.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0b12",
+  "theme_color": "#7c3aed",
+  "icons": [
+    { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

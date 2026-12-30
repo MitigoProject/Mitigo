@@ -110,3 +110,17 @@ export const findKev = (catalog, cveId) => {
   const hit = (catalog?.vulnerabilities || []).find(e => normCveId(e.cveID) === id)
   return hit ? mapKevEntry(hit) : null
 }
+
+export function parseEpss(payload) {
+  const row = Array.isArray(payload?.data) ? payload.data[0] : null
+  if (!row || typeof row !== 'object') return null
+  const score = Number(row.epss)
+  const percentile = Number(row.percentile)
+  if (!Number.isFinite(score)) return null
+  return {
+    cveId: String(row.cve || ''),
+    score,
+    percentile: Number.isFinite(percentile) ? Math.round(percentile * 1000) / 10 : null,
+    date: String(row.date || ''),
+  }
+}

@@ -4,7 +4,8 @@ import crypto from 'node:crypto'
 import { supabaseAdmin } from '@/integrations/supabase/client.server'
 import { PERMS, ROLE_PERMS, MANAGER_ROLES } from './roles.js'
 import { parseDetails, packDetails, sanitizeDetails } from './details.js'
-import { isCveId, normCveId, mapOsvVuln, mapNvdCve, findKev } from './connectors.js'
+import { isCveId, normCveId, mapOsvVuln, mapNvdCve, findKev, parseEpss } from './connectors.js'
+import { buildWebhookPayload, normalizeWebhookFormat } from './webhook-format.js'
 import { severityOf } from './cvss.js'
 import { addBusinessDays } from './tracker-data.js'
 import { DEFAULT_ACCESS, VISIBILITY_LABELS, accessOf, canViewNonMember, normalizeAccess, publicReportSummary, sameAccess } from './access.js'
@@ -862,16 +863,28 @@ const httpJson = async (url, payload, headers = {}, method = 'POST') => {
   } finally { clearTimeout(timer) }
 }
 
+async function deliverWebhook(h, event, data, pid) {
+  const payload = buildWebhookPayload(h.format, event, data, { at: now(), projectId: pid })
+  const delays = [0, 800, 3200]
+  for (let attempt = 0; attempt < delays.length; attempt++) {
+    if (delays[attempt]) await new Promise(r => setTimeout(r, delays[attempt]))
+    try {
+      const res = await httpJson(h.url, payload)
+      if (res.ok) return true
+      if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) return false
+    } catch { }
+  }
+  return false
+}
+
 async function fireWebhooks(pid, event, data) {
   try {
     const hooks = await q(T('webhooks').select('*').eq('project_id', pid))
     for (const h of hooks) {
       const events = String(h.events || '').split(',').map(s => s.trim()).filter(Boolean)
       if (!events.includes(event) && !(event === 'closure' && events.includes('status change'))) continue
-      
-      
       try { await assertOutboundUrl(h.url) } catch { continue }
-      void httpJson(h.url, { tool: 'mitigo', event, at: now(), projectId: pid, data }).catch(() => {})
+      void deliverWebhook(h, event, data, pid).catch(() => {})
     }
   } catch {   }
 }
@@ -901,8 +914,9 @@ on('POST', '/api/webhooks', async ({ user, body }) => {
   if ((await rulesFor(pid)).allowWebhooks === false) fail(403, 'Webhooks are disabled in this project\'s settings')
   await assertOutboundUrl(url)
   const events = (Array.isArray(body.events) ? body.events.filter(e => WEBHOOK_EVENTS.includes(e)) : [])
+  const format = normalizeWebhookFormat(body.format)
   const id = uid('w')
-  await q(T('webhooks').insert({ id, project_id: pid, url, events: (events.length ? events : ['status change', 'closure']).join(', '), created_by: user.id }))
+  await q(T('webhooks').insert({ id, project_id: pid, url, events: (events.length ? events : ['status change', 'closure']).join(', '), format, created_by: user.id }))
   await audit(pid, user.id, 'Added webhook', url.slice(0, 60))
   return { ok: true, id }
 })
@@ -920,7 +934,7 @@ on('POST', '/api/webhooks/:id/test', async ({ user, params }) => {
   const started = Date.now()
   try {
     await assertOutboundUrl(h.url)
-    const res = await httpJson(h.url, { tool: 'mitigo', event: 'ping', at: now(), projectId: h.project_id, data: { message: 'Mitigo webhook test from test button' } })
+    const res = await httpJson(h.url, buildWebhookPayload(h.format, 'ping', { message: 'Mitigo webhook test from test button' }, { at: now(), projectId: h.project_id }))
     return { ok: res.ok, status: res.status, latencyMs: Date.now() - started, message: res.ok ? `Delivered (HTTP ${res.status}) in ${Date.now() - started} ms` : `Endpoint answered HTTP ${res.status}` }
   } catch (e) {
     const msg = e instanceof HttpError ? e.message : 'Could not reach the endpoint: ' + (e.name === 'AbortError' ? 'timed out after 10 s' : e.message)
@@ -1182,7 +1196,7 @@ const buildBackupPayload = async (user, profile, conn, pids) => {
       invites: invites.map(i => ({ id: i.id, email: i.email, role: i.role, status: i.status, expiresAt: i.expires_at, invitedBy: i.invited_by })),
       audit: await Promise.all(auditRows.map(async a => ({ at: a.created_at, who: a.who, by: await uname(a.who), action: a.action, item: a.item }))),
       apiKeys: (apiKeyRows || []).map(k => ({ id: k.id, name: k.name, prefix: k.prefix, createdAt: k.created_at, createdBy: k.created_by })),
-      webhooks: (hookRows || []).map(w => ({ id: w.id, url: w.url, events: w.events, createdBy: w.created_by }))
+      webhooks: (hookRows || []).map(w => ({ id: w.id, url: w.url, events: w.events, format: normalizeWebhookFormat(w.format), createdBy: w.created_by }))
     })
   }
   const myNotifications = await q(T('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(100)).catch(() => [])
@@ -1273,7 +1287,9 @@ const cveLookup = async (rawId) => {
     }
     kev = findKev({ vulnerabilities: kevCache.vulns }, id)
   } catch { }
-  return { vuln, kev }
+  let epss = null
+  try { epss = parseEpss(await fetchJson(`https://api.first.org/data/v1/epss?cve=${encodeURIComponent(id)}`)) } catch { }
+  return { vuln, kev, epss }
 }
 on('GET', '/api/connectors/cve/:id', async ({ params }) => cveLookup(params.id))
 on('GET', '/api/connectors/latest', async ({ url }) => {
@@ -1581,7 +1597,7 @@ on('GET', '/api/state', async ({ user, profile }) => {
     apiKeys,
     
     
-    webhooks: webhooks.filter(w => managePids.includes(w.project_id)).map(w => ({ id: w.id, url: w.url, events: w.events, projectId: w.project_id }))
+    webhooks: webhooks.filter(w => managePids.includes(w.project_id)).map(w => ({ id: w.id, url: w.url, events: w.events, format: normalizeWebhookFormat(w.format), projectId: w.project_id }))
   }
 })
 

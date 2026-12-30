@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cvssFromVectorString, findKev, isCveId, mapNvdCve, mapOsvVuln } from "@/mitigo/connectors.js";
+import { cvssFromVectorString, findKev, isCveId, mapNvdCve, mapOsvVuln, parseEpss } from "@/mitigo/connectors.js";
 
 describe("cve id validation", () => {
   it("accepts well-formed ids and rejects lookalikes", () => {
@@ -62,5 +62,23 @@ describe("upstream mapping", () => {
     const catalog = { vulnerabilities: [{ cveID: "CVE-2021-44228", vendorProject: "Apache", product: "Log4j", vulnerabilityName: "Log4Shell", dateAdded: "2021-12-10", dueDate: "2021-12-24", shortDescription: "RCE", requiredAction: "Patch", knownRansomwareCampaignUse: "Known" }] };
     expect(findKev(catalog, "cve-2021-44228")?.vulnerabilityName).toBe("Log4Shell");
     expect(findKev(catalog, "CVE-2024-3094")).toBeNull();
+  });
+});
+
+describe("EPSS parsing", () => {
+  it("parses score and percentile from the FIRST API shape", () => {
+    const payload = { status: "OK", total: 1, data: [{ cve: "CVE-2021-44228", epss: "0.97463", percentile: "0.99924", date: "2026-12-29" }] };
+    expect(parseEpss(payload)).toEqual({
+      cveId: "CVE-2021-44228",
+      score: 0.97463,
+      percentile: 99.9,
+      date: "2026-12-29",
+    });
+  });
+
+  it("returns null for missing or malformed payloads", () => {
+    expect(parseEpss(null)).toBeNull();
+    expect(parseEpss({ data: [] })).toBeNull();
+    expect(parseEpss({ data: [{ epss: "not-a-number" }] })).toBeNull();
   });
 });

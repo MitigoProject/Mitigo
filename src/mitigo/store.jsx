@@ -343,7 +343,7 @@ export default function StoreProvider({ children }) {
       }).then(tok => { if (tok) say('Key created - copy it now, shown once'); return tok })
     },
     revokeApiKey(id) { return run(a => a.del(`/api/keys/${id}`), 'Key revoked') },
-    addWebhook(url, pid, events) { return run(a => a.post('/api/webhooks', { url, projectId: pid, events }), 'Webhook added') },
+    addWebhook(url, pid, events, format) { return run(a => a.post('/api/webhooks', { url, projectId: pid, events, format: format || 'generic' }), 'Webhook added') },
     removeWebhook(id) { return run(a => a.del(`/api/webhooks/${id}`), 'Webhook removed') },
     testWebhook(id) { return run(a => a.post(`/api/webhooks/${id}/test`, {})) },
 

@@ -29,7 +29,7 @@ function Header() {
   if (['login', 'auth'].includes(route.page)) return null
   const on = (p) => route.page === p ? 'on' : ''
   if (!user) {
-    if (!['landing', 'docs', 'terms', 'privacy'].includes(route.page)) return null
+    if (!['landing', 'docs', 'terms', 'privacy', 'status'].includes(route.page)) return null
     return (
       <header className="top">
         <span className="logo" onClick={() => nav('landing')}>Mitigo</span>
@@ -37,6 +37,7 @@ function Header() {
           <a className={'btnlink ' + on('docs')} href="/docs">Guide</a>
           <a className={'btnlink ' + on('terms')} href="/terms">Terms</a>
           <a className={'btnlink ' + on('privacy')} href="/privacy">Privacy</a>
+          <a className={'btnlink ' + on('status')} href="/status">Status</a>
         </nav>
         <div className="right">
           <a className="btnlink" href="/login">Sign in</a>
@@ -49,6 +50,7 @@ function Header() {
                 <a className="btnlink" href="/docs">Guide</a>
                 <a className="btnlink" href="/terms">Terms</a>
                 <a className="btnlink" href="/privacy">Privacy</a>
+                <a className="btnlink" href="/status">Status</a>
                 <div className="sep" />
                 <a className="btnlink" href="/login">Sign in</a>
                 <a className="btnlink cta" href="/login">Create account</a>
