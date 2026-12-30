@@ -93,7 +93,9 @@ Out of scope:
 - Response hardening: `X-Content-Type-Options: nosniff`, strict referrer
   policy, permissions policy, and `Cross-Origin-Opener-Policy` at the
   server entry; JSON APIs always `private, no-store`.
-- Production client bundles are obfuscated and shipped without sourcemaps.
+- Production client bundles ship without sourcemaps. Obfuscation is optional
+  (`node scripts/obfuscate.mjs` after a build) and OFF by default: mangling the
+  bundle previously broke hydration on the deployed site.
   Note: obfuscation slows down copying; it is not encryption and not a
   substitute for the controls above.
 - The Firebase build (`firebase-app/`) does all data access from the client

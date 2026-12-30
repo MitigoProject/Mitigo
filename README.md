@@ -52,7 +52,7 @@ repository - all configuration comes from environment variables documented in
 | Command | Purpose |
 |---|---|
 | `npm run dev` | Development server |
-| `npm run build` | Production build (Cloudflare Worker + obfuscation) |
+| `npm run build` | Production build (Cloudflare Worker) |
 | `npm run build:docker` | Node-server build for Docker |
 | `npm test` | Vitest suite |
 | `npm run lint` | ESLint |

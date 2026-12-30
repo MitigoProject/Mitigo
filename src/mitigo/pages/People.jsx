@@ -5,7 +5,7 @@ import { AdvancedUserCard, BackupConnectionsCard, DeveloperCard, ExportEverythin
 import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, ChkOne, download, Empty, Modal, Avatar, refCell, NoProject } from '../comps.jsx'
 import { ACCESS_VISIBILITIES, CONFIDENTIALITIES, CONFIDENTIALITY_LABELS, VISIBILITY_LABELS, accessSummary, normalizeAccess } from '../access.js'
 import { fileToB64 } from '../api.js'
-import { Denied, NotFound } from './Work.jsx'
+import { Denied, NotFound, REPORT_TEMPLATES } from './Work.jsx'
 import { DownloadBar } from '../download.jsx'
 import { ConnectorsCard } from '../connectors.jsx'
 

@@ -25,7 +25,7 @@ A TanStack Start (SSR React) application for security finding management, plus a
 | `deployment.md` | platform deploy guides (Docker, Firebase, Supabase/Cloudflare) |
 | `todo.md` | operator to-do list: domain purchase, DNS, dashboard configuration, go-live checks, future-feature roadmap |
 | `docs/GUIDE.md` | chronological change log paired with the in-app 151-topic guide |
-| `scripts/obfuscate.mjs` | post-build obfuscator for production client assets |
+| `scripts/obfuscate.mjs` | optional post-build obfuscator (not run by default; kept as opt-in tooling) |
 
 ## Frontend (`src/mitigo`, plain JSX)
 
@@ -86,4 +86,4 @@ See `deployment.md` and `SECURITY.md` (checklist). Short version:
 
 1. Docker: `cp .env.example .env` → fill Supabase values → `docker compose up -d --build` (main `:8080`, firebase `:8081`)
 2. Firebase (firebase-app only): `cd firebase-app && npm install && npm run build && cd .. && firebase login && firebase deploy --only hosting,firestore:rules` (live at https://mitigo-1bba9.web.app)
-3. Supabase/Cloudflare (default `npm run build`): Cloudflare Worker + obfuscation
+3. Supabase/Cloudflare (default `npm run build`): Cloudflare Worker
