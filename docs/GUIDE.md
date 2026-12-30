@@ -268,7 +268,7 @@ The “Everything (.zip)” download now contains the report in all eight format
 
 ## 9. GitBook-style guide (/docs)
 
-`/docs` is now a full documentation site rendered by `src/mitigo/DocsGuide.jsx` over the content data in `src/mitigo/docs-content-a.js` … `docs-content-e.js`: **131 topics across 14 sections** (Getting started, Reports & writing, CVSS & scoring, CVE intelligence, Tracker views, Workflow, Roles & permissions, Project administration, Members & invites, Personal settings, Exports & backups, API/webhooks/developers, Troubleshooting & errors, Security & privacy).
+`/docs` is now a full documentation site rendered by `src/mitigo/DocsGuide.jsx` over the content data in `src/mitigo/docs-content-a.js` … `docs-content-e.js`: **130 topics across 14 sections** (Getting started, Reports & writing, CVSS & scoring, CVE intelligence, Tracker views, Workflow, Roles & permissions, Project administration, Members & invites, Personal settings, Exports & backups, API/webhooks/developers, Troubleshooting & errors, Security & privacy).
 
 - **Layout** - collapsible left sidebar with every topic, centre article rendered through the safe Markdown renderer (`markdown.js`, heading ids injected for anchor links), right-hand "On this page" rail with scroll-spy, and previous/next cards across the flattened topic order. On narrow screens the sidebar becomes a toggleable panel and the rail hides.
 - **Search** - sidebar search (⌘K / Ctrl+K to focus) matches topic titles, section names and body text, ranked title-first, with a context snippet per result.
@@ -308,15 +308,7 @@ Signed-out visitors now always get a header on the public pages (landing, guide,
 
 On phones the in-app header no longer hides anything: the nav wraps onto its own fully-visible row instead of scrolling sideways off-screen, and the header search box stays visible at 104px (it was previously `display: none` under 640px). The guide's "On this page" contents, previously hidden with the right rail under 1180px, now appear as an expandable block at the top of the article on narrow screens.
 
-## 13. Guest mode (localStorage workspace)
-
-**Guest sign-up and resume.** The sign-in page gained a guest section: optional display name + **Continue as guest** (creates a workspace and a guest ID like `GUEST-AB12CD`, shown in a toast and on Profile), or enter an existing guest ID to **Resume guest workspace**. The landing hero links there too ("Continue as guest"). IDs are normalized (`guest-ab12cd` or bare `AB12CD` both work). Resuming an ID unknown to this browser starts a fresh workspace under it, because guest data never leaves the device.
-
-**Engine (`src/mitigo/guest.js`).** `api.js` detects the guest session (`mitigo-guest-session`) and routes every `api.*` call to `guestRequest()` instead of fetch. The engine keeps one JSON blob per guest ID (`mitigo-guest-data:<id>`) mirroring the server tables, returns the exact `/api/state` shape, and implements the routes the store uses: profile/prefs/onboarding, projects, members/invites/custom roles, assets, reports (required-field gates, details packing via `details.js`, auto-assign, severity-from-CVSS), comments, files, the full lifecycle (fix/closure/revalidation/approve/reject/side/assign/severity), rules sanitization, audit (per-project and global), notifications, API keys and webhooks. Connectors call the public OSV/NVD/CISA endpoints directly from the browser (best-effort KEV). Honest boundaries: backup destinations reject (payloads are built server-side), webhook delivery is not attempted, and invite links/API keys exist only locally.
-
-**Boot and sign-out.** `StoreProvider.boot()` falls back to the guest session when there is no Supabase session, and loads `/api/me` + `/api/state` through the same path. A real sign-in clears the guest session pointer (data blob kept). Guest sign-out keeps data; **Erase guest data** (Profile - Guest workspace, two-click confirm) deletes the blob. A new guide topic, *Guest mode (no account)*, documents limits (browser storage cap, no sync, no teammates).
-
-## 14. Project access & confidentiality, security hardening, obfuscation
+## 13. Project access & confidentiality, security hardening, obfuscation
 
 **Project access settings** (rules.data.access, no migration): visibility (private / signed_in / public), guestAccess (guests and anonymous visitors may view public projects), confidentiality (public / internal / confidential with server-enforced ceilings: confidential forces private, internal caps at signed_in). Shared pure logic in src/mitigo/access.js used by api.server.js, guest.js and the UI. New optional-auth endpoints GET /api/public/projects and /api/public/projects/:id return sanitized summaries (no PoC/steps/impact/comments/files/creds/emails, 404 oracle-free for private projects). Settings UI card in Project settings (manage_settings gated server-side), badges on project cards, new /public page + route, guide topic "Project access & confidentiality" (131 topics).
 

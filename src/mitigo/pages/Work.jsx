@@ -30,7 +30,7 @@ export function Projects() {
   const exportable = ctx.projects.filter(p => ctx.can('export', p.id)).map(p => p.id)
   return (
     <>
-      <Head title="Projects" actions={<><a className="btnlink" href="/public">Public projects</a>{exportable.length > 0 && <><span className="m">All projects:</span><DownloadBar projectIds={exportable} /></>}</>} />
+      <Head title="Projects" actions={exportable.length > 0 && <><span className="m">All projects:</span><DownloadBar projectIds={exportable} /></>} />
       {ctx.projects.length === 0
         ? <Empty title="No projects yet" note="Create your first project - you become its Project Manager. Or open an invite link you received." />
         : <Grid>

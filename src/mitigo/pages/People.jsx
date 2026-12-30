@@ -144,12 +144,6 @@ function AccessCard({ pid, access }) {
         options={ACCESS_VISIBILITIES.map(v => v + '|' + VISIBILITY_LABELS[v])} />
       <Sel label="Confidentiality" value={acc.confidentiality} onChange={canChange ? set('confidentiality') : noEdit}
         options={CONFIDENTIALITIES.map(v => v + '|' + CONFIDENTIALITY_LABELS[v])} />
-      {eff.visibility === 'public' ? (
-        <ChkOne label="Allow guests (no account) to view this public project"
-          checked={eff.guestAccess} onChange={canChange ? set('guestAccess') : noEdit} />
-      ) : (
-        <p className="m" style={{ fontSize: 12.5 }}>Guest access applies when visibility is Anyone (public): guests would then see this project read-only with no account.</p>
-      )}
       <p className="m" style={{ fontSize: 12.5, margin: '8px 0' }}>{accessSummary(acc)}</p>
       {acc.confidentiality === 'confidential' && (
         <p className="m" style={{ fontSize: 12.5 }}>Confidential projects stay Members only - the visibility choice is locked, and nothing is ever listed publicly.</p>
@@ -500,7 +494,6 @@ export function Profile() {
   const u = ctx.user
   const [form, setForm] = useState({ name: u.name, jobRole: u.jobRole, org: u.org, tz: u.tz, skills: u.skills })
   const [avatarData, setAvatarData] = useState(null)
-  const [confirmErase, setConfirmErase] = useState(false)
   const set = (k) => (v) => setForm(o => ({ ...o, [k]: v }))
   const mine = ctx.reports.filter(r => r.reporterId === u.id).length
   const closed = ctx.reports.filter(r => r.closedAt && r.assigneeId === u.id).length
@@ -530,23 +523,6 @@ export function Profile() {
           <F label="Timezone" value={form.tz} onChange={set('tz')} />
           <F label="Skills" value={form.skills} onChange={set('skills')} />
         </Card>
-        {u.isGuest && (
-          <Card title="Guest workspace">
-            <p className="m" style={{ marginBottom: 6 }}>Your guest ID (keep it to resume this workspace in this browser):</p>
-            <p className="mono" style={{ fontSize: 15, marginBottom: 12 }}>{u.id}</p>
-            <p className="m" style={{ fontSize: 12.5, marginBottom: 14 }}>
-              Everything here is stored only in this browser's local storage. It does not sync to a server,
-              and backup destinations need a real account. Signing out keeps the data; erasing deletes it forever.
-            </p>
-            <div className="row">
-              <Btn onClick={() => navigator.clipboard?.writeText(u.id).then(() => ctx.say('Guest ID copied'), () => ctx.say('Copy failed', true))}>Copy guest ID</Btn>
-              <Btn onClick={() => ctx.signOut()}>Sign out of guest</Btn>
-              <Btn kind="danger" onClick={() => { if (!confirmErase) { setConfirmErase(true); return } ctx.eraseGuestData() }}>
-                {confirmErase ? 'Click again to erase permanently' : 'Erase guest data'}
-              </Btn>
-            </div>
-          </Card>
-        )}
         <Card title="Your work">
           <List items={[`Projects: ${ctx.projects.length}`, `Reports filed: ${mine}`, `Items closed: ${closed}`]} />
           <Btn onClick={() => ctx.nav('settings')}>Settings</Btn>
