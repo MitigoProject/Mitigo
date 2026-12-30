@@ -9,7 +9,7 @@ import { DocsGuide } from '../DocsGuide.jsx'
 
 export function Docs() {
   // GitBook-style guide: sidebar + search + on-page TOC + prev/next.
-  // Content lives in src/mitigo/docs-content-*.js (129 topics, 14 sections).
+  // Content lives in src/mitigo/docs-content-*.js (130 topics, 14 sections).
   return <DocsGuide />
 }
 

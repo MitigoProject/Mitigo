@@ -1,11 +1,15 @@
 // Thin fetch wrapper for the Mitigo API. Sends the signed-in user's access token.
+// Guest mode (localStorage workspace, see guest.js) is detected here so the
+// entire app talks to the same api.* surface with no server involved.
 import { supabase } from '@/integrations/supabase/client'
+import { getGuestSession, guestRequest, guestFileBlob } from './guest.js'
 
 const authHeaders = async () => {
   const { data } = await supabase.auth.getSession()
   return data.session ? { Authorization: `Bearer ${data.session.access_token}` } : {}
 }
 const send = async (method, url, body) => {
+  if (getGuestSession()) return guestRequest(method, url, body || {})
   const headers = await authHeaders()
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   const r = await fetch(url, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) })
@@ -21,6 +25,7 @@ export const api = {
   del: (u, body) => send('DELETE', u, body || {})
 }
 export const fetchFile = async (file) => {
+  if (getGuestSession()) return guestFileBlob(file.id)
   const r = await fetch(`/api/files/${file.id}`, { headers: await authHeaders() })
   if (!r.ok) throw new Error(`Could not download ${file.name}`)
   return r.blob()
