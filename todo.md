@@ -386,3 +386,58 @@ live-service testing that cannot happen inside this repo.
 - [ ] Field-level encryption for custom fields marked "sensitive" (reuse crypto.server.js patterns)
 - [ ] Download watermarking on exports (exported-by + timestamp in footer)
 - [ ] Project-level audit webhook stream (see section 9 SIEM item)
+
+
+## 16. Open-source readiness (going public)
+
+Mitigo is becoming open-source software. These are the repo and community essentials so strangers can find it, run it, trust it, and contribute to it.
+
+- [x] `SECURITY.md` responsible-disclosure policy (exists; keep it current as features land)
+- [ ] `LICENSE` file: pick a license (MIT or Apache-2.0), add it at the repo root, and state it in the README. Maintainer decision needed before any public announcement.
+- [ ] `CONTRIBUTING.md`: local setup (Node 22, `npm install`, `.env` from `.env.example`), how to run tests/builds, migration numbering (next free number in `drizzle/migrations/`), the sequential grep-verified edits rule from AGENTS.md, and PR expectations.
+- [ ] `.github/ISSUE_TEMPLATE/` (bug report, feature request) plus `.github/pull_request_template.md` carrying the verification checklist (tests, builds, smoke).
+- [ ] CI workflow (`.github/workflows/ci.yml`): on PRs and pushes run `npm ci`, `npm test`, `npm run build` on Node 22. (Only the manual Firebase deploy workflow exists today.)
+- [ ] `.github/dependabot.yml`: weekly npm + github-actions updates, grouped, so dependency bumps do not bottleneck on the maintainer.
+- [ ] `CHANGELOG.md` (Keep a Changelog format) seeded from the `docs/GUIDE.md` history, plus tagged GitHub Releases (semver) from now on.
+- [ ] `CODE_OF_CONDUCT.md` (Contributor Covenant) so contributors know the standards.
+- [ ] README polish for strangers: screenshot or short GIF, feature bullets linking into `/docs` topics, Docker quickstart (`docker compose up -d --build`), and CI/license/version badges once CI and LICENSE land.
+- [ ] Enable GitHub Discussions (or link a community chat) and add a Community & support section to the README.
+- [ ] `.github/FUNDING.yml` (GitHub Sponsors or similar) if sponsorship is wanted - maintainer decision.
+- [ ] `/.well-known/security.txt` (RFC 9116) served by the app, pointing at SECURITY.md, for researchers and scanners.
+- [ ] Social preview and brand assets: GitHub social image / OpenGraph image, and a small logo SVG pack used by the README, docs and exports.
+- [ ] Good-first-issues: label roughly 10 beginner-friendly items from sections 10-17, each with a short "where to start" note (files to touch, tests to run).
+- [ ] DCO sign-off: document `git commit -s` (Developer Certificate of Origin) in CONTRIBUTING.md instead of a CLA bot.
+- [ ] Fold the legacy `roadmap.md` stub into this file and delete it: one roadmap, one place to tick boxes.
+- [ ] Visitor demo path: a README "Try it in 2 minutes" flow built on guest mode (no signup), plus the section 14 sample-data seeder when it lands.
+- [ ] Public roadmap link: reference this todo.md from the README so contributors can see what is wanted and claim items.
+
+## 17. More things worth building (help more people, attract contributors)
+
+Bigger or developer-facing features not covered above - good candidates for contributors who want a meaty project.
+
+- [x] `/docs` follows the GitBook layout (3-column, on-this-page rail) with the Inter font (shipped); keep parity when GitBook patterns change
+- [ ] Mailer configuration: SMTP or Resend settings in the server environment (invites, digests, test-send button in API Center). Unblocks the email items in sections 9 and 13.
+- [ ] MCP server (`mitigo-mcp`): token-scoped tools (list reports, add comment, CVE lookup) so AI assistants can work inside a project using the user's own API key.
+- [ ] CLI (`mitigo` npm package): create/list/close findings from a terminal, scripted triage, and a `--fail-on Critical` mode for CI pipelines.
+- [ ] GitHub Action `mitigo-gate`: fail a PR check when open Critical/High findings exist on assets the PR touches.
+- [ ] VS Code extension: highlight CVE IDs in code and comments, showing severity + EPSS on hover via the public CVE API.
+- [ ] Browser extension: one-click capture (screenshot region + page URL) filed straight into Mitigo as a draft finding.
+- [ ] More importers feeding the same 200-draft pipeline: Burp Suite XML, Nuclei JSONL, GitHub Dependabot alerts JSON.
+- [ ] Bulk asset import (CSV/JSON) with name, env, criticality and owner columns.
+- [ ] Watchlist digest: follow products/vendors and get a weekly in-app summary of new CVEs and EPSS jumps for your stack (no email needed).
+- [ ] Comment housekeeping: edit or delete your own comments within a window, with edits visible in the report history.
+- [ ] Guest workspace portability: export/import the guest workspace as a JSON file, so it can move between browsers and devices.
+- [ ] Plain-language client summary: a jargon-light rendering of a report (business impact first) for forwarding to non-technical stakeholders.
+- [ ] Interactive API playground in API Center (try-it console using your own key) plus a generated `GET /api/openapi.json` spec.
+- [ ] Reverse-proxy compose profile: Caddy (or Traefik) with automatic HTTPS in front of the app service for one-command public deployments.
+- [ ] Community templates directory: a `/templates` folder in the repo with starter finding templates and export presets users can copy into projects (pairs with the section 9 templates library).
+- [ ] Scale hygiene: virtualized report tables and lazy-loaded D3 graphs so 10k-finding projects stay smooth. Audit current rendering costs first.
+
+## 18. Landing page redesign (waiting on design)
+
+The current landing page is a temporary placeholder. The maintainer will supply a design (mockup or screenshots); build to that design when it lands, and do not keep polishing the placeholder meanwhile.
+
+- [ ] Implement the maintainer-supplied landing design (blocked on: design mockup/screenshots from the maintainer)
+- [ ] Preserve the hard-won bits in any redesign: real `<a href>` calls to action (Create account / Sign in / Continue as guest), the guide link, and the mobile menu behaviour (see docs/GUIDE.md section 6)
+- [ ] Re-check the landing at 360px wide and with keyboard-only navigation after the redesign
+- [ ] Regenerate the OpenGraph/social preview image from the final design (pairs with the section 16 brand assets)

@@ -193,6 +193,14 @@ export function DocsGuide() {
         <span className="logo" onClick={() => ctx.nav('landing')} style={{ fontSize: 16 }}>Mitigo</span>
         <span className="guide-top-title">Guide</span>
         <span className="p guide-count">{FLAT.length} topics · {DOC_SECTIONS.length} sections</span>
+        <div className="guide-hsearch">
+          <input ref={searchRef} value={query} aria-label="Search the guide"
+            placeholder="Search the guide…"
+            onChange={e => setQuery(e.target.value)} />
+          {query
+            ? <button type="button" onClick={() => setQuery('')} aria-label="Clear search">Clear</button>
+            : <kbd>⌘K</kbd>}
+        </div>
         <span className="guide-top-right row">
           <a href="/terms">Terms</a>
           <a href="/privacy">Privacy</a>
@@ -205,7 +213,7 @@ export function DocsGuide() {
       <div className="guide-layout">
         <aside className={'guide-side' + (mobileOpen ? ' open' : '')} aria-label="Guide navigation">
           <div className="guide-search">
-            <input ref={searchRef} value={query} aria-label="Search the guide"
+            <input value={query} aria-label="Search the guide"
               placeholder="Search the guide…  ⌘K"
               onChange={e => setQuery(e.target.value)} />
             {query
@@ -367,6 +375,9 @@ export function DocsGuide() {
                 <button type="button" className="guide-crumb-link" onClick={() => selectTopic(FLAT[0].slug)}>the beginning</button>{' '}
                 or into the app.</p>
             )}
+            <p className="m guide-editrow" style={{ fontSize: 13, marginTop: 22 }}>
+              Guide source lives in the repo (<a href="https://github.com/alham-rizvi/swift-shield-launchpad/tree/main/src/mitigo" target="_blank" rel="noopener noreferrer">docs-content-*.js</a>) - corrections and new topics are welcome via pull request.
+            </p>
           </article>
 
           <footer className="appfoot">
