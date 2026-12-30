@@ -91,3 +91,4 @@ Automated (status codes) above, plus **[browser]** manual checks:
 | Date | Commit | Checker | npm test | Build | qa-guest | qa-check (HTTP+nav) | Browser spot-check | Notes |
 |---|---|---|---|---|---|---|---|---|
 | 2026-12-30 | `a8ceda1` (pre-merge main `5a3e545`) | assent | 116/116 ✅ | docker ✅ | 30/30 ✅ | 0 failures ✅ (34 routes, headers, statics, assets, APIs, nav targets) | preview restarted; browser items pending human pass | Full workflow executed on current main after PR #28 |
+| 2026-12-30 | landing redesign (`11459bc` base) | assent | 116/116 ✅ | docker ✅ | 30/30 ✅ | 0 failures ✅ (34 routes, headers, statics, assets, APIs, nav targets) + landing CTAs asserted in SSR HTML | preview restarted on new build; browser items pending human pass | Full workflow executed before landing-redesign PR |
