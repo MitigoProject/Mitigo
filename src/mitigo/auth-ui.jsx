@@ -121,7 +121,7 @@ export function LoginPage({ next }) {
   
   const sendLink = async () => {
     if (busy || wait > 0) return
-    if (!/^\\S+@\\S+\\.\\S+$/.test(email.trim())) return setErr('Enter a valid email address')
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setErr('Enter a valid email address')
     setBusy(true); setErr('')
     try {
       const { error } = await supabase.auth.signInWithOtp({

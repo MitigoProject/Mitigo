@@ -2,11 +2,12 @@ import { SecurityCard, AccountsCard } from '../account.jsx'
 import React, { useState } from 'react'
 import { useApp, PERMS, PERM_LABELS, BUILTIN_ROLES, ROLE_DESCS } from '../store.jsx'
 import { AdvancedUserCard, BackupConnectionsCard, DeveloperCard, ExportEverythingCard } from '../advanced.jsx'
-import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, ChkOne, download, Empty, Modal, Avatar, refCell } from '../comps.jsx'
+import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, ChkOne, download, Empty, Modal, Avatar, refCell, NoProject } from '../comps.jsx'
 import { ACCESS_VISIBILITIES, CONFIDENTIALITIES, CONFIDENTIALITY_LABELS, VISIBILITY_LABELS, accessSummary, normalizeAccess } from '../access.js'
 import { fileToB64 } from '../api.js'
 import { Denied, NotFound } from './Work.jsx'
 import { DownloadBar } from '../download.jsx'
+import { ConnectorsCard } from '../connectors.jsx'
 
 export function Members({ param }) {
   const ctx = useApp()
@@ -18,7 +19,7 @@ export function Members({ param }) {
   const [rn, setRn] = useState('')
   const [rp, setRp] = useState(['view'])
   const [tpl, setTpl] = useState('Developer')
-  if (!proj) return <NotFound />
+  if (!proj) return pid ? <NotFound /> : <NoProject />
   if (!ctx.can('manage_members', pid)) return <Denied />
   const members = ctx.members.filter(m => m.projectId === pid)
   const customRoles = ctx.roles[pid] || []
@@ -176,7 +177,7 @@ export function Rules({ param }) {
   const [rules, setRules] = useState(() => structuredClone(ctx.rulesFor(pid)))
   const [basic, setBasic] = useState(() => ({ name: ctx.projectOf(pid)?.name || '', description: ctx.projectOf(pid)?.description || '', prefix: ctx.projectOf(pid)?.prefix || '', orgId: ctx.projectOf(pid)?.orgId || '' }))
   const [transferTo, setTransferTo] = useState('')
-  if (!ctx.projectOf(pid)) return <NotFound />
+  if (!ctx.projectOf(pid)) return pid ? <NotFound /> : <NoProject />
   if (!ctx.can('edit_rules', pid)) return <Denied />
   const set = (k) => (v) => setRules(o => ({ ...o, [k]: v }))
   const setSla = (s) => (v) => setRules(o => ({ ...o, sla: { ...o.sla, [s]: Number(v) || 0 } }))
@@ -390,7 +391,7 @@ function TemplatesCard({ rules, setRules }) {
 export function Queue({ param }) {
   const ctx = useApp()
   const pid = param || ctx.projects[0]?.id
-  if (!ctx.projectOf(pid)) return <NotFound />
+  if (!ctx.projectOf(pid)) return pid ? <NotFound /> : <NoProject />
   if (!ctx.can('view', pid)) return <Denied />
   const revalQ = ctx.reportsIn(pid).filter(r => r.status === 'Revalidation Requested')
   const closureQ = ctx.reportsIn(pid).filter(r => r.status === 'Closure Requested')
@@ -425,7 +426,7 @@ export function Export({ param }) {
   const [scope, setScope] = useState('')
   const [methodology, setMethodology] = useState('')
   const [scopeAll, setScopeAll] = useState(false)
-  if (!proj) return <NotFound />
+  if (!proj) return pid ? <NotFound /> : <NoProject />
   if (!ctx.can('export', pid)) return <Denied />
   let rs = ctx.reportsIn(pid)
   if (which === 'Open only') rs = rs.filter(r => !['Closed', 'Risk Accepted', 'Duplicate', 'False Positive'].includes(r.status))
@@ -469,7 +470,7 @@ export function Audit({ param }) {
   const ctx = useApp()
   const pid = param || ctx.projects[0]?.id
   const [q, setQ] = useState('')
-  if (!ctx.projectOf(pid)) return <NotFound />
+  if (!ctx.projectOf(pid)) return pid ? <NotFound /> : <NoProject />
   if (!(ctx.can('view_audit', pid) || ctx.can('export', pid))) return <Denied />
   let entries = ctx.audit.filter(a => a.projectId === pid)
   if (q) {

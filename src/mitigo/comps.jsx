@@ -92,6 +92,9 @@ export const Empty = ({ title, note, cta, go }) => (
     </div>
   </Card>
 )
+export const NoProject = ({ title = 'No project yet', note = 'Create a project to use this page - you become its Project Manager.' }) => (
+  <Empty title={title} note={note} cta="Create project" go="projects" />
+)
 export const Toast = () => {
   const { toast } = useApp()
   if (!toast) return null
