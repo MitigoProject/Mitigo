@@ -76,6 +76,9 @@ export function LoginPage({ next }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const [wait, setWait] = useState(0)
+  const [guestName, setGuestName] = useState('')
+  const [guestIdInput, setGuestIdInput] = useState('')
+  const [guestBusy, setGuestBusy] = useState(false)
 
   useEffect(() => { rememberNext(next) }, [next])
   useEffect(() => {
@@ -100,6 +103,22 @@ export function LoginPage({ next }) {
     if (error) return setErr(error.status === 429 ? 'Too many requests. Wait a minute and try again.' : describe(error.message))
     setStep('code'); setCode(''); setWait(60)
   }
+  // Guest mode: localStorage-only workspace, no email or password.
+  // The boot effect above navigates once ctx.user is set (to onboarding
+  // for a brand-new guest, or straight to the app when resuming).
+  const startGuest = async () => {
+    if (guestBusy) return
+    setGuestBusy(true); setErr('')
+    await ctx.guestSignUp(guestName.trim() || undefined)
+    setGuestBusy(false)
+  }
+  const resumeGuest = async () => {
+    if (guestBusy || !guestIdInput.trim()) return
+    setGuestBusy(true); setErr('')
+    await ctx.guestResume(guestIdInput.trim(), guestName.trim() || undefined)
+    setGuestBusy(false)
+  }
+
   const verify = async (e) => {
     e.preventDefault()
     if (busy) return
@@ -126,6 +145,24 @@ export function LoginPage({ next }) {
               <F label="Email" type="email" value={email} onChange={setEmail} placeholder="you@company.com" />
               <button className="pri" type="submit" disabled={busy} style={{ width: '100%' }}>{busy ? 'Sending…' : 'Email me a code'}</button>
             </form>
+            <div style={{ borderTop: '1px solid var(--line)', marginTop: 18, paddingTop: 16 }}>
+              <p className="m" style={{ fontSize: 13, marginBottom: 10 }}>
+                <b style={{ color: 'var(--txt)' }}>No account? Continue as guest.</b>{' '}
+                A guest workspace is stored entirely in this browser's local storage - projects, reports,
+                files and settings never leave this device. You get a guest ID to resume with.
+              </p>
+              <F label="Guest display name (optional)" value={guestName} onChange={setGuestName} placeholder="Guest" />
+              <button type="button" disabled={guestBusy} style={{ width: '100%', marginBottom: 14 }} onClick={startGuest}>
+                {guestBusy ? 'Creating guest workspace…' : 'Continue as guest'}
+              </button>
+              <F label="Resume with a guest ID" value={guestIdInput} onChange={setGuestIdInput} placeholder="GUEST-AB12CD" />
+              <button type="button" disabled={guestBusy || !guestIdInput.trim()} style={{ width: '100%' }} onClick={resumeGuest}>
+                Resume guest workspace
+              </button>
+              <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+                Your new guest ID is shown right after sign-up. Keep it safe: it is the only key to this workspace in this browser.
+              </p>
+            </div>
           </>
         ) : (
           <form onSubmit={verify}>
