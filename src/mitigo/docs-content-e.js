@@ -269,6 +269,38 @@ curl https://YOUR-MITIGO-HOST/api/public/health
 
 The response carries an overall status (operational or degraded), per-service ok flags with timings and uptime, and a probe timestamp. Alert on degraded or unreachable - and keep the raw responses, they double as incident evidence.
 ` },
+      { slug: 'api-keys-scoped', title: 'API keys: expiry, scopes and IP allowlists', body: `
+Project API keys (mtg_...) authenticate as their creator, but only inside their own project. Three server-side controls keep a leaked key from becoming a permanent credential:
+
+## Expiry
+
+Keys can carry an expiry date (set when creating the key in the API Center or in Settings). An expired key is rejected with a clear error on the next call; create a fresh key and update your automation. Prefer short-lived keys for CI jobs.
+
+## Scopes
+
+- **Full** - every project endpoint the creator's role allows
+- **Read** - GET endpoints only; any write is rejected server-side
+- **Comment** - reads plus posting and editing comments, nothing else
+
+Scope checks run on the server for every request, including bulk operations. Keys can never call account endpoints such as the full state dump or profile updates, and they cannot create projects, organisations or announcements.
+
+## IP allowlist
+
+Optionally restrict a key to specific source IPs (comma separated). Requests from other addresses are rejected before any handler runs. Combine expiry, scope and IP limits for keys used by scanners or chat bots.
+` },
+      { slug: 'openapi-playground', title: 'OpenAPI document and API playground', body: `
+Mitigo serves a machine-readable description of its HTTP API at GET /api/openapi.json (OpenAPI 3.1). Point code generators, contract tests or documentation tools at it to build clients without reading server source.
+
+## Using the playground
+
+The API and health page includes a playground built from the OpenAPI document. Pick a GET endpoint, adjust path parameters (replace placeholders such as :id with real values), and run it with your signed-in session. Responses render as JSON below the controls, which makes it a fast way to sanity-check permissions: a 403 usually means your role lacks the needed permission, and the server message says which one.
+
+## Authentication schemes
+
+The document declares two schemes: a bearer session token for browser traffic, and project API keys (Authorization: Bearer mtg_...) for automation. Keys stay scoped to one project and cannot use account endpoints, exactly as enforced by the server.
+
+Keep the OpenAPI document next to your integration tests: when you upgrade Mitigo, diff the new document against the old one to spot changed endpoints before your automation breaks.
+` },
     ]
   },
   {
@@ -609,6 +641,50 @@ Each value is encrypted with AES-256-GCM under a key derived from the server MIT
 - The server warns at boot if the key is short (under 32 characters) - treat that warning as an error and fix it
 
 Encryption at rest complements TLS (which protects data in transit) and strict permissions (which decide who may ask for a secret at all). It protects the database file itself if a backup or dump walks away.
+` },
+      { slug: 'share-links', title: 'Expiring share links', body: `
+Share links give clients and auditors a read-only window into a finding or a whole project without giving them accounts.
+
+## Creating and revoking
+
+Managers (and, for a single finding, its reporter or assignee) create links from the report page Share link button or from Project settings. A link expires automatically (7 days by default, up to 90). Revoke a link at any time from Project settings and it stops working immediately.
+
+## What a share link exposes
+
+The public page at /share/TOKEN shows only a sanitised summary: titles, severities, statuses, endpoint and description for one finding, or a findings table for a project. Comments, files, internal notes, asset URLs, credentials and member emails are never included, and the token itself is stored hashed on the server, so a database leak does not hand out working links.
+
+Only create share links for audiences you trust with that summary: anyone holding the link can view it until it expires or is revoked.
+` },
+      { slug: 'trash-and-restore', title: 'Trash, restore and version snapshots', body: `
+Deleting a report in Mitigo moves it to trash instead of destroying it. Trashed reports disappear from lists, dashboards, counts and exports, but everything attached (comments, files, history) stays intact.
+
+## Restoring
+
+Open the Trash view on the project reports page (or open the trashed report directly from a link) and choose Restore. The finding returns exactly as it was, with its history noting the deletion and restoration. Only roles holding the delete permission can trash or restore, and both actions are written to the audit log.
+
+## Version snapshots
+
+Mitigo snapshots a report automatically when it is trashed, and you can save a manual snapshot any time from the report page Version history card. Snapshots preserve the full finding at that moment, which helps when a dispute arises about what a report said at closure time. Retention settings can permanently purge old closed findings and audit rows; snapshots follow the same lifecycle as their report.
+` },
+      { slug: 'audit-hash-chain', title: 'Hash-chained audit log and webhook deliveries', body: `
+Every project audit row is sealed into a hash chain: each entry stores the previous entry hash plus its own hash over actor, action, item and project. If someone edits or deletes history directly in the database, the chain breaks at that point and verification can prove tampering. Entries created before the chain migration simply start a fresh chain.
+
+## Streaming to a SIEM
+
+Projects can subscribe an Automation webhook to the audit event. Each audited action then POSTs to your endpoint, signed if you set a signing secret, so your SIEM keeps an independent copy even if the Mitigo database is later altered.
+
+## Delivery log
+
+Every webhook delivery attempt is recorded (endpoint, event, HTTP status, latency, attempt number, error). Integration managers can open the delivery log from Settings to debug failing endpoints without digging through server logs: repeated 5xx responses mean the receiver is down, 4xx usually means the URL or payload handling on the receiving side needs attention.
+` },
+      { slug: 'compliance-evidence-packs', title: 'Compliance evidence packs (SOC 2, ISO 27001, PCI)', body: `
+Project settings can generate evidence packs that map your live Mitigo data to framework controls. Choose SOC 2, ISO 27001 or PCI DSS, and Mitigo produces a per-control evidence statement built from real counts: open findings by severity, closures in the last 30 days, audit events retained, members and projects in scope.
+
+## Using the packs
+
+Download a pack as JSON for your GRC tooling, or hand the control list to an auditor as a starting point for evidence requests. The values come from the same data the team works in daily, so the pack doubles as a remediation status report: open Critical and High counts per control area tell you exactly where to focus before an audit window.
+
+Evidence packs are generated on demand and carry a generation timestamp. Re-generate them at audit time rather than archiving stale copies, and pair them with the hash-chained audit log and a full export for a defensible evidence trail.
 ` },
     ]
   }

@@ -29,7 +29,7 @@ function Header() {
   if (['login', 'auth'].includes(route.page)) return null
   const on = (p) => route.page === p ? 'on' : ''
   if (!user) {
-    if (!['landing', 'docs', 'terms', 'privacy', 'status'].includes(route.page)) return null
+    if (!['landing', 'docs', 'terms', 'privacy', 'status', 'share'].includes(route.page)) return null
     return (
       <header className="top">
         <span className="logo" onClick={() => nav('landing')}>Mitigo</span>
@@ -115,12 +115,33 @@ function Header() {
   )
 }
 
+function AnnouncementBar() {
+  const ctx = useApp()
+  const [dismissed, setDismissed] = useState(() => { try { return JSON.parse(localStorage.getItem('mitigo-ann-dismissed') || '[]') } catch { return [] } })
+  if (!ctx.user) return null
+  const items = (ctx.announcements || []).filter(a => !dismissed.includes(a.id))
+  if (!items.length) return null
+  const a = items[0]
+  const dismiss = () => {
+    const next = [...dismissed, a.id]
+    setDismissed(next)
+    try { localStorage.setItem('mitigo-ann-dismissed', JSON.stringify(next)) } catch {}
+  }
+  return (
+    <div role="status" style={{ background: a.kind === 'warn' ? 'var(--red)' : a.kind === 'ok' ? 'var(--lime)' : 'var(--pur)', color: '#fff', padding: '8px 16px', display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', fontSize: 13.5 }}>
+      <span>{a.text}{a.projectId ? ` · ${ctx.projectOf(a.projectId)?.name || ''}` : ''}</span>
+      <button type="button" onClick={dismiss} aria-label="Dismiss announcement" style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: 16, lineHeight: 1 }}>×</button>
+    </div>
+  )
+}
+
 export function Shell() {
   const ctx = useApp()
   useEffect(() => { document.body.dataset.theme = ctx.theme === 'Light' ? 'light' : 'dark' }, [ctx.theme])
   return (
     <div id="root">
       <Header />
+      <AnnouncementBar />
       <main><Outlet /></main>
       <Toast />
     </div>

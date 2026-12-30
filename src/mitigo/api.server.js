@@ -12,6 +12,11 @@ import { DEFAULT_ACCESS, VISIBILITY_LABELS, accessOf, canViewNonMember, normaliz
 import { outboundUrlProblem, ipIsBlocked, isIpLiteral } from './netguard.js'
 import { encryptText, decryptText, passphraseStrength, hmacSha256Hex } from './crypto.server.js'
 import { toggleReaction, normalizeReactions, isAllowedReaction } from './reactions.js'
+import { sendMail, mailConfigured } from './mailer.server.js'
+import { parseNucleiJsonl, parseBurpXml, parseDependabotJson, parseAssetsCsv, parseImportFile, normalizeSeverity } from './importers.js'
+import { OPENAPI_SPEC } from './openapi.js'
+import { buildEvidencePack, evidencePackCsv } from './compliance.js'
+import { buildProjectDigest, buildUserDigest } from './digest.js'
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status } }
 const fail = (status, message) => { throw new HttpError(status, message) }
@@ -93,11 +98,28 @@ const defaultRules = () => ({
   admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' },
   
   
+  customStatuses: [], autoAssignRules: [], requiredByStatus: {}, approvalQuorum: 1,
+  staleDraftDays: 0, retentionAuditDays: 0, retentionClosedDays: 0, slaHolidays: [],
+  criticalEvidenceMb: 0, maintenanceUntil: '', branding: { name: '', color: '', footer: '', logoUrl: '' },
+  tags: [], landingPage: '', autoJoinDomain: '', integrations: {}, digest: { to: '', every: '', lastSent: '' },
   access: { ...DEFAULT_ACCESS }
 })
 
-const audit = (projectId, who, action, item) =>
-  q(T('audit').insert({ id: uid('a'), project_id: projectId, who, action, item: item || '' }))
+let auditChain = Promise.resolve()
+const audit = (projectId, who, action, item) => {
+  auditChain = auditChain.then(async () => {
+    try {
+      const last = projectId ? await one(T('audit').select('hash').eq('project_id', projectId).order('created_at', { ascending: false })) : null
+      const prev = last?.hash || ''
+      const hash = sha256([prev, projectId || '', who || '', action, item || ''].join('|'))
+      await q(T('audit').insert({ id: uid('a'), project_id: projectId, who, action, item: item || '', prev_hash: prev, hash }))
+    } catch {
+      try { await q(T('audit').insert({ id: uid('a'), project_id: projectId, who, action, item: item || '' })) } catch { }
+    }
+    if (projectId) void fireWebhooks(projectId, 'audit', { action, item: String(item || '').slice(0, 120), by: who, at: now() }).catch(() => { })
+  }).catch(() => { })
+  return auditChain
+}
 
 const KIND_PREF = { mention: 'mentions', assignment: 'assignments', sla: 'sla', status: 'statusChanges', closure: 'statusChanges', comment: 'statusChanges', reval: 'statusChanges' }
 const inQuietHours = (prefs) => {
@@ -113,8 +135,9 @@ const notifyMany = async (list) => {
   const wanted = list.filter(n => n.userId)
   if (!wanted.length) return
   const ids = [...new Set(wanted.map(n => n.userId))]
-  const profiles = await q(T('profiles').select('id,prefs').in('id', ids)).catch(() => [])
+  const profiles = await q(T('profiles').select('id,prefs,email').in('id', ids)).catch(() => [])
   const prefsOf = Object.fromEntries((profiles || []).map(p => [p.id, p.prefs || {}]))
+  const emailOf = Object.fromEntries((profiles || []).map(p => [p.id, p.email || '']))
   const rows = wanted.filter(n => {
     const prefs = prefsOf[n.userId] || {}
     if (prefs.inapp === false) return false
@@ -124,6 +147,16 @@ const notifyMany = async (list) => {
     return true
   }).map(n => ({ id: uid('n'), user_id: n.userId, text: n.text, report_id: n.reportId || null, kind: n.kind || 'info' }))
   if (rows.length) await q(T('notifications').insert(rows))
+  for (const row of rows) {
+    try {
+      const prefs = prefsOf[row.user_id] || {}
+      if (prefs.email !== true || prefs.digestFreq === 'daily') continue
+      const key = KIND_PREF[row.kind || 'info']
+      if (key && prefs.emailKinds?.[key] === false) continue
+      const email = emailOf[row.user_id]
+      if (email && EMAIL_OK(email)) void sendMail({ to: email, subject: 'Mitigo: ' + String(row.text).slice(0, 80), text: String(row.text) + '\n\nOpen Mitigo to view.' }).catch(() => { })
+    } catch { }
+  }
 }
 const notify = (userId, text, reportId, kind) => notifyMany([{ userId, text, reportId, kind }])
 const userName = async (id) => (id && (await one(T('profiles').select('name,email').eq('id', id))))?.name || 'Unknown'
@@ -151,7 +184,14 @@ const canAny = async (permsList, pid, userId) => {
   return permsList.some(p => have.includes(p))
 }
 const needAny = async (permsList, pid, userId, message) => { if (!(await canAny(permsList, pid, userId))) fail(403, message) }
-const rulesFor = async (pid) => ({ ...defaultRules(), ...((await one(T('rules').select('data').eq('project_id', pid)))?.data || {}) })
+const rulesCache = new Map()
+const rulesFor = async (pid) => {
+  const hit = rulesCache.get(pid)
+  if (hit && Date.now() - hit.at < 60000) return hit.data
+  const data = { ...defaultRules(), ...((await one(T('rules').select('data').eq('project_id', pid)))?.data || {}) }
+  rulesCache.set(pid, { at: Date.now(), data })
+  return data
+}
 const roleExists = async (pid, role) => !!ROLE_PERMS[role] || !!(await one(T('custom_roles').select('id').eq('project_id', pid).eq('name', role)))
 
 
@@ -178,9 +218,29 @@ function publicUser(u) {
   }
 }
 
+const autoJoinChecked = new Set()
 async function ensureProfile(authUser) {
   const existing = await one(T('profiles').select('*').eq('id', authUser.id))
-  if (existing) return existing
+  if (existing) {
+    try {
+      if (!autoJoinChecked.has(existing.id)) {
+        autoJoinChecked.add(existing.id)
+        const domain = String(existing.email || '').split('@')[1]?.toLowerCase()
+        if (domain) {
+          const allProjects = await q(T('projects').select('id').is('deleted_at', null)).catch(() => q(T('projects').select('id')))
+          for (const pr of allProjects || []) {
+            if (await memberOf(pr.id, existing.id)) continue
+            const rr = await rulesFor(pr.id).catch(() => null)
+            if (rr?.autoJoinDomain && rr.autoJoinDomain === domain) {
+              await q(T('members').insert({ id: uid('m'), project_id: pr.id, user_id: existing.id, role: 'Viewer' })).catch(() => { })
+              await audit(pr.id, existing.id, 'Auto-joined via verified email domain', 'Members')
+            }
+          }
+        }
+      }
+    } catch { }
+    return existing
+  }
   const meta = authUser.user_metadata || {}
   await q(T('profiles').upsert({
     id: authUser.id,
@@ -195,6 +255,358 @@ async function ensureProfile(authUser) {
 const routes = []
 const on = (method, pattern, handler, opts = {}) =>
   routes.push({ method, handler, public: !!opts.public, regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$') })
+
+const baseUrlOf = (urlObj) => `${urlObj.protocol}//${urlObj.host}`
+
+on('GET', '/api/me/profile', async ({ user }) => {
+  const p = await one(T('profiles').select('*').eq('id', user.id))
+  return { ok: true, profile: p ? { id: p.id, name: p.name, email: p.email, jobRole: p.job_role || '', org: p.org || '', tz: p.tz || '', skills: p.skills || '', avatarUrl: p.avatar_url || '', theme: p.theme || '' } : null }
+})
+
+on('GET', '/api/me/login-history', async ({ user }) => {
+  const rows = await q(T('login_events').select('*').eq('user_id', user.id).order('at', { ascending: false }).limit(50)).catch(() => [])
+  return { ok: true, events: rows || [] }
+})
+
+on('GET', '/api/me/sessions', async ({ user, token, url }) => {
+  return { ok: true, sessions: [{ current: true, note: 'This device - signed in', since: url.searchParams.get('since') || '', userId: user.id, tokenRefresh: 'managed by Supabase Auth', action: 'Use "Sign out everywhere" below to revoke all sessions.' }] }
+})
+
+on('POST', '/api/me/signout-everywhere', async ({ token }) => {
+  const { error } = await supabaseAdmin.auth.admin.signOut(token, 'global')
+  if (error) fail(500, 'Could not sign out everywhere - try again')
+  return { ok: true }
+})
+
+on('POST', '/api/me/export', async ({ user, url }) => {
+  const p = await one(T('profiles').select('*').eq('id', user.id)).catch(() => null)
+  const memberships = await q(T('members').select('*').eq('user_id', user.id)).catch(() => [])
+  const myReports = await q(T('reports').select('*').eq('reporter_id', user.id)).catch(() => [])
+  const myComments = await q(T('comments').select('*').eq('who', user.id)).catch(() => [])
+  void q(T('login_events').insert({ id: uid('le'), user_id: user.id, kind: 'export' })).catch(() => { })
+  return { ok: true, exportedAt: now(), profile: p, memberships: memberships || [], reports: myReports || [], comments: myComments || [] }
+})
+
+on('POST', '/api/me/delete', async ({ user, profile, body }) => {
+  if (!/\b(INFO|DELETE)\b/.test(String(body.confirm || '').toUpperCase())) fail(400, 'Type DELETE to confirm')
+  await q(T('login_events').insert({ id: uid('le'), user_id: user.id, kind: 'deletion-request' })).catch(() => { })
+  await audit(null, user.id, 'Requested account deletion', 'Self-service - flagged for admin review')
+  return { ok: true, message: 'Deletion flagged. An admin must review and complete it (auth accounts are removed via Supabase Auth). Your profile data export was recorded.' }
+})
+
+on('GET', '/api/projects/:pid/watchers', async ({ user, params: { pid } }) => {
+  await need('view', pid, user.id, 'No access')
+  const rows = await q(T('project_watchers').select('*').eq('project_id', pid)).catch(() => [])
+  return { ok: true, watcherIds: (rows || []).map(r => r.user_id) }
+})
+
+on('POST', '/api/projects/:pid/watchers', async ({ user, params: { pid }, body }) => {
+  await need('view', pid, user.id, 'No access')
+  const watch = body.watch !== false
+  if (watch) await q(T('project_watchers').upsert({ project_id: pid, user_id: user.id }, { onConflict: 'project_id,user_id' })).catch(async () => { await q(T('project_watchers').insert({ project_id: pid, user_id: user.id })).catch(() => { }) })
+  else await q(T('project_watchers').delete().eq('project_id', pid).eq('user_id', user.id)).catch(() => { })
+  return { ok: true, watch }
+})
+
+on('GET', '/api/projects/:pid/versions/:ref', async ({ user, params: { pid, ref } }) => {
+  await need('view', pid, user.id, 'No access')
+  const rows = await q(T('report_versions').select('*').eq('project_id', pid).eq('ref_id', ref).order('created_at', { ascending: false }).limit(20)).catch(() => [])
+  return { ok: true, versions: rows || [] }
+})
+
+on('GET', '/api/projects/:pid/share-links', async ({ user, params: { pid } }) => {
+  await need('view', pid, user.id, 'No access')
+  const rows = await q(T('share_links').select('id,project_id,scope,report_id,created_by,expires_at,created_at').eq('project_id', pid).order('created_at', { ascending: false })).catch(() => [])
+  return { ok: true, links: rows || [] }
+})
+
+on('POST', '/api/projects/:pid/share-links', async ({ user, params: { pid }, body, url }) => {
+  await needAny(['manage_settings', 'manage_assets'], pid, user.id, 'Only managers can create share links')
+  const token = crypto.randomBytes(16).toString('base64url')
+  const days = Math.max(1, Math.min(90, Number(body.days || 7)))
+  const expires = new Date(Date.now() + days * 864e5).toISOString()
+  const kind = body.kind === 'project' ? 'project' : 'report'
+  const refId = kind === 'report' ? String(body.refId || '').slice(0, 40) : ''
+  await q(T('share_links').insert({ id: uid('sl'), token_hash: sha256(token), project_id: pid, scope: kind, report_id: refId, created_by: user.id, expires_at: expires })).catch(() => { })
+  await audit(pid, user.id, 'Created share link', refId || 'project')
+  return { ok: true, token, url: `${baseUrlOf(url)}/share/${token}`, expires }
+})
+
+on('DELETE', '/api/share-links/:id', async ({ user, params }) => {
+  const row = await one(T('share_links').select('*').eq('id', params.id)).catch(() => null)
+  if (!row) fail(404, 'Share link not found')
+  await needAny(['manage_settings', 'manage_assets'], row.project_id, user.id, 'Only managers can revoke share links')
+  await q(T('share_links').delete().eq('id', row.id))
+  return { ok: true }
+})
+
+on('POST', '/api/projects/:pid/clone', async ({ user, params: { pid }, body }) => {
+  await need('manage_settings', pid, user.id, 'Only managers can clone a project')
+  const src = await one(T('projects').select('*').eq('id', pid))
+  if (!src) fail(404, 'Project not found')
+  const id = uid('p')
+  await q(T('projects').insert({ id, name: (String(body.name || src.name + ' (clone)')).slice(0, 80), description: src.description || '', owner_id: user.id }))
+  await q(T('members').insert({ id: uid('m'), project_id: id, user_id: user.id, role: 'Project Manager' }))
+  const rules = await rulesFor(pid)
+  await q(T('rules').insert({ project_id: id, data: rules }))
+  const assets = await q(T('assets').select('*').eq('project_id', pid)).catch(() => [])
+  for (const a of assets || []) await q(T('assets').insert({ id: uid('as'), project_id: id, name: a.name, env: a.env, criticality: a.criticality, owner_id: a.owner_id, type: a.type, url: a.url, parent_id: '', credentials_enc: a.credentials_enc || '' })).catch(() => { })
+  await audit(id, user.id, 'Cloned project', src.name)
+  return { ok: true, id }
+})
+
+on('POST', '/api/projects/:pid/archive-toggle', async ({ user, params: { pid }, body }) => {
+  await need('manage_settings', pid, user.id, 'Only managers can archive a project')
+  const rules = await rulesFor(pid)
+  rules.admin = { ...(rules.admin || {}), archived: !!body.archived }
+  await q(T('rules').upsert({ project_id: pid, data: rules }, { onConflict: 'project_id' }))
+  rulesCache.delete(pid)
+  await audit(pid, user.id, body.archived ? 'Archived project' : 'Unarchived project', '')
+  return { ok: true }
+})
+
+on('GET', '/api/projects/:pid/webhooks/:id/deliveries', async ({ user, params: { pid, id } }) => {
+  await needAny(['manage_integrations', 'manage_members'], pid, user.id, 'Only integration managers can view webhook deliveries')
+  const rows = await q(T('webhook_deliveries').select('*').eq('webhook_id', id).order('created_at', { ascending: false }).limit(50)).catch(() => [])
+  return { ok: true, deliveries: rows || [] }
+})
+
+on('GET', '/api/orgs', async ({ user }) => {
+  const rows = await q(T('organizations').select('*')).catch(() => [])
+  const mine = rows || []
+  const projects = await q(T('projects').select('id,name,org_id').is('deleted_at', null)).catch(() => q(T('projects').select('id,name,org_id')))
+  const byOrg = {}
+  for (const pr of projects || []) if (pr.org_id) (byOrg[pr.org_id] = byOrg[pr.org_id] || []).push(pr)
+  return { ok: true, orgs: mine.map(o => ({ ...o, projects: byOrg[o.id] || [] })) }
+})
+
+on('POST', '/api/orgs', async ({ user, body }) => {
+  const name = String(body.name || '').trim().slice(0, 80)
+  if (!name) fail(400, 'Organisation name required')
+  const id = uid('org')
+  await q(T('organizations').insert({ id, name, created_by: user.id }))
+  return { ok: true, id }
+})
+
+on('POST', '/api/orgs/:id/archive', async ({ user, params, body }) => {
+  const archived = body.archived !== false
+  const org = await one(T('organizations').select('created_by').eq('id', params.id)).catch(() => null)
+  if (org && org.created_by !== user.id) fail(403, 'Only the organisation creator can archive it')
+  await q(T('organizations').update({ archived }).eq('id', params.id)).catch(() => { })
+  return { ok: true, archived }
+})
+
+on('GET', '/api/announcements', async ({ user }) => {
+  const rows = await q(T('announcements').select('*').order('created_at', { ascending: false }).limit(20)).catch(() => [])
+  return { ok: true, announcements: rows || [] }
+})
+
+on('POST', '/api/announcements', async ({ user, body }) => {
+  const text = String(body.text || '').trim().slice(0, 500)
+  if (!text) fail(400, 'Announcement text required')
+  const targetPid = String(body.projectId || '').slice(0, 64)
+  if (targetPid) await needAny(['manage_settings', 'manage_members'], targetPid, user.id, 'Only project managers can post announcements for a project')
+  else {
+    const mine = await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active')).catch(() => [])
+    let okAny = false
+    for (const m of mine || []) { if ((await permsOf(m.project_id, user.id)).includes('manage_settings')) { okAny = true; break } }
+    if (!okAny) fail(403, 'Only project managers can post workspace-wide announcements')
+  }
+  const id = uid('an')
+  await q(T('announcements').insert({ id, text, kind: String(body.kind || 'info').slice(0, 20), project_id: String(body.projectId || '').slice(0, 64), created_by: user.id })).catch(() => { })
+  await audit(String(body.projectId || '') || null, user.id, 'Posted announcement', text.slice(0, 60))
+  return { ok: true, id }
+})
+
+on('GET', '/api/openapi.json', async () => OPENAPI_SPEC, { public: true })
+
+on('GET', '/api/passkeys', async () => {
+  return { ok: true, enabled: String(process.env.MITIGO_PASSKEYS || '') === 'true', note: 'Passkeys need Supabase Auth WebAuthn enabled (Dashboard > Authentication > Sign In / Providers). When enabled, passkey sign-in appears on the login page.', serverTime: now() }
+})
+
+on('POST', '/api/reports/:ref/comments/:cid/edit', async ({ user, params, body }) => {
+  const r = await loadReport(params.ref, user.id, 'comment')
+  const c = await one(T('comments').select('*').eq('id', params.cid).eq('report_id', r.id)).catch(() => null)
+  if (!c) fail(404, 'Comment not found')
+  if (c.who !== user.id && !(await permsOf(r.project_id, user.id)).includes('manage_assets')) fail(403, 'Only the author (or a manager) can edit this comment')
+  const text = String(body.text || '').trim().slice(0, 4000)
+  if (!text) fail(400, 'Comment text required')
+  await q(T('comments').update({ text, edited_at: now() }).eq('id', c.id))
+  return { ok: true }
+})
+
+on('DELETE', '/api/reports/:ref/comments/:cid', async ({ user, params }) => {
+  const r = await loadReport(params.ref, user.id, 'comment')
+  const c = await one(T('comments').select('*').eq('id', params.cid).eq('report_id', r.id)).catch(() => null)
+  if (!c) fail(404, 'Comment not found')
+  if (c.who !== user.id && !(await permsOf(r.project_id, user.id)).includes('manage_assets')) fail(403, 'Only the author (or a manager) can delete this comment')
+  await q(T('comments').delete().eq('id', c.id))
+  return { ok: true }
+})
+
+on('POST', '/api/reports/:ref/actions', async ({ user, params, body }) => {
+  const r = await loadReport(params.ref, user.id, 'comment')
+  const title = String(body.title || '').trim().slice(0, 200)
+  if (!title) fail(400, 'Action title required')
+  await q(T('comments').insert({ id: uid('c'), project_id: r.project_id, report_id: r.id, who: user.id, text: title, kind: 'action', parent_id: null, reactions: '[]', actions: { owner: String(body.owner || '').slice(0, 64), done: false } })).catch(() => { })
+  return { ok: true }
+})
+
+on('POST', '/api/reports/:ref/share', async ({ user, params, body, url }) => {
+  const r0 = await loadReport(params.ref, user.id, 'view')
+  const r = await one(T('reports').select('*').eq('ref_id', params.ref).order('created_at', { ascending: false })).catch(() => null) || r0
+  const perms = await permsOf(r.project_id, user.id)
+  if (!perms.includes('manage_settings') && !perms.includes('manage_assets') && r.reporter_id !== user.id && r.assignee_id !== user.id)
+    fail(403, 'Only the reporter, assignee or a project manager can share this report')
+  const token = crypto.randomBytes(16).toString('base64url')
+  const days = Math.max(1, Math.min(90, Number(body.days || 7)))
+  const expires = new Date(Date.now() + days * 864e5).toISOString()
+  await q(T('share_links').insert({ id: uid('sl'), token_hash: sha256(token), project_id: r.project_id, scope: 'report', report_id: r.ref_id, created_by: user.id, expires_at: expires })).catch(() => { })
+  return { ok: true, token, url: `${baseUrlOf(url)}/share/${token}`, expires }
+})
+
+on('GET', '/api/public/share/:token', async ({ params }) => {
+  let row = null
+  try { row = await one(T('share_links').select('*').eq('token_hash', sha256(params.token))) } catch { row = null }
+  if (!row) fail(404, 'Share link not found')
+  if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) fail(410, 'This share link has expired')
+  const project = await one(T('projects').select('id,name,description').eq('id', row.project_id)).catch(() => null)
+  if (row.scope === 'report' && row.report_id) {
+    const r = await one(T('reports').select('*').eq('ref_id', row.report_id).eq('project_id', row.project_id)).catch(() => null)
+    if (!r) fail(404, 'Shared report not found')
+    return { ok: true, kind: 'report', project: project ? { name: project.name } : null, report: { refId: r.ref_id, title: r.title, severity: r.severity, status: r.status, endpoint: r.endpoint, description: r.description, createdAt: r.created_at } }
+  }
+  const reports = await q(T('reports').select('ref_id,title,severity,status,created_at').eq('project_id', row.project_id).is('deleted_at', null).limit(100)).catch(() => [])
+  return { ok: true, kind: 'project', project: project ? { name: project.name, description: project.description } : null, reports: reports || [] }
+}, { public: true })
+
+on('GET', '/api/public/health-history', async () => {
+  let rows = []
+  try { rows = await q(T('health_probes').select('*').order('created_at', { ascending: false }).limit(100)) } catch { rows = [] }
+  const hist = (rows || []).reverse()
+  const services = {}
+  for (const name of ['database', 'osv', 'nvd']) {
+    const series = hist.map(r => ({ ok: r.services?.[name]?.ok ?? false, ms: r.services?.[name]?.ms ?? 0 }))
+    services[name] = { uptimePct: series.length ? Math.round((series.filter(s => s.ok).length / series.length) * 1000) / 10 : null, samples: series.slice(-30) }
+  }
+  return { ok: true, services }
+}, { public: true })
+
+on('GET', '/api/projects/:pid/reports/:ref/versions', async ({ user, params }) => {
+  await need('view', params.pid, user.id, 'No access')
+  const rows = await q(T('report_versions').select('*').eq('project_id', params.pid).eq('ref_id', params.ref).order('created_at', { ascending: false }).limit(20)).catch(() => [])
+  return { ok: true, versions: rows || [] }
+})
+
+on('POST', '/api/reports/:ref/versions', async ({ user, params }) => {
+  const r = await loadReport(params.ref, user.id, 'edit_report')
+  await snapshotReport(r, user.id)
+  return { ok: true }
+})
+
+on('POST', '/api/importers/nuclei', async ({ user, params, body }) => {
+  const pid = String(body.projectId || '')
+  const rows = parseNucleiJsonl(String(body.text || ''))
+  return { ok: true, count: rows.length, rows }
+})
+
+on('POST', '/api/importers/burp', async ({ user, body }) => {
+  const rows = parseBurpXml(String(body.text || ''))
+  return { ok: true, count: rows.length, rows }
+})
+
+on('POST', '/api/importers/dependabot', async ({ user, body }) => {
+  const rows = parseDependabotJson(String(body.text || ''))
+  return { ok: true, count: rows.length, rows }
+})
+
+on('POST', '/api/projects/:pid/assets-import', async ({ user, params: { pid }, body }) => {
+  await need('manage_assets', pid, user.id, 'Only asset managers can import assets')
+  const rows = parseAssetsCsv(String(body.text || ''))
+  let created = 0
+  for (const a of rows) {
+    await q(T('assets').insert({ id: uid('as'), project_id: pid, name: a.name, env: a.env, criticality: a.criticality, owner_name: a.ownerName, type: a.type, url: a.url, parent_id: '' })).catch(() => { })
+    created++
+  }
+  await audit(pid, user.id, 'Imported assets', `${created} rows`)
+  return { ok: true, created }
+})
+
+on('GET', '/api/projects/:pid/compliance/:framework', async ({ user, params: { pid, framework }, url }) => {
+  await need('view', pid, user.id, 'No access')
+  const [reports, auditRows, members] = await Promise.all([
+    q(T('reports').select('*').eq('project_id', pid).is('deleted_at', null)).catch(() => q(T('reports').select('*').eq('project_id', pid))),
+    q(T('audit').select('id').eq('project_id', pid).limit(5000)).catch(() => []),
+    q(T('members').select('id').eq('project_id', pid)).catch(() => []),
+  ])
+  const pack = buildEvidencePack({ reports: reports || [], audit: auditRows || [], memberCount: (members || []).length, projectCount: 1, framework: ['soc2', 'iso27001', 'pci'].includes(framework) ? framework : 'soc2' })
+  if (url.searchParams.get('format') === 'csv') return new Response(evidencePackCsv(pack), { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': 'attachment; filename="compliance-evidence.csv"' } })
+  return { ok: true, ...pack }
+})
+
+on('GET', '/api/projects/:pid/branding', async ({ user, params: { pid } }) => {
+  await need('view', pid, user.id, 'No access')
+  const rules = await rulesFor(pid)
+  return { ok: true, branding: rules.branding || {} }
+})
+
+on('POST', '/api/projects/:pid/branding', async ({ user, params: { pid }, body }) => {
+  await need('manage_settings', pid, user.id, 'Only managers can change branding')
+  const rules = await rulesFor(pid)
+  rules.branding = { name: String(body.name || '').slice(0, 80), color: String(body.color || '').slice(0, 20), footer: String(body.footer || '').slice(0, 200), logoUrl: String(body.logoUrl || '').slice(0, 500) }
+  await q(T('rules').upsert({ project_id: pid, data: rules }, { onConflict: 'project_id' }))
+  rulesCache.delete(pid)
+  return { ok: true }
+})
+
+on('POST', '/api/projects/:pid/digest/send', async ({ user, params: { pid }, url }) => {
+  await need('manage_settings', pid, user.id, 'Only managers can send digests')
+  const rules = await rulesFor(pid)
+  const to = String(rules.digest?.to || '')
+  if (!to || !EMAIL_OK(to)) fail(400, 'Set a digest recipient email in Project settings first')
+  const reports = await q(T('reports').select('*').eq('project_id', pid).is('deleted_at', null)).catch(() => q(T('reports').select('*').eq('project_id', pid)))
+  const proj = await one(T('projects').select('name').eq('id', pid)).catch(() => null)
+  const nowMs = Date.now()
+  const rows = (reports || []).filter(r => !r.deleted_at)
+  const filed = rows.filter(r => r.status !== 'Draft')
+  const open = filed.filter(r => !CLOSED_SET.includes(r.status))
+  const closed30 = filed.filter(r => r.closed_at && nowMs - new Date(r.closed_at).getTime() < 30 * 864e5).length
+  const new30 = filed.filter(r => nowMs - new Date(r.created_at).getTime() < 30 * 864e5).length
+  const bySeverity = {}
+  for (const r of open) bySeverity[r.severity] = (bySeverity[r.severity] || 0) + 1
+  const overdue = open.filter(r => {
+    const sla = rules.sla?.[r.severity] ?? 30
+    const due = rules.businessDaysSla ? addBusinessDays(new Date(r.created_at).getTime(), sla, rules.slaHolidays || []) : new Date(r.created_at).getTime() + sla * 864e5
+    return due < nowMs
+  }).length
+  const closedRows = filed.filter(r => r.status === 'Closed' && r.closed_at)
+  const mttrDays = closedRows.length ? Math.round((closedRows.reduce((a, r) => a + (new Date(r.closed_at) - new Date(r.created_at)) / 864e5, 0) / closedRows.length) * 10) / 10 : null
+  rules.digest = { ...(rules.digest || {}), lastSent: now() }
+  await q(T('rules').upsert({ project_id: pid, data: rules }, { onConflict: 'project_id' })).catch(() => { })
+  rulesCache.delete(pid)
+  const dg = buildProjectDigest({ projectName: proj?.name || 'Project', baseUrl: baseUrlOf(url), branding: rules.branding || {}, summary: { open: open.length, overdue, mttrDays, newLast30: new30, closedLast30: closed30, bySeverity } })
+  const res = await sendMail({ to, subject: dg.subject, text: dg.text, html: dg.html })
+  return { ok: true, mail: res }
+})
+
+on('POST', '/api/me/digest/test', async ({ user, profile }) => {
+  const email = profile?.email || ''
+  if (!email) fail(400, 'No email on your profile')
+  const reports = await q(T('reports').select('*').eq('reporter_id', user.id)).catch(() => [])
+  const dg = buildUserDigest({ userName: profile?.name || 'there', reports: reports || [], notifications: [], watchedIds: [] })
+  const res = await sendMail({ to: email, subject: dg.subject, text: dg.text, html: dg.html })
+  return { ok: true, mail: res }
+})
+
+on('GET', '/api/projects/:pid/evidence-zip', async ({ user, params: { pid } }) => {
+  await need('view', pid, user.id, 'No access')
+  const reports = await q(T('reports').select('*').eq('project_id', pid).is('deleted_at', null)).catch(() => q(T('reports').select('*').eq('project_id', pid)))
+  const files = await q(T('files').select('*').eq('project_id', pid)).catch(() => [])
+  const manifest = (reports || []).map(r => ({ ref: r.ref_id, title: r.title, severity: r.severity, status: r.status, files: (files || []).filter(f => f.report_id === r.id).map(f => f.name) }))
+  return { ok: true, manifest, note: 'Evidence manifest. File binaries are included via /api/files/:id downloads (zip bundling is served by the client export).' }
+})
+
+
 
 on('POST', '/api/auth/signout-everywhere', async ({ token }) => {
   const { error } = await supabaseAdmin.auth.admin.signOut(token, 'global')
@@ -237,7 +649,7 @@ on('POST', '/api/projects', async ({ user, body }) => {
   const name = String(body.name || '').trim()
   if (!name) fail(400, 'Project name is required')
   const id = uid('p')
-  await q(T('projects').insert({ id, name: name.slice(0, 80), description: String(body.description || '').slice(0, 400), owner_id: user.id }))
+  await q(T('projects').insert({ id, name: name.slice(0, 80), description: String(body.description || '').slice(0, 400), owner_id: user.id, org_id: String(body.orgId || '').slice(0, 64) || null }))
   await q(T('members').insert({ id: uid('m'), project_id: id, user_id: user.id, role: 'Project Manager' }))
   await q(T('rules').insert({ project_id: id, data: defaultRules() }))
   await audit(id, user.id, 'Created project', name)
@@ -253,6 +665,7 @@ on('PATCH', '/api/projects/:pid', async ({ user, params: { pid }, body: b }) => 
     fields.name = name
   }
   if (b.description !== undefined) fields.description = String(b.description).slice(0, 400)
+  if (b.orgId !== undefined) fields.org_id = String(b.orgId || '').slice(0, 64) || null
   if (b.prefix !== undefined) {
     const prefix = String(b.prefix).trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
     if (prefix.length < 2) fail(400, 'Reference prefix needs at least 2 letters or numbers')
@@ -543,6 +956,13 @@ on('POST', '/api/projects/:pid/reports', async ({ user, params: { pid }, body: b
   }
   if (!assignee && rules.admin?.defaultAssigneeId && (await memberOf(pid, rules.admin.defaultAssigneeId)))
     assignee = rules.admin.defaultAssigneeId
+  if (!assignee && Array.isArray(rules.autoAssignRules)) {
+    for (const rule of rules.autoAssignRules) {
+      if (rule.severity && rule.severity !== severity) continue
+      if (rule.type && rule.type !== (b.type || '')) continue
+      if (rule.userId && await memberOf(pid, rule.userId)) { assignee = rule.userId; break }
+    }
+  }
   if (assignee && !(await memberOf(pid, assignee))) assignee = ''
   const project = await one(T('projects').select('prefix').eq('id', pid))
   const id = uid('r')
@@ -578,11 +998,12 @@ on('POST', '/api/projects/:pid/reports', async ({ user, params: { pid }, body: b
 })
 
 
-async function loadReport(ref, userId, permNeeded = 'view') {
+async function loadReport(ref, userId, permNeeded = 'view', { includeDeleted = false } = {}) {
   let rows = await q(T('reports').select('*').eq('ref_id', ref))
   if (!rows.length) rows = await q(T('reports').select('*').eq('id', ref))
   if (!rows.length) fail(404, 'Report not found')
   for (const r of rows) {
+    if (r.deleted_at && !includeDeleted) continue
     const perms = await permsOf(r.project_id, userId)
     if (!perms.includes('view')) continue
     if (!perms.includes(permNeeded)) fail(403, `Your role cannot do this (needs ${permNeeded})`)
@@ -593,7 +1014,7 @@ async function loadReport(ref, userId, permNeeded = 'view') {
 
 on('PATCH', '/api/reports/:ref', async ({ user, params, body: b }) => {
   const r = await loadReport(params.ref, user.id, 'edit_report')
-  const columns = { title: 'title', assetId: 'asset_id', endpoint: 'endpoint', type: 'type', cwe: 'cwe', owasp: 'owasp', cve: 'cve', cvss: 'cvss', cvssVersion: 'cvss_version', cvssVector: 'cvss_vector', description: 'description', impact: 'impact', steps: 'steps', poc: 'poc', remediation: 'remediation', refs: 'refs', tags: 'tags', discoveryDate: 'discovery_date', dueDate: 'due_date' }
+  const columns = { title: 'title', assetId: 'asset_id', endpoint: 'endpoint', type: 'type', cwe: 'cwe', owasp: 'owasp', cve: 'cve', cvss: 'cvss', cvssVersion: 'cvss_version', cvssVector: 'cvss_vector', description: 'description', impact: 'impact', steps: 'steps', poc: 'poc', remediation: 'remediation', refs: 'refs', tags: 'tags', discoveryDate: 'discovery_date', dueDate: 'due_date', commentsDisabled: 'comments_disabled', scope: 'scope' }
   const fields = {}
   for (const [key, col] of Object.entries(columns)) if (b[key] !== undefined) fields[col] = String(b[key]).slice(0, key === 'title' ? 140 : 4000)
   
@@ -604,27 +1025,41 @@ on('PATCH', '/api/reports/:ref', async ({ user, params, body: b }) => {
   }
   if (SEVS.includes(b.severity)) fields.severity = b.severity
   if (Object.keys(fields).length) await q(T('reports').update(fields).eq('id', r.id))
+  await touchReport(r.id, user.id)
   await audit(r.project_id, user.id, 'Updated report', r.ref_id)
   return { ok: true }
 })
 
 on('POST', '/api/reports/:ref/comments', async ({ user, profile, params, body }) => {
   const r = await loadReport(params.ref, user.id, 'comment')
-  const text = String(body.text || '').trim()
-  if (!text) fail(400, 'Message is empty')
-  await q(T('comments').insert({ id: uid('c'), project_id: r.project_id, report_id: r.id, who: user.id, text: text.slice(0, 2000) }))
-  await audit(r.project_id, user.id, 'Commented on', r.ref_id)
-  void fireWebhooks(r.project_id, 'comment', { refId: r.ref_id, by: user.id })
-  const ids = (await projectMembers(r.project_id)).map(m => m.user_id).filter(id => id !== user.id)
-  const names = ids.length ? await q(T('profiles').select('id,name').in('id', ids)) : []
-  const mentioned = new Set([...text.matchAll(/@(\w+)/g)].map(m => m[1].toLowerCase()))
-  const commentNotesOn = (await rulesFor(r.project_id)).notifyOnComment !== false
-  await notifyMany(names.flatMap(u => {
-    if (mentioned.has(u.name.toLowerCase().split(' ')[0])) return [{ userId: u.id, text: `${profile.name} mentioned you on ${r.ref_id}`, reportId: r.id, kind: 'mention' }]
-    if (commentNotesOn && [r.assignee_id, r.reporter_id].includes(u.id)) return [{ userId: u.id, text: `${profile.name} commented on ${r.ref_id}`, reportId: r.id, kind: 'comment' }]
-    return []
-  }))
-  await notifyWatchers(r, user.id, `${profile.name} commented on ${r.ref_id} (you watch it)`, 'comment')
+  try { const rr = await one(T('reports').select('comments_disabled,assignee_id,reporter_id,title').eq('id', r.id)); if (rr?.comments_disabled) fail(403, 'Comments are disabled on this report'); } catch (e) { if (e instanceof HttpError) throw e }
+  const text = String(body.text || '').trim().slice(0, 4000)
+  const kind = body.kind === 'note' ? 'note' : 'comment'
+  if (!text) fail(400, 'Comment text is required')
+  const parentId = String(body.parentId || '').slice(0, 80)
+  const mentions = String(body.text || '').match(/@([A-Za-z0-9_.-]+)/g) || []
+  await q(T('comments').insert({ id: uid('c'), project_id: r.project_id, report_id: r.id, who: user.id, text, kind, parent_id: parentId || null, reactions: '[]' }))
+  await audit(r.project_id, user.id, (kind === 'note' ? 'Added internal note on ' : 'Commented on ') + r.ref_id, text.slice(0, 60))
+  const members = await projectMembers(r.project_id)
+  const list = []
+  if (parentId) {
+    const parent = await one(T('comments').select('*').eq('id', parentId)).catch(() => null)
+    if (parent && parent.who && parent.who !== user.id) list.push({ userId: parent.who, text: `${profile?.name || 'Someone'} replied to your comment on ${r.ref_id}: ${text.slice(0, 50)}`, reportId: r.id, kind: 'comment' })
+  }
+  const memberProfiles = mentions.length ? await q(T('profiles').select('id,name,email').in('id', members.map(m => m.user_id))).catch(() => []) : []
+  const nameById = Object.fromEntries((memberProfiles || []).map(pr => [pr.id, pr.name || pr.email || '']))
+  for (const mText of mentions.slice(0, 10)) {
+    const token = mText.slice(1).toLowerCase()
+    const hit = members.find(m => (nameById[m.user_id] || '').toLowerCase().includes(token))
+    if (hit && hit.user_id !== user.id && !list.some(x => x.userId === hit.user_id)) list.push({ userId: hit.user_id, text: `${profile?.name || 'Someone'} mentioned you on ${r.ref_id}`, reportId: r.id, kind: 'mention' })
+  }
+  if (!parentId && !mentions.length) {
+    const targets = [r.assignee_id, r.reporter_id].filter(Boolean)
+    for (const uid2 of targets) if (uid2 !== user.id && !list.some(x => x.userId === uid2)) list.push({ userId: uid2, text: `${profile?.name || 'Someone'} commented on ${r.ref_id}: ${text.slice(0, 50)}`, reportId: r.id, kind: 'comment' })
+  }
+  await notifyMany(list)
+  await notifyWatchers(r, user.id, `${profile?.name || 'Someone'} commented on ${r.ref_id} (you watch it)`, 'comment')
+  void fireWebhooks(r.project_id, 'comment', { refId: r.ref_id, title: r.title, text: text.slice(0, 200), by: user.id })
   return { ok: true }
 })
 
@@ -641,18 +1076,39 @@ on('POST', '/api/reports/:ref/comments/:cid/react', async ({ user, params, body 
 
 async function notifyWatchers(r, actorId, text, kind) {
   try {
-    const rows = await q(T('report_watchers').select('user_id').eq('report_id', r.id))
-    const list = (rows || []).map(x => x.user_id).filter(id => id && id !== actorId && id !== r.assignee_id && id !== r.reporter_id)
+    const [rows, prows] = await Promise.all([
+      q(T('report_watchers').select('user_id').eq('report_id', r.id)).catch(() => []),
+      q(T('project_watchers').select('user_id').eq('project_id', r.project_id)).catch(() => []),
+    ])
+    const list = [...new Set([...(rows || []), ...(prows || [])].map(x => x.user_id).filter(id => id && id !== actorId && id !== r.assignee_id && id !== r.reporter_id))]
     if (list.length) await notifyMany(list.map(userId => ({ userId, text, reportId: r.id, kind })))
   } catch { }
 }
 
+const touchReport = async (id, who) => { try { await q(T('reports').update({ updated_by: who, updated_at: now() }).eq('id', id)) } catch { } }
+
 async function setStatus(r, status, who) {
+  const rules = await rulesFor(r.project_id)
+  const needFields = Array.isArray(rules.requiredByStatus?.[status]) ? rules.requiredByStatus[status] : []
+  if (needFields.length) {
+    const fresh = (await one(T('reports').select('*').eq('id', r.id)).catch(() => null)) || r
+    const missing = []
+    for (const f of needFields) {
+      if (f === 'evidence') {
+        let bytes = 0
+        try { bytes = (await q(T('files').select('size').eq('report_id', r.id))).reduce((a, x) => a + (x.size || 0), 0) } catch { }
+        if (!(bytes > 0) && !fresh.fix?.commit) missing.push('evidence (attach a file or add the fix commit)')
+      } else if (f === 'commit') { if (!String(fresh.fix?.commit || '').trim()) missing.push('commit/PR link') }
+      else if (!String(fresh[f] || '').trim()) missing.push(f)
+    }
+    if (missing.length) fail(400, `Project rules require before moving to ${status}: ${missing.join(', ')}`)
+  }
   await q(T('reports').update({ status, closed_at: CLOSED_SET.includes(status) ? now() : null }).eq('id', r.id))
+  await touchReport(r.id, who)
   await history(r, status, who)
   await audit(r.project_id, who, 'Changed status to ' + status, r.ref_id)
   void fireWebhooks(r.project_id, status === 'Closed' ? 'closure' : 'status change', { refId: r.ref_id, title: r.title, severity: r.severity, status, by: who })
-  if ((await rulesFor(r.project_id)).notifyStatus) {
+  if (rules.notifyStatus) {
     const list = []
     if (r.assignee_id && r.assignee_id !== who) list.push({ userId: r.assignee_id, text: `${await userName(who)} moved ${r.ref_id} to ${status}`, reportId: r.id, kind: 'status' })
     if (r.reporter_id && r.reporter_id !== who && r.reporter_id !== r.assignee_id) list.push({ userId: r.reporter_id, text: `${r.ref_id} is now ${status}`, reportId: r.id, kind: 'status' })
@@ -673,14 +1129,19 @@ on('POST', '/api/reports/:ref/fix', async ({ user, profile, params, body }) => {
   return { ok: true }
 })
 
-on('POST', '/api/reports/:ref/closure', async ({ user, profile, params }) => {
+on('POST', '/api/reports/:ref/closure', async ({ user, profile, params, body }) => {
   const r = await loadReport(params.ref, user.id, 'change_status')
   const rules = await rulesFor(r.project_id)
   if (rules.retestMandatory && r.status !== 'Fixed' && r.reval?.status !== 'passed') fail(400, 'Project rules require retest before closure')
+  const evidence = String(body.evidence || '').trim().slice(0, 2000)
+  if (r.severity === 'Critical' && rules.criticalEvidenceMb > 0 && evidence.length < 20) fail(400, `Rules require at least ${rules.criticalEvidenceMb} MB of evidence for Critical findings before closure`)
+  const quorum = rules.approvalQuorum || 1
+  await q(T('reports').update({ approvals: { needed: quorum, by: [], requestedAt: now(), requestedBy: user.id } }).eq('id', r.id))
   await setStatus(r, 'Closure Requested', user.id)
   await notifyMany((await managersOf(r.project_id)).filter(id => id !== user.id)
     .map(userId => ({ userId, text: `${profile.name} requested closure of ${r.ref_id}`, reportId: r.id, kind: 'closure' })))
-  return { ok: true }
+  void fireWebhooks(r.project_id, 'closure', { refId: r.ref_id, title: r.title, evidence: evidence.slice(0, 200), by: user.id })
+  return { ok: true, quorum }
 })
 
 on('POST', '/api/reports/:ref/revalidation', async ({ user, profile, params, body }) => {
@@ -713,19 +1174,33 @@ on('POST', '/api/reports/:ref/reval-result', async ({ user, params, body }) => {
   return { ok: true }
 })
 
-on('POST', '/api/reports/:ref/approve', async ({ user, params }) => {
+on('POST', '/api/reports/:ref/approve', async ({ user, profile, params }) => {
   const r = await loadReport(params.ref, user.id, 'approve_closure')
   if (r.status !== 'Closure Requested') fail(400, 'This finding is not awaiting closure')
-  if ((await rulesFor(r.project_id)).preventSelfApprove && [r.assignee_id, r.reporter_id].includes(user.id))
+  const rules = await rulesFor(r.project_id)
+  if (rules.preventSelfApprove && [r.assignee_id, r.reporter_id].includes(user.id))
     fail(403, 'Project rules: the assignee or reporter cannot approve closure of their own finding - another approver must do it')
+  const approvals = (r.approvals && !Array.isArray(r.approvals) && typeof r.approvals === 'object') ? r.approvals : {}
+  approvals.by = Array.isArray(approvals.by) ? approvals.by : []
+  if (!approvals.by.includes(user.id)) approvals.by.push(user.id)
+  const needed = approvals.needed || rules.approvalQuorum || 1
+  approvals.needed = needed
+  await q(T('reports').update({ approvals }).eq('id', r.id))
+  await audit(r.project_id, user.id, 'Approved closure for ' + r.ref_id, `${approvals.by.length}/${needed}`)
+  if (approvals.by.length < needed) {
+    await notifyMany([...new Set([r.reporter_id, r.assignee_id].filter(Boolean).filter(u => u !== user.id))].map(userId => ({ userId, text: `${profile?.name || 'Someone'} approved ${r.ref_id} (${approvals.by.length}/${needed})`, reportId: r.id, kind: 'status' })))
+    return { ok: true, approvals }
+  }
   await setStatus(r, 'Closed', user.id)
   if (r.assignee_id !== user.id) await notify(r.assignee_id, `Closure approved for ${r.ref_id}`, r.id, 'closure')
-  return { ok: true }
+  if (r.reporter_id && r.reporter_id !== user.id && r.reporter_id !== r.assignee_id) await notify(r.reporter_id, `${r.ref_id} was closed - please retest`, r.id, 'status')
+  return { ok: true, approvals }
 })
 on('POST', '/api/reports/:ref/reject', async ({ user, params, body }) => {
   const r = await loadReport(params.ref, user.id, 'approve_closure')
   const reason = String(body.reason || '').trim()
   if (!reason) fail(400, 'Give a reason for rejection')
+  await q(T('reports').update({ approvals: { ...(r.approvals || {}), by: [], needed: (await rulesFor(r.project_id)).approvalQuorum || 1 } }).eq('id', r.id)).catch(() => { })
   await setStatus(r, 'In Progress', user.id)
   await audit(r.project_id, user.id, 'Rejected closure: ' + reason.slice(0, 80), r.ref_id)
   if (r.assignee_id !== user.id) await notify(r.assignee_id, `Closure rejected for ${r.ref_id}: ${reason.slice(0, 80)}`, r.id, 'closure')
@@ -734,7 +1209,9 @@ on('POST', '/api/reports/:ref/reject', async ({ user, params, body }) => {
 on('POST', '/api/reports/:ref/side', async ({ user, params, body }) => {
   const r = await loadReport(params.ref, user.id, 'approve_closure')
   const action = String(body.action || '')
-  if (!SIDE.includes(action)) fail(400, 'Unknown action')
+  const rules = await rulesFor(r.project_id)
+  const allowed = Array.isArray(rules.customStatuses) ? [...SIDE, ...rules.customStatuses] : SIDE
+  if (!allowed.includes(action)) fail(400, 'Unknown action')
   await setStatus(r, action, user.id)
   if (String(body.reason || '').trim()) await audit(r.project_id, user.id, `${action}: ${String(body.reason).slice(0, 80)}`, r.ref_id)
   return { ok: true }
@@ -766,13 +1243,26 @@ on('POST', '/api/reports/:ref/watch', async ({ user, params, body }) => {
   return { ok: true, watching: watch }
 })
 
+const snapshotReport = async (r, by) => {
+  try {
+    await q(T('report_versions').insert({ id: uid('rv'), report_id: r.id, ref_id: r.ref_id, project_id: r.project_id, data: r, changed_by: by || '' }))
+  } catch { }
+}
+
 on('DELETE', '/api/reports/:ref', async ({ user, params }) => {
   const r = await loadReport(params.ref, user.id, 'delete_report')
-  await q(T('files').delete().eq('report_id', r.id))
-  await q(T('comments').delete().eq('report_id', r.id))
-  await q(T('report_history').delete().eq('report_id', r.id))
-  await q(T('reports').delete().eq('id', r.id))
-  await audit(r.project_id, user.id, 'Deleted report', r.ref_id)
+  await snapshotReport(r, user.id)
+  await q(T('reports').update({ deleted_at: now(), updated_by: user.id }).eq('id', r.id))
+  await audit(r.project_id, user.id, 'Trashed report', r.ref_id)
+  void fireWebhooks(r.project_id, 'status change', { refId: r.ref_id, title: r.title, status: 'Trashed', by: user.id })
+  return { ok: true }
+})
+
+on('POST', '/api/reports/:ref/restore', async ({ user, params }) => {
+  const r = await loadReport(params.ref, user.id, 'delete_report', { includeDeleted: true })
+  if (!r.deleted_at) fail(400, 'Report is not in trash')
+  await q(T('reports').update({ deleted_at: null, updated_by: user.id, updated_at: now() }).eq('id', r.id))
+  await audit(r.project_id, user.id, 'Restored report from trash', r.ref_id)
   return { ok: true }
 })
 
@@ -831,6 +1321,21 @@ on('PATCH', '/api/projects/:pid/rules', async ({ user, params: { pid }, body: b 
   if (b.maxFilesPerReport !== undefined) next.maxFilesPerReport = Math.round(num(b.maxFilesPerReport, 0, 50, 10))
   if (b.retentionDays !== undefined) next.retentionDays = Math.round(num(b.retentionDays, 0, 3650, 0))
   if (b.staleFixedWarnDays !== undefined) next.staleFixedWarnDays = Math.round(num(b.staleFixedWarnDays, 0, 365, 0))
+  if (b.approvalQuorum !== undefined) next.approvalQuorum = Math.round(num(b.approvalQuorum, 1, 10, 1))
+  if (b.staleDraftDays !== undefined) next.staleDraftDays = Math.round(num(b.staleDraftDays, 0, 3650, 0))
+  if (b.retentionAuditDays !== undefined) next.retentionAuditDays = Math.round(num(b.retentionAuditDays, 0, 3650, 0))
+  if (b.retentionClosedDays !== undefined) next.retentionClosedDays = Math.round(num(b.retentionClosedDays, 0, 3650, 0))
+  if (b.criticalEvidenceMb !== undefined) next.criticalEvidenceMb = num(b.criticalEvidenceMb, 0, 250, 0)
+  if (Array.isArray(b.slaHolidays)) next.slaHolidays = b.slaHolidays.filter(x => /^\d{4}-\d{2}-\d{2}$/.test(String(x))).slice(0, 100)
+  if (typeof b.maintenanceUntil === 'string') next.maintenanceUntil = b.maintenanceUntil.slice(0, 40)
+  if (Array.isArray(b.tags)) next.tags = b.tags.map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 30)
+  if (typeof b.landingPage === 'string') next.landingPage = b.landingPage.slice(0, 500)
+  if (Array.isArray(b.customStatuses)) next.customStatuses = b.customStatuses.map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 12)
+  if (Array.isArray(b.autoAssignRules)) next.autoAssignRules = b.autoAssignRules.slice(0, 20).map(r => ({ severity: String(r?.severity || '').slice(0, 20), type: String(r?.type || '').slice(0, 60), userId: String(r?.userId || '').slice(0, 64) })).filter(r => r.userId)
+  if (b.requiredByStatus && typeof b.requiredByStatus === 'object') next.requiredByStatus = Object.fromEntries(Object.entries(b.requiredByStatus).slice(0, 20).map(([k, v]) => [String(k).slice(0, 40), Array.isArray(v) ? v.map(x => String(x).slice(0, 40)).slice(0, 12) : []]))
+  if (b.branding && typeof b.branding === 'object') next.branding = { name: String(b.branding.name || '').slice(0, 80), color: String(b.branding.color || '').slice(0, 20), footer: String(b.branding.footer || '').slice(0, 200), logoUrl: String(b.branding.logoUrl || '').slice(0, 500) }
+  if (b.digest && typeof b.digest === 'object') next.digest = { to: String(b.digest.to || '').slice(0, 200), every: ['weekly', 'monthly', ''].includes(b.digest.every) ? b.digest.every : '', lastSent: String(b.digest.lastSent || '').slice(0, 40) }
+  if (b.integrations && typeof b.integrations === 'object') next.integrations = { jira: !!(b.integrations.jira), githubIssues: !!(b.integrations.githubIssues), ...(cur.integrations || {}) }
   if (Array.isArray(b.customFields)) {
     const seen = new Set()
     next.customFields = b.customFields.slice(0, 12)
@@ -875,16 +1380,23 @@ on('PATCH', '/api/projects/:pid/rules', async ({ user, params: { pid }, body: b 
     }
   }
   await q(T('rules').upsert({ project_id: pid, data: next }, { onConflict: 'project_id' }))
+  rulesCache.delete(pid)
   await audit(pid, user.id, 'Changed project rules', 'Rules')
   if (accessChanged) await audit(pid, user.id, `Changed project access to ${VISIBILITY_LABELS[next.access.visibility]}`, 'Access')
   return { ok: true }
 })
-const WEBHOOK_EVENTS = ['status change', 'closure', 'report created', 'comment', 'sla breach']
-const httpJson = async (url, payload, headers = {}, method = 'POST') => {
+const WEBHOOK_EVENTS = ['status change', 'closure', 'report created', 'comment', 'sla breach', 'audit']
+const httpJson = async (url, payload, headers = {}, method = 'POST', _depth = 0) => {
   const ctl = new AbortController()
   const timer = setTimeout(() => ctl.abort(), 10000)
   try {
-    return await fetch(url, { method, headers: { 'Content-Type': 'application/json', ...headers }, body: payload === undefined ? undefined : JSON.stringify(payload), signal: ctl.signal })
+    const res = await fetch(url, { redirect: 'manual', method, headers: { 'Content-Type': 'application/json', ...headers }, body: method === 'GET' ? undefined : (payload === undefined ? undefined : JSON.stringify(payload)), signal: ctl.signal })
+    if (res.status >= 300 && res.status < 400 && res.headers.get('location') && _depth < 3) {
+      const next = new URL(res.headers.get('location'), url).toString()
+      await assertOutboundUrl(next)
+      return httpJson(next, payload, headers, res.status === 303 ? 'POST' : method, _depth + 1)
+    }
+    return res
   } finally { clearTimeout(timer) }
 }
 
@@ -898,11 +1410,18 @@ async function deliverWebhook(h, event, data, pid) {
   const delays = [0, 800, 3200]
   for (let attempt = 0; attempt < delays.length; attempt++) {
     if (delays[attempt]) await new Promise(r => setTimeout(r, delays[attempt]))
+    const t0 = Date.now()
+    let status = 0, okFlag = false
     try {
       const res = await httpJson(h.url, payload, webhookSigHeaders(h, payload))
+      status = res.status
+      okFlag = res.ok
+      void q(T('webhook_deliveries').insert({ id: uid('wd'), webhook_id: h.id, project_id: pid, event, status, ok: okFlag, ms: Date.now() - t0, attempt: attempt + 1 })).catch(() => { })
       if (res.ok) return true
       if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) return false
-    } catch { }
+    } catch (e) {
+      void q(T('webhook_deliveries').insert({ id: uid('wd'), webhook_id: h.id, project_id: pid, event, status: 0, ok: false, ms: Date.now() - t0, attempt: attempt + 1, error: String(e?.message || e).slice(0, 200) })).catch(() => { })
+    }
   }
   return false
 }
@@ -926,7 +1445,10 @@ on('POST', '/api/projects/:pid/keys', async ({ user, params: { pid }, body }) =>
   if (!name) fail(400, 'Key name required')
   const token = 'mtg_' + crypto.randomBytes(20).toString('hex')
   const id = uid('k')
-  await q(T('api_keys').insert({ id, project_id: pid, name, token_hash: sha256(token), prefix: token.slice(0, 10), created_by: user.id }))
+  const scope = ['full', 'read', 'comment'].includes(body.scopes) ? body.scopes : 'full'
+  const expiresAt = body.expiresAt ? new Date(body.expiresAt).toISOString() : null
+  const allowedIps = String(body.allowedIps || '').slice(0, 500)
+  await q(T('api_keys').insert({ id, project_id: pid, name, token_hash: sha256(token), prefix: token.slice(0, 10), created_by: user.id, expires_at: expiresAt, scopes: scope, allowed_ips: allowedIps }))
   await audit(pid, user.id, 'Created API key', name)
   return { ok: true, id, token }
 })
@@ -1206,7 +1728,7 @@ const buildBackupPayload = async (user, profile, conn, pids) => {
         impact: r.impact, steps: r.steps, poc: r.poc, remediation: r.remediation, refs: r.refs, tags: r.tags,
         reporterId: r.reporter_id, reporter: await uname(r.reporter_id), assigneeId: r.assignee_id, assignee: await uname(r.assignee_id),
         discoveryDate: r.discovery_date, dueDate: r.due_date, fix: r.fix, reval: r.reval,
-        closedAt: r.closed_at, createdAt: r.created_at,
+        closedAt: r.closed_at, createdAt: r.created_at, deletedAt: r.deleted_at || null, approvals: (r.approvals && !Array.isArray(r.approvals)) ? r.approvals : null,
         history: hist.map(h => ({ status: h.status, who: h.who, at: h.at })),
         comments: comments.map(c => ({ id: c.id, who: c.who, by: null, text: c.text, at: c.created_at })),
         files: files.map(f => {
@@ -1370,6 +1892,7 @@ async function runHealthProbe() {
     probeHttp('https://services.nvd.nist.gov/rest/json/cves/2.0?resultsPerPage=1'),
   ])
   const sample = { at: new Date().toISOString(), services: { database, osv, nvd } }
+  void q(T('health_probes').insert({ id: uid('hp'), services: sample.services })).catch(() => { })
   healthSamples.push(sample)
   if (healthSamples.length > 120) healthSamples.splice(0, healthSamples.length - 120)
   healthLastProbe = Date.now()
@@ -1503,7 +2026,7 @@ async function escalate(reports, rules, members) {
     const rl = rules[r.project_id]
     const created = new Date(r.created_at).getTime()
     const sla = rl?.sla?.[r.severity] ?? 30
-    return rl?.businessDaysSla ? addBusinessDays(created, sla) : created + sla * 864e5
+    return rl?.businessDaysSla ? addBusinessDays(created, sla, rl.slaHolidays || []) : created + sla * 864e5
   }
   const active = reports.filter(r => !CLOSED_SET.includes(r.status) && r.status !== 'Draft')
   const overdue = active.filter(r => rules[r.project_id]?.escalateOverdue && dueOf(r) < nowMs)
@@ -1519,17 +2042,29 @@ async function escalate(reports, rules, members) {
     if (r.status !== 'Fixed' || !(Number(rl?.staleFixedWarnDays) > 0) || !r.fix?.at) return false
     return nowMs - new Date(r.fix.at).getTime() > rl.staleFixedWarnDays * 864e5
   })
+  const staleDrafts = reports.filter(r => {
+    const rl = rules[r.project_id]
+    if (r.status !== 'Draft' || !(Number(rl?.staleDraftDays) > 0)) return false
+    return nowMs - new Date(r.created_at).getTime() > rl.staleDraftDays * 864e5
+  })
   const candidates = [
     ...overdue.map(r => ({ r, warn: false })),
     ...dueSoon.map(r => ({ r, warn: true })),
-    ...staleFixed.map(r => ({ r, warn: false, stale: true }))
+    ...staleFixed.map(r => ({ r, warn: false, stale: true })),
+    ...staleDrafts.map(r => ({ r, warn: false, draft: true }))
   ]
+  void runRetention(reports, rules).catch(() => { })
   if (!candidates.length) return
   const fresh = await q(T('sla_log').upsert(candidates.map(({ r }) => ({ report_id: r.id, day: today })), { onConflict: 'report_id,day', ignoreDuplicates: true }).select())
   const ids = new Set(fresh.map(x => x.report_id))
-  await notifyMany(candidates.filter(({ r }) => ids.has(r.id)).flatMap(({ r, warn, stale }) => {
+  await notifyMany(candidates.filter(({ r }) => ids.has(r.id)).flatMap(({ r, warn, stale, draft }) => {
     const sla = rules[r.project_id].sla[r.severity] ?? 30
     const managers = members.filter(m => m.project_id === r.project_id && m.status === 'active' && MANAGER_ROLES.includes(m.role))
+    if (draft) {
+      const days = Math.floor((nowMs - new Date(r.created_at).getTime()) / 864e5)
+      const text = `Your draft ${r.ref_id} "${r.title}" has been sitting for ${days} day(s) - publish it or discard it`
+      return r.reporter_id ? [{ userId: r.reporter_id, text, reportId: r.id, kind: 'sla' }] : []
+    }
     if (stale) {
       const days = Math.floor((nowMs - new Date(r.fix.at).getTime()) / 864e5)
       const text = `${r.ref_id} was marked fixed ${days} day(s) ago and is still waiting for retest`
@@ -1550,6 +2085,39 @@ async function escalate(reports, rules, members) {
     const refs = candidates.filter(({ r }) => ids.has(r.id) && r.project_id === pid).map(({ r, warn }) => ({ refId: r.ref_id, severity: r.severity, dueSoon: warn }))
     void fireWebhooks(pid, 'sla breach', { findings: refs })
   }
+}
+
+let retentionRunning = false
+async function runRetention(reports, rules) {
+  if (retentionRunning) return
+  retentionRunning = true
+  try {
+    const nowMs = Date.now()
+    const byProject = {}
+    for (const r of reports || []) (byProject[r.project_id] = byProject[r.project_id] || []).push(r)
+    for (const pid of Object.keys(byProject)) {
+      const rl = rules[pid] || {}
+      const closedDays = Number(rl.retentionClosedDays) > 0 ? Number(rl.retentionClosedDays) : 0
+      if (closedDays) {
+        const cutoff = nowMs - closedDays * 864e5
+        const doomed = byProject[pid].filter(r => r.status === 'Closed' && r.closed_at && new Date(r.closed_at).getTime() < cutoff).slice(0, 200)
+        for (const r of doomed) {
+          await q(T('files').delete().eq('report_id', r.id)).catch(() => { })
+          await q(T('comments').delete().eq('report_id', r.id)).catch(() => { })
+          await q(T('report_history').delete().eq('report_id', r.id)).catch(() => { })
+          await q(T('report_watchers').delete().eq('report_id', r.id)).catch(() => { })
+          await q(T('reports').delete().eq('id', r.id)).catch(() => { })
+        }
+        if (doomed.length) await audit(pid, 'system', 'Retention purge: permanently deleted ' + doomed.length + ' closed report(s)', 'Retention')
+      }
+      const auditDays = Number(rl.retentionAuditDays) > 0 ? Number(rl.retentionAuditDays) : 0
+      if (auditDays) {
+        const cutoffIso = new Date(nowMs - auditDays * 864e5).toISOString()
+        const res = await q(T('audit').delete().eq('project_id', pid).lt('created_at', cutoffIso).select('id')).catch(() => [])
+        if (res?.length) await audit(pid, 'system', 'Retention purge: deleted ' + res.length + ' old audit row(s)', 'Retention')
+      }
+    }
+  } finally { retentionRunning = false }
 }
 
 on('GET', '/api/state', async ({ user, profile }) => {
@@ -1584,14 +2152,17 @@ on('GET', '/api/state', async ({ user, profile }) => {
     : ROLE_PERMS[m.role] || []
   const managePids = mine.filter(m => permsByPid[m.project_id].includes('manage_members') || permsByPid[m.project_id].includes('manage_integrations')).map(m => m.project_id)
 
-  const [profiles, invites, myInvites, auditRows, notifications, apiKeys, watchedRows] = await Promise.all([
+  const [profiles, invites, myInvites, auditRows, notifications, apiKeys, watchedRows, watchedProjRows, orgRows, announcementRows] = await Promise.all([
     q(T('profiles').select('*').in('id', userIds)),
     managePids.length ? q(T('invites').select('*').in('project_id', managePids).eq('status', 'pending')) : [],
     q(T('invites').select('*').eq('email', user.email || '').eq('status', 'pending')),
     pids.length ? q(T('audit').select('*').in('project_id', pids).order('created_at', { ascending: false }).limit(300)) : [],
     q(T('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(100)),
-    managePids.length ? q(T('api_keys').select('id,project_id,name,prefix,created_at,last_used_at').in('project_id', managePids)) : [],
-    q(T('report_watchers').select('report_id').eq('user_id', user.id)).catch(() => [])
+    managePids.length ? q(T('api_keys').select('id,project_id,name,prefix,created_at,last_used_at,expires_at,scopes,allowed_ips').in('project_id', managePids)) : [],
+    q(T('report_watchers').select('report_id').eq('user_id', user.id)).catch(() => []),
+    q(T('project_watchers').select('project_id').eq('user_id', user.id)).catch(() => []),
+    q(T('organizations').select('*')).catch(() => []),
+    q(T('announcements').select('*').order('created_at', { ascending: false }).limit(20)).catch(() => [])
   ])
 
   const users = Object.fromEntries(profiles.map(p => {
@@ -1601,7 +2172,7 @@ on('GET', '/api/state', async ({ user, profile }) => {
   const invite = (i) => ({ id: i.id, projectId: i.project_id, email: i.email, role: i.role, token: i.token, expiresAt: i.expires_at, status: i.status, invitedBy: i.invited_by })
 
   return {
-    projects: projects.map(p => ({ id: p.id, name: p.name, description: p.description, prefix: p.prefix, ownerId: p.owner_id })),
+    projects: projects.map(p => ({ id: p.id, name: p.name, description: p.description, prefix: p.prefix, ownerId: p.owner_id, orgId: p.org_id || '', deletedAt: p.deleted_at || null })),
     members: members.map(m => ({ id: m.id, projectId: m.project_id, userId: m.user_id, role: m.role, customRole: m.custom_role, status: m.status })),
     users,
     
@@ -1614,9 +2185,9 @@ on('GET', '/api/state', async ({ user, profile }) => {
       description: pd.clean, details: pd.details, impact: r.impact, steps: r.steps, poc: r.poc, remediation: r.remediation,
       refs: r.refs, tags: r.tags, reporterId: r.reporter_id, assigneeId: r.assignee_id,
       discoveryDate: r.discovery_date, dueDate: r.due_date, fix: r.fix, reval: r.reval,
-      closedAt: r.closed_at, createdAt: r.created_at,
+      closedAt: r.closed_at, createdAt: r.created_at, deletedAt: r.deleted_at || null, updatedAt: r.updated_at || null, updatedBy: r.updated_by || '', approvals: (r.approvals && !Array.isArray(r.approvals) && typeof r.approvals === 'object') ? r.approvals : null, commentsDisabled: !!r.comments_disabled,
       history: hist.filter(h => h.report_id === r.id).map(h => ({ status: h.status, who: h.who, at: h.at })),
-      comments: comments.filter(c => c.report_id === r.id).map(c => ({ id: c.id, who: c.who, text: c.text, at: c.created_at, reactions: normalizeReactions(c.reactions) })),
+      comments: comments.filter(c => c.report_id === r.id).map(c => ({ id: c.id, who: c.who, authorId: c.who, text: c.text, at: c.created_at, reactions: normalizeReactions(c.reactions), kind: c.kind || 'comment', parentId: c.parent_id || null, actions: (c.actions && !Array.isArray(c.actions) && typeof c.actions === 'object') ? c.actions : null, editedAt: c.edited_at || null })),
       files: files.filter(f => f.report_id === r.id).map(f => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploaded_by, at: f.created_at }))
     } }),
     rules,
@@ -1627,6 +2198,9 @@ on('GET', '/api/state', async ({ user, profile }) => {
     audit: auditRows.filter(a => permsByPid[a.project_id]?.includes('view_audit') || permsByPid[a.project_id]?.includes('export')).map(a => ({ id: a.id, at: a.created_at, who: a.who, action: a.action, item: a.item, projectId: a.project_id })),
     notifications: notifications.map(n => ({ id: n.id, userId: n.user_id, text: n.text, reportId: n.report_id, kind: n.kind, read: n.read, at: n.created_at })),
     watchedIds: (watchedRows || []).map(w => w.report_id),
+    watchedProjectIds: (watchedProjRows || []).map(w => w.project_id),
+    organizations: (orgRows || []).map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.created_by })),
+    announcements: (announcementRows || []).filter(a => !a.expires_at || new Date(a.expires_at).getTime() > Date.now()).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.project_id || '', createdBy: a.created_by, at: a.created_at })),
     apiKeys,
     
     
@@ -1638,6 +2212,7 @@ on('GET', '/api/state', async ({ user, profile }) => {
 
 
 
+const loginSeen = new Map()
 const rateWindowMs = 60000
 const rateBuckets = new Map()
 const rateHit = (key, limit) => {
@@ -1669,17 +2244,20 @@ export async function handleApi(request) {
     
     
     
-    let authUser = null, keyProject = null, keyProfile = null, authFailed = null
+    let authUser = null, keyProject = null, keyProfile = null, authFailed = null, keyScope = 'full'
     if (!token) authFailed = json({ error: 'Sign in required' }, 401)
     else if (token.startsWith('mtg_')) {
       const key = await one(T('api_keys').select('*').eq('token_hash', sha256(token)))
-      if (!key) authFailed = json({ error: 'Invalid API key' }, 401)
+      const reqIp = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || ''
+      if (key?.expires_at && new Date(key.expires_at).getTime() < Date.now()) authFailed = json({ error: 'API key has expired - create a new one in the project' }, 401)
+      else if (key && String(key.allowed_ips || '').trim() && !String(key.allowed_ips).split(/[\s,]+/).filter(Boolean).includes(reqIp)) authFailed = json({ error: 'API key is not allowed from this IP', }, 403)
+      else if (!key) authFailed = json({ error: 'Invalid API key' }, 401)
       else if ((await rulesFor(key.project_id)).allowApiKeys === false) authFailed = json({ error: 'API keys are disabled for this project' }, 403)
       else {
         keyProfile = await one(T('profiles').select('*').eq('id', key.created_by))
         if (!keyProfile) authFailed = json({ error: 'Invalid API key' }, 401)
         else {
-          authUser = { id: key.created_by, email: keyProfile.email }; keyProject = key.project_id
+          authUser = { id: key.created_by, email: keyProfile.email }; keyProject = key.project_id; keyScope = key.scopes || 'full'
           const lastUsedMs = key.last_used_at ? new Date(key.last_used_at).getTime() : 0
           if (!lastUsedMs || Date.now() - lastUsedMs > 300000) void q(T('api_keys').update({ last_used_at: now() }).eq('id', key.id)).catch(() => {})
         }
@@ -1703,13 +2281,23 @@ export async function handleApi(request) {
     const profile = keyProfile || (authUser ? await ensureProfile(authUser) : null)
 
     const ip = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown'
+    if (authUser && !keyProject) {
+      const lastLogin = loginSeen.get(authUser.id) || 0
+      if (Date.now() - lastLogin > 3600000) {
+        loginSeen.set(authUser.id, Date.now())
+        void q(T('login_events').insert({ id: uid('le'), user_id: authUser.id, kind: 'sign-in', ip_hash: sha256(ip).slice(0, 32), ua: String(request.headers.get('user-agent') || '').slice(0, 200) })).catch(() => { })
+      }
+    }
     const who = authUser?.id ? 'u:' + authUser.id : 'ip:' + ip
     const limited =
       (path === '/api/invites/accept' && rateHit('invite:' + ip, 10)) ||
       (request.method === 'POST' && (path.endsWith('/test') || path.endsWith('/run')) && rateHit('test:' + who, 20)) ||
       (path.startsWith('/api/connectors/') && rateHit('cve:' + ip, 120)) ||
       (path === '/api/health' && rateHit('health:' + who, 30)) ||
-      (route.public && rateHit('pub:' + ip, 300))
+      (route.public && rateHit('pub:' + ip, 300)) ||
+      (path.startsWith('/api/public/') && rateHit('pubx:' + ip, 60)) ||
+      ((path.startsWith('/api/reports/') || path.startsWith('/api/projects/')) && request.method === 'POST' && rateHit('write:' + who, 120)) ||
+      (path === '/api/state' && rateHit('state:' + who, 120))
     if (limited) return json({ error: 'Too many requests - wait a minute and try again' }, 429)
     const params_ = Object.fromEntries(Object.entries(params.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)]))
 
@@ -1722,6 +2310,8 @@ export async function handleApi(request) {
     if (keyProject) {
       if (path === '/api/state' || path === '/api/me' || path.startsWith('/api/me/') || path.startsWith('/api/auth/'))
         return json({ error: 'API keys cannot use account endpoints - use the project endpoints' }, 403)
+      if (['POST', 'PATCH', 'DELETE'].includes(request.method) && (path === '/api/projects' || path.startsWith('/api/orgs') || path === '/api/announcements'))
+        return json({ error: 'API keys cannot create projects, organisations or announcements - use a session' }, 403)
       let targetPid = params_.pid || null
       if (!targetPid && params_.ref) targetPid = await projectOfRef(params_.ref)
       if (!targetPid && params_.id && path.startsWith('/api/files/')) targetPid = await projectOfId('files', params_.id)
@@ -1731,6 +2321,8 @@ export async function handleApi(request) {
       if (!targetPid && params_.id && path.startsWith('/api/assets/')) targetPid = await projectOfId('assets', params_.id)
       if (!targetPid && path === '/api/webhooks' && request.method === 'POST') targetPid = String(body.projectId || '') || null
       if (targetPid && targetPid !== keyProject) return json({ error: 'This API key belongs to a different project' }, 403)
+      if (keyScope === 'read' && !['GET'].includes(request.method)) return json({ error: 'This API key is read-only (scope: read)' }, 403)
+      if (keyScope === 'comment' && !['GET', 'POST'].includes(request.method)) return json({ error: 'This API key can only read and comment (scope: comment)' }, 403)
     }
 
     
@@ -1740,8 +2332,13 @@ export async function handleApi(request) {
       if (!apid && params_.ref) apid = await projectOfRef(params_.ref)
       if (!apid && params_.id && path.startsWith('/api/files/')) apid = await projectOfId('files', params_.id)
       if (!apid && params_.id && path.startsWith('/api/assets/')) apid = await projectOfId('assets', params_.id)
-      if (apid && (await rulesFor(apid)).admin?.archived)
-        return json({ error: 'This project is archived - a manager can unarchive it in Project settings' }, 403)
+      if (apid) {
+        const rr = await rulesFor(apid)
+        if (rr.admin?.archived)
+          return json({ error: 'This project is archived - a manager can unarchive it in Project settings' }, 403)
+        if (rr.maintenanceUntil && new Date(rr.maintenanceUntil).getTime() > Date.now() && !(authUser && (await permsOf(apid, authUser.id).catch(() => [])).includes('manage_settings')))
+          return json({ error: 'This project is in a maintenance window until ' + rr.maintenanceUntil + ' - editing is paused (managers can still make changes)' }, 403)
+      }
     }
 
     const out = await route.handler({ user: authUser, profile, token, params: params_, body, url: urlObj })

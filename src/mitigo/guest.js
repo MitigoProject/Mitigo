@@ -26,7 +26,7 @@ const dataKeyFor = (id) => `mitigo-guest-data:${id}`
 const SEVS = ['Critical', 'High', 'Medium', 'Low', 'Info']
 const SIDE = ['Reopened', 'Risk Accepted', 'Duplicate', 'False Positive']
 const CLOSED_SET = ['Closed', 'Risk Accepted', 'Duplicate', 'False Positive']
-const WEBHOOK_EVENTS = ['status change', 'closure', 'report created', 'comment', 'sla breach']
+const WEBHOOK_EVENTS = ['status change', 'closure', 'report created', 'comment', 'sla breach', 'audit']
 const EMAIL_OK = (e) => /^\S+@\S+\.\S+$/.test(e)
 
 const store = () => { try { return globalThis.localStorage } catch { return null } }
@@ -63,6 +63,10 @@ export const defaultGuestRules = () => ({
   businessDaysSla: false, requireAssigneeBeforeFix: false, preventSelfApprove: false,
   allowDrafts: true, notifyOnComment: true, severityFromCvss: false, staleFixedWarnDays: 0,
   customFields: [], templates: [],
+  customStatuses: [], autoAssignRules: [], requiredByStatus: {}, approvalQuorum: 1,
+  staleDraftDays: 0, retentionAuditDays: 0, retentionClosedDays: 0, slaHolidays: [],
+  criticalEvidenceMb: 0, maintenanceUntil: '', branding: { name: '', color: '', footer: '', logoUrl: '' },
+  tags: [], landingPage: '', autoJoinDomain: '', digest: { to: '', every: '', lastSent: '' },
   admin: { archived: false, code: '', timezone: '', defaultAssigneeId: '' },
   access: { ...DEFAULT_ACCESS }
 })
@@ -79,7 +83,7 @@ export const emptyGuestWorkspace = (user) => ({
   v: 1, user,
   projects: [], members: [], assets: [], reports: [],
   rules: {}, roles: {}, invites: [], audit: [], notifications: [],
-  apiKeys: [], webhooks: [], connections: [], watchers: []
+  apiKeys: [], webhooks: [], connections: [], watchers: [], orgs: [], announcements: [], shareLinks: [], projectWatchers: []
 })
 
 const saveBlob = (id, blob) => {
@@ -152,7 +156,7 @@ export function guestStateForUi(blob) {
   const pids = blob.members.filter(m => m.userId === me && m.status === 'active').map(m => m.projectId)
   const inScope = (rows) => rows.filter(r => pids.includes(r.projectId))
   return {
-    projects: blob.projects.filter(p => pids.includes(p.id)).map(p => ({ id: p.id, name: p.name, description: p.description, prefix: p.prefix, ownerId: p.ownerId })),
+    projects: blob.projects.filter(p => pids.includes(p.id)).map(p => ({ id: p.id, name: p.name, description: p.description, prefix: p.prefix, ownerId: p.ownerId, orgId: p.orgId || '', deletedAt: p.deletedAt || null })),
     members: inScope(blob.members).map(m => ({ id: m.id, projectId: m.projectId, userId: m.userId, role: m.role, customRole: m.customRole, status: m.status })),
     users: { [me]: { id: me, name: blob.user.name || blob.user.email || me, email: blob.user.email || '', jobRole: blob.user.jobRole, org: blob.user.org, tz: blob.user.tz, skills: blob.user.skills, hasAvatar: !!blob.user.avatarUrl, avatarUrl: blob.user.avatarUrl || '' } },
     assets: inScope(blob.assets).map(a => ({ id: a.id, projectId: a.projectId, parentId: a.parentId, name: a.name, type: a.type, url: a.url, env: a.env, ownerId: a.ownerId, criticality: a.criticality, stack: a.stack, scope: a.scope, creds: a.creds || '' })),
@@ -165,7 +169,7 @@ export function guestStateForUi(blob) {
         description: pd.clean, details: pd.details, impact: r.impact, steps: r.steps, poc: r.poc, remediation: r.remediation,
         refs: r.refs, tags: r.tags, reporterId: r.reporterId, assigneeId: r.assigneeId,
         discoveryDate: r.discoveryDate, dueDate: r.dueDate, fix: r.fix, reval: r.reval,
-        closedAt: r.closedAt, createdAt: r.createdAt, history: r.history || [], comments: r.comments || [],
+        closedAt: r.closedAt, createdAt: r.createdAt, deletedAt: r.deletedAt || null, updatedAt: r.updatedAt || null, updatedBy: r.updatedBy || '', approvals: r.approvals || null, commentsDisabled: !!r.commentsDisabled, history: r.history || [], comments: (r.comments || []).map(c => ({ ...c, authorId: c.who, kind: c.kind || 'comment', parentId: c.parentId || null, actions: c.actions || null, editedAt: c.editedAt || null })),
         files: (r.files || []).map(f => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploadedBy, at: f.at }))
       }
     }),
@@ -174,9 +178,12 @@ export function guestStateForUi(blob) {
     invites: inScope(blob.invites).filter(i => i.status === 'pending').map(i => ({ id: i.id, projectId: i.projectId, email: i.email, role: i.role, token: i.token, expiresAt: i.expiresAt, status: i.status, invitedBy: i.invitedBy })),
     audit: blob.audit.slice().reverse().slice(0, 300).map(a => ({ id: a.id, at: a.at, who: a.who, action: a.action, item: a.item, projectId: a.projectId })),
     notifications: blob.notifications.filter(n => n.userId === me).slice().reverse().slice(0, 100).map(n => ({ id: n.id, userId: n.userId, text: n.text, reportId: n.reportId, kind: n.kind, read: n.read, at: n.at })),
-    apiKeys: inScope(blob.apiKeys).map(k => ({ id: k.id, project_id: k.projectId, name: k.name, prefix: k.prefix, created_at: k.createdAt, last_used_at: k.lastUsedAt || null })),
+    apiKeys: inScope(blob.apiKeys).map(k => ({ id: k.id, project_id: k.projectId, name: k.name, prefix: k.prefix, created_at: k.createdAt, last_used_at: k.lastUsedAt || null, expires_at: k.expiresAt || null, scopes: k.scopes || 'full', allowed_ips: k.allowedIps || '' })),
     webhooks: inScope(blob.webhooks).map(w => ({ id: w.id, url: w.url, events: w.events, projectId: w.projectId, format: w.format || 'generic', hasSigningSecret: !!w.signingSecret })),
-    watchedIds: (blob.watchers || []).filter(w => w.userId === me).map(w => w.reportId)
+    watchedIds: (blob.watchers || []).filter(w => w.userId === me).map(w => w.reportId),
+    watchedProjectIds: (blob.projectWatchers || []).filter(w => w.userId === me).map(w => w.projectId),
+    organizations: (blob.orgs || []).map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.createdBy })),
+    announcements: (blob.announcements || []).slice().reverse().slice(0, 20).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.projectId || '', createdBy: a.createdBy, at: a.at }))
   }
 }
 
@@ -324,8 +331,9 @@ export async function guestRequest(method, url, body = {}) {
   const managersOf = (pid) => blob.members.filter(m => m.projectId === pid && m.status === 'active' && permsOf(pid, m.userId).includes('manage_members')).map(m => m.userId)
   const roleExists = (pid, role) => !!ROLE_PERMS[role] || (blob.roles[pid] || []).some(r => r.name === role)
   const userName = (id) => blob.user.id === id ? blob.user.name : id
-  const reportOf = (ref) => {
+  const reportOf = (ref, includeDeleted = false) => {
     const r = blob.reports.find(x => x.id === ref) || blob.reports.find(x => x.refId === ref)
+    if (r && r.deletedAt && !includeDeleted) fail('Report not found in your guest workspace')
     if (!r) fail('Report not found in your guest workspace')
     if (!permsOf(r.projectId).includes('view')) fail('Report not found in your guest workspace')
     return r
@@ -377,7 +385,7 @@ export async function guestRequest(method, url, body = {}) {
     const name = String(b.name || '').trim()
     if (!name) fail('Project name is required')
     const id = uid('p')
-    blob.projects.push({ id, name: name.slice(0, 80), description: String(b.description || '').slice(0, 400), prefix: 'MTG', ownerId: me, createdAt: nowISO() })
+    blob.projects.push({ id, name: name.slice(0, 80), description: String(b.description || '').slice(0, 400), prefix: 'MTG', ownerId: me, orgId: String(b.orgId || '').slice(0, 64), createdAt: nowISO() })
     blob.members.push({ id: uid('m'), projectId: id, userId: me, role: 'Project Manager', customRole: '', status: 'active', invitedAt: nowISO() })
     blob.rules[id] = defaultGuestRules()
     blob.roles[id] = []
@@ -392,6 +400,7 @@ export async function guestRequest(method, url, body = {}) {
       const proj = projectOf(p1[0])
       if (b.name !== undefined) { const n = String(b.name).trim().slice(0, 80); if (!n) fail('Project name cannot be empty'); proj.name = n }
       if (b.description !== undefined) proj.description = String(b.description).slice(0, 400)
+      if (b.orgId !== undefined) proj.orgId = String(b.orgId || '').slice(0, 64)
       if (b.prefix !== undefined) {
         const prefix = String(b.prefix).trim().toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6)
         if (prefix.length < 2) fail('Reference prefix needs at least 2 letters or numbers')
@@ -556,6 +565,20 @@ export async function guestRequest(method, url, body = {}) {
       if (b.maxFilesPerReport !== undefined) next.maxFilesPerReport = Math.round(num(b.maxFilesPerReport, 0, 50, 10))
       if (b.retentionDays !== undefined) next.retentionDays = Math.round(num(b.retentionDays, 0, 3650, 0))
       if (b.staleFixedWarnDays !== undefined) next.staleFixedWarnDays = Math.round(num(b.staleFixedWarnDays, 0, 365, 0))
+      if (b.approvalQuorum !== undefined) next.approvalQuorum = Math.round(num(b.approvalQuorum, 1, 10, 1))
+      if (b.staleDraftDays !== undefined) next.staleDraftDays = Math.round(num(b.staleDraftDays, 0, 3650, 0))
+      if (b.retentionAuditDays !== undefined) next.retentionAuditDays = Math.round(num(b.retentionAuditDays, 0, 3650, 0))
+      if (b.retentionClosedDays !== undefined) next.retentionClosedDays = Math.round(num(b.retentionClosedDays, 0, 3650, 0))
+      if (b.criticalEvidenceMb !== undefined) next.criticalEvidenceMb = num(b.criticalEvidenceMb, 0, 250, 0)
+      if (Array.isArray(b.slaHolidays)) next.slaHolidays = b.slaHolidays.filter(x => /^\d{4}-\d{2}-\d{2}$/.test(String(x))).slice(0, 100)
+      if (typeof b.maintenanceUntil === 'string') next.maintenanceUntil = b.maintenanceUntil.slice(0, 40)
+      if (Array.isArray(b.tags)) next.tags = b.tags.map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 30)
+      if (typeof b.landingPage === 'string') next.landingPage = b.landingPage.slice(0, 500)
+      if (Array.isArray(b.customStatuses)) next.customStatuses = b.customStatuses.map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 12)
+      if (Array.isArray(b.autoAssignRules)) next.autoAssignRules = b.autoAssignRules.slice(0, 20).map(r => ({ severity: String(r?.severity || '').slice(0, 20), type: String(r?.type || '').slice(0, 60), userId: String(r?.userId || '').slice(0, 64) })).filter(r => r.userId)
+      if (b.requiredByStatus && typeof b.requiredByStatus === 'object') next.requiredByStatus = Object.fromEntries(Object.entries(b.requiredByStatus).slice(0, 20).map(([kk, v]) => [String(kk).slice(0, 40), Array.isArray(v) ? v.map(x => String(x).slice(0, 40)).slice(0, 12) : []]))
+      if (b.branding && typeof b.branding === 'object') next.branding = { name: String(b.branding.name || '').slice(0, 80), color: String(b.branding.color || '').slice(0, 20), footer: String(b.branding.footer || '').slice(0, 200), logoUrl: String(b.branding.logoUrl || '').slice(0, 500) }
+      if (b.digest && typeof b.digest === 'object') next.digest = { to: String(b.digest.to || '').slice(0, 200), every: ['weekly', 'monthly', ''].includes(b.digest.every) ? b.digest.every : '', lastSent: String(b.digest.lastSent || '').slice(0, 40) }
       if (Array.isArray(b.customFields)) next.customFields = b.customFields.slice(0, 30).map(f => ({
         key: String(f.key || '').slice(0, 30), label: String(f.label || f.key || '').slice(0, 60),
         type: ['text', 'textarea', 'number', 'select'].includes(f.type) ? f.type : 'text',
@@ -624,7 +647,7 @@ export async function guestRequest(method, url, body = {}) {
       const name = String(b.name || '').trim().slice(0, 60)
       if (!name) fail('Key name required')
       const token = 'mtg_' + randFrom(40, 'abcdef0123456789')
-      const key = { id: uid('k'), projectId: pKeys[0], name, prefix: token.slice(0, 10), hash: 'local-only', createdBy: me, createdAt: nowISO() }
+      const key = { id: uid('k'), projectId: pKeys[0], name, prefix: token.slice(0, 10), hash: 'local-only', createdBy: me, createdAt: nowISO(), expiresAt: b.expiresAt ? new Date(b.expiresAt).toISOString() : null, scopes: ['full', 'read', 'comment'].includes(b.scopes) ? b.scopes : 'full', allowedIps: String(b.allowedIps || '').slice(0, 500) }
       blob.apiKeys.push(key)
       audit(pKeys[0], 'Created API key', name)
       saveBlob(me, blob)
@@ -733,18 +756,21 @@ export async function guestRequest(method, url, body = {}) {
     const rep = seg(/^\/api\/reports\/([^/]+)$/)
     if (method === 'PATCH' && rep) {
       const r = needReport(rep[0], 'edit_report')
-      const columns = { title: 140, assetId: 4000, endpoint: 4000, type: 4000, cwe: 4000, owasp: 4000, cve: 4000, cvss: 4000, cvssVersion: 4000, cvssVector: 4000, description: 4000, impact: 4000, steps: 4000, poc: 4000, remediation: 4000, refs: 4000, tags: 4000, discoveryDate: 4000, dueDate: 4000 }
+      const columns = { title: 140, assetId: 4000, endpoint: 4000, type: 4000, cwe: 4000, owasp: 4000, cve: 4000, cvss: 4000, cvssVersion: 4000, cvssVector: 4000, description: 4000, impact: 4000, steps: 4000, poc: 4000, remediation: 4000, refs: 4000, tags: 4000, discoveryDate: 4000, dueDate: 4000, commentsDisabled: 4000, scope: 4000 }
       for (const [key, max] of Object.entries(columns)) if (b[key] !== undefined) r[key] = b[key] == null ? '' : String(b[key]).slice(0, max)
       if (b.details !== undefined) r.description = packDetails(parseDetails(r.description).clean, b.details)
       if (SEVS.includes(b.severity)) r.severity = b.severity
+      r.updatedAt = nowISO(); r.updatedBy = me
       audit(r.projectId, 'Updated report', r.refId)
       saveBlob(me, blob)
       return { ok: true }
     }
     if (method === 'DELETE' && rep) {
       const r = needReport(rep[0], 'delete_report')
-      blob.reports = blob.reports.filter(x => x.id !== r.id)
-      audit(r.projectId, 'Deleted report', r.refId)
+      r.versions = r.versions || []
+      r.versions.push({ id: uid('rv'), at: nowISO(), by: me, snapshot: { ...r } })
+      r.deletedAt = nowISO(); r.updatedBy = me; r.updatedAt = nowISO()
+      audit(r.projectId, 'Trashed report', r.refId)
       saveBlob(me, blob)
       return { ok: true }
     }
@@ -757,14 +783,37 @@ export async function guestRequest(method, url, body = {}) {
       saveBlob(me, blob)
       return { ok: true, reactions: c.reactions }
     }
-    const repSub = seg(/^\/api\/reports\/([^/]+)\/(comments|files|fix|closure|revalidation|reval-result|approve|reject|side|assign|severity|watch)$/)
+    const cEdit = seg(/^\/api\/reports\/([^/]+)\/comments\/([^/]+)\/edit$/)
+    if (method === 'POST' && cEdit) {
+      const r = needReport(cEdit[0], 'comment')
+      const c = (r.comments || []).find(x => x.id === cEdit[1])
+      if (!c) fail('Comment not found')
+      if (c.who !== me && !permsOf(r.projectId).includes('manage_assets')) fail('Only the author (or a manager) can edit this comment')
+      const text = String(b.text || '').trim().slice(0, 4000)
+      if (!text) fail('Comment text required')
+      c.text = text; c.editedAt = nowISO()
+      saveBlob(me, blob)
+      return { ok: true }
+    }
+    const cDel = seg(/^\/api\/reports\/([^/]+)\/comments\/([^/]+)$/)
+    if (method === 'DELETE' && cDel) {
+      const r = needReport(cDel[0], 'comment')
+      const c = (r.comments || []).find(x => x.id === cDel[1])
+      if (!c) fail('Comment not found')
+      if (c.who !== me && !permsOf(r.projectId).includes('manage_assets')) fail('Only the author (or a manager) can delete this comment')
+      r.comments = r.comments.filter(x => x.id !== c.id)
+      saveBlob(me, blob)
+      return { ok: true }
+    }
+    const repSub = seg(/^\/api\/reports\/([^/]+)\/(comments|files|fix|closure|revalidation|reval-result|approve|reject|side|assign|severity|watch|restore|actions|share|versions)$/)
     if (repSub) {
       const [ref, action] = repSub
       if (method === 'POST' && action === 'comments') {
         const r = needReport(ref, 'comment')
+        if (r.commentsDisabled) fail('Comments are disabled on this report')
         const text = String(b.text || '').trim()
         if (!text) fail('Message is empty')
-        r.comments.push({ id: uid('c'), who: me, text: text.slice(0, 2000), at: nowISO(), reactions: [] })
+        r.comments.push({ id: uid('c'), who: me, text: text.slice(0, 4000), at: nowISO(), reactions: [], kind: b.kind === 'note' ? 'note' : 'comment', parentId: String(b.parentId || '') || null, actions: null, editedAt: null })
         audit(r.projectId, 'Commented on', r.refId)
         if (rulesOf(r.projectId).notifyOnComment !== false) {
           if (r.assigneeId && r.assigneeId !== me) notify(r.assigneeId, `${blob.user.name} commented on ${r.refId}`, r.id, 'comment')
@@ -804,6 +853,9 @@ export async function guestRequest(method, url, body = {}) {
         const r = needReport(ref, 'change_status')
         const rules = rulesOf(r.projectId)
         if (rules.retestMandatory && r.status !== 'Fixed' && r.reval?.status !== 'passed') fail('Project rules require retest before closure')
+        const evidence = String(b.evidence || '').trim()
+        if (r.severity === 'Critical' && rules.criticalEvidenceMb > 0 && evidence.length < 20) fail('Rules require evidence for Critical findings before closure')
+        r.approvals = { needed: rules.approvalQuorum || 1, by: [], requestedAt: nowISO(), requestedBy: me }
         setStatus(r, 'Closure Requested')
         managersOf(r.projectId).filter(id => id !== me).forEach(id => notify(id, `${blob.user.name} requested closure of ${r.refId}`, r.id, 'closure'))
         saveBlob(me, blob)
@@ -840,6 +892,10 @@ export async function guestRequest(method, url, body = {}) {
         const r = needReport(ref, 'approve_closure')
         if (r.status !== 'Closure Requested') fail('This finding is not awaiting closure')
         if (rulesOf(r.projectId).preventSelfApprove && [r.assigneeId, r.reporterId].includes(me)) fail('Project rules: the assignee or reporter cannot approve closure of their own finding - another approver must do it')
+        r.approvals = (r.approvals && typeof r.approvals === 'object') ? r.approvals : { needed: rulesOf(r.projectId).approvalQuorum || 1, by: [] }
+        r.approvals.by = Array.isArray(r.approvals.by) ? r.approvals.by : []
+        if (!r.approvals.by.includes(me)) r.approvals.by.push(me)
+        if (r.approvals.by.length < (r.approvals.needed || 1)) { saveBlob(me, blob); return { ok: true, approvals: r.approvals } }
         setStatus(r, 'Closed')
         if (r.assigneeId !== me) notify(r.assigneeId, `Closure approved for ${r.refId}`, r.id, 'closure')
         saveBlob(me, blob)
@@ -849,6 +905,7 @@ export async function guestRequest(method, url, body = {}) {
         const r = needReport(ref, 'approve_closure')
         const reason = String(b.reason || '').trim()
         if (!reason) fail('Give a reason for rejection')
+        r.approvals = { ...(r.approvals || {}), by: [], needed: rulesOf(r.projectId).approvalQuorum || 1 }
         setStatus(r, 'In Progress')
         audit(r.projectId, 'Rejected closure: ' + reason.slice(0, 80), r.refId)
         if (r.assigneeId !== me) notify(r.assigneeId, `Closure rejected for ${r.refId}: ${reason.slice(0, 80)}`, r.id, 'closure')
@@ -858,7 +915,8 @@ export async function guestRequest(method, url, body = {}) {
       if (method === 'POST' && action === 'side') {
         const r = needReport(ref, 'approve_closure')
         const action2 = String(b.action || '')
-        if (!SIDE.includes(action2)) fail('Unknown action')
+        const allowedSide = [...SIDE, ...((rulesOf(r.projectId).customStatuses || []))]
+        if (!allowedSide.includes(action2)) fail('Unknown action')
         setStatus(r, action2)
         if (String(b.reason || '').trim()) audit(r.projectId, `${action2}: ${String(b.reason).slice(0, 80)}`, r.refId)
         saveBlob(me, blob)
@@ -892,6 +950,41 @@ export async function guestRequest(method, url, body = {}) {
         if (on) blob.watchers.push({ reportId: r.id, userId: me })
         saveBlob(me, blob)
         return { ok: true, watching: on }
+      }
+      if (method === 'POST' && action === 'restore') {
+        const r = reportOf(ref, true)
+        if (!permsOf(r.projectId).includes('delete_report')) fail('Your role cannot do this (needs delete_report)')
+        if (!r.deletedAt) fail('Report is not in trash')
+        r.deletedAt = null; r.updatedAt = nowISO(); r.updatedBy = me
+        audit(r.projectId, 'Restored report from trash', r.refId)
+        saveBlob(me, blob)
+        return { ok: true }
+      }
+      if (method === 'POST' && action === 'actions') {
+        const r = needReport(ref, 'comment')
+        const title = String(b.title || '').trim().slice(0, 200)
+        if (!title) fail('Action title required')
+        r.comments = r.comments || []
+        r.comments.push({ id: uid('c'), who: me, text: title, at: nowISO(), reactions: [], kind: 'action', parentId: null, actions: { owner: String(b.owner || '').slice(0, 64), done: false }, editedAt: null })
+        saveBlob(me, blob)
+        return { ok: true }
+      }
+      if (method === 'POST' && action === 'share') {
+        const r = needReport(ref, 'view')
+        blob.shareLinks = blob.shareLinks || []
+        const token = randFrom(24, 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789-_')
+        const days = Math.max(1, Math.min(90, Number(b.days || 7)))
+        const link = { id: uid('sl'), token, projectId: r.projectId, kind: 'report', refId: r.refId, createdBy: me, expiresAt: new Date(Date.now() + days * 864e5).toISOString(), createdAt: nowISO() }
+        blob.shareLinks.push(link)
+        saveBlob(me, blob)
+        return { ok: true, token, url: '/share/' + token, expires: link.expiresAt }
+      }
+      if (method === 'POST' && action === 'versions') {
+        const r = needReport(ref, 'edit_report')
+        r.versions = r.versions || []
+        r.versions.push({ id: uid('rv'), at: nowISO(), by: me, snapshot: JSON.parse(JSON.stringify(r)) })
+        saveBlob(me, blob)
+        return { ok: true }
       }
     }
     const file1 = seg(/^\/api\/files\/([^/]+)$/)
@@ -965,6 +1058,167 @@ export async function guestRequest(method, url, body = {}) {
       return { ok: false, latencyMs: 0, message: 'Webhook test needs a real account - guest webhooks are saved in this browser only and are not delivered.' }
     }
   }
+  // ---- feature routes (parity with api.server.js) ----
+  blob.orgs = blob.orgs || []
+  blob.announcements = blob.announcements || []
+  blob.shareLinks = blob.shareLinks || []
+  blob.projectWatchers = blob.projectWatchers || []
+
+  if (method === 'GET' && path === '/api/me/login-history') return { ok: true, events: [{ id: 'guest', kind: 'sign-in', at: blob.user.createdAt || nowISO(), ua: 'Guest browser session', ip_hash: '' }] }
+  if (method === 'GET' && path === '/api/me/sessions') return { ok: true, sessions: [{ current: true, note: 'This device - guest session in this browser', userId: me }] }
+  if (method === 'POST' && path === '/api/me/signout-everywhere') { clearGuestSession(); return { ok: true } }
+  if (method === 'POST' && path === '/api/me/export') return { ok: true, exportedAt: nowISO(), profile: blob.user, memberships: blob.members.filter(m => m.userId === me), reports: blob.reports.filter(r => r.reporterId === me), comments: blob.reports.flatMap(r => (r.comments || []).filter(c => c.who === me)) }
+  if (method === 'POST' && path === '/api/me/delete') {
+    if (!/\b(INFO|DELETE)\b/.test(String(b.confirm || '').toUpperCase())) fail('Type DELETE to confirm')
+    return { ok: true, message: 'Guest data lives only in this browser - use "Erase guest data" on the login page to remove it permanently.' }
+  }
+  if (method === 'POST' && path === '/api/me/digest/test') return { ok: true, mail: { skipped: true, reason: 'Guest mode has no mailer - digests need a real account with SMTP/Resend configured' } }
+  if (method === 'GET' && path === '/api/passkeys') return { ok: true, enabled: false, note: 'Passkeys need a real account with Supabase Auth WebAuthn enabled.', serverTime: nowISO() }
+  if (method === 'GET' && path === '/api/openapi.json') { const m = await import('./openapi.js'); return m.OPENAPI_SPEC }
+  if (method === 'GET' && path === '/api/orgs') return { ok: true, orgs: blob.orgs.map(o => ({ ...o, projects: blob.projects.filter(pr => pr.orgId === o.id).map(pr => ({ id: pr.id, name: pr.name })) })) }
+  if (method === 'POST' && path === '/api/orgs') {
+    const name = String(b.name || '').trim().slice(0, 80)
+    if (!name) fail('Organisation name required')
+    const org = { id: uid('org'), name, createdBy: me, archived: false, createdAt: nowISO() }
+    blob.orgs.push(org)
+    saveBlob(me, blob)
+    return { ok: true, id: org.id }
+  }
+  {
+    const orgArch = seg(/^\/api\/orgs\/([^/]+)\/archive$/)
+    if (method === 'POST' && orgArch) {
+      const o = blob.orgs.find(x => x.id === orgArch[0])
+      if (o) o.archived = b.archived !== false
+      saveBlob(me, blob)
+      return { ok: true }
+    }
+    if (method === 'GET' && path === '/api/announcements') return { ok: true, announcements: blob.announcements.slice().reverse().slice(0, 20) }
+    if (method === 'POST' && path === '/api/announcements') {
+      const text = String(b.text || '').trim().slice(0, 500)
+      if (!text) fail('Announcement text required')
+      const a = { id: uid('an'), text, kind: String(b.kind || 'info').slice(0, 20), projectId: String(b.projectId || '').slice(0, 64), createdBy: me, at: nowISO() }
+      blob.announcements.push(a)
+      saveBlob(me, blob)
+      return { ok: true, id: a.id }
+    }
+    const pubShare = seg(/^\/api\/public\/share\/([^/]+)$/)
+    if (method === 'GET' && pubShare) {
+      const row = blob.shareLinks.find(x => x.token === pubShare[0])
+      if (!row) fail('Share link not found')
+      if (row.expiresAt && new Date(row.expiresAt).getTime() < Date.now()) fail('This share link has expired')
+      const proj = blob.projects.find(x => x.id === row.projectId)
+      if (row.kind === 'report') {
+        const r = blob.reports.find(x => x.refId === row.refId && x.projectId === row.projectId && !x.deletedAt)
+        if (!r) fail('Shared report not found')
+        return { ok: true, kind: 'report', project: proj ? { name: proj.name } : null, report: { refId: r.refId, title: r.title, severity: r.severity, status: r.status, endpoint: r.endpoint, description: r.description, createdAt: r.createdAt } }
+      }
+      return { ok: true, kind: 'project', project: proj ? { name: proj.name, description: proj.description } : null, reports: blob.reports.filter(r => r.projectId === row.projectId && !r.deletedAt).map(r => ({ refId: r.refId, title: r.title, severity: r.severity, status: r.status, created_at: r.createdAt })) }
+    }
+    const pWatch = seg(/^\/api\/projects\/([^/]+)\/watchers$/)
+    if (pWatch && method === 'GET') { need('view', pWatch[0], 'No access'); return { ok: true, watcherIds: blob.projectWatchers.filter(w => w.projectId === pWatch[0]).map(w => w.userId) } }
+    if (pWatch && method === 'POST') {
+      need('view', pWatch[0], 'No access')
+      const watch = b.watch !== false
+      blob.projectWatchers = blob.projectWatchers.filter(w => !(w.projectId === pWatch[0] && w.userId === me))
+      if (watch) blob.projectWatchers.push({ projectId: pWatch[0], userId: me })
+      saveBlob(me, blob)
+      return { ok: true, watch }
+    }
+    const pShares = seg(/^\/api\/projects\/([^/]+)\/share-links$/)
+    if (pShares && method === 'GET') { need('view', pShares[0], 'No access'); return { ok: true, links: blob.shareLinks.filter(x => x.projectId === pShares[0]) } }
+    if (pShares && method === 'POST') {
+      needAny(['manage_settings', 'manage_assets'], pShares[0], 'Only managers can create share links')
+      const token = randFrom(24, 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789-_')
+      const days = Math.max(1, Math.min(90, Number(b.days || 7)))
+      const kind = b.kind === 'project' ? 'project' : 'report'
+      const link = { id: uid('sl'), token, projectId: pShares[0], kind, refId: kind === 'report' ? String(b.refId || '').slice(0, 40) : '', createdBy: me, expiresAt: new Date(Date.now() + days * 864e5).toISOString(), createdAt: nowISO() }
+      blob.shareLinks.push(link)
+      audit(pShares[0], 'Created share link', link.refId || 'project')
+      saveBlob(me, blob)
+      return { ok: true, token, url: '/share/' + token, expires: link.expiresAt }
+    }
+    const slDel = seg(/^\/api\/share-links\/([^/]+)$/)
+    if (method === 'DELETE' && slDel) {
+      const row = blob.shareLinks.find(x => x.id === slDel[0])
+      if (!row) fail('Share link not found')
+      blob.shareLinks = blob.shareLinks.filter(x => x.id !== row.id)
+      saveBlob(me, blob)
+      return { ok: true }
+    }
+    const pClone = seg(/^\/api\/projects\/([^/]+)\/clone$/)
+    if (method === 'POST' && pClone) {
+      need('manage_settings', pClone[0], 'Only managers can clone a project')
+      const src = projectOf(pClone[0])
+      const id = uid('p')
+      blob.projects.push({ id, name: String(b.name || src.name + ' (clone)').slice(0, 80), description: src.description || '', prefix: src.prefix || 'MTG', ownerId: me, orgId: src.orgId || '', createdAt: nowISO() })
+      blob.members.push({ id: uid('m'), projectId: id, userId: me, role: 'Project Manager', customRole: '', status: 'active', invitedAt: nowISO() })
+      blob.rules[id] = JSON.parse(JSON.stringify(rulesOf(pClone[0])))
+      blob.roles[id] = []
+      for (const a of blob.assets.filter(x => x.projectId === pClone[0])) blob.assets.push({ ...JSON.parse(JSON.stringify(a)), id: uid('as'), projectId: id })
+      audit(id, 'Cloned project', src.name)
+      saveBlob(me, blob)
+      return { ok: true, id }
+    }
+    const pArchT = seg(/^\/api\/projects\/([^/]+)\/archive-toggle$/)
+    if (method === 'POST' && pArchT) {
+      need('manage_settings', pArchT[0], 'Only managers can archive a project')
+      const rr = { ...rulesOf(pArchT[0]) }
+      rr.admin = { ...(rr.admin || {}), archived: !!b.archived }
+      blob.rules[pArchT[0]] = rr
+      saveBlob(me, blob)
+      return { ok: true }
+    }
+    const pWebhookDel = seg(/^\/api\/projects\/([^/]+)\/webhooks\/([^/]+)\/deliveries$/)
+    if (method === 'GET' && pWebhookDel) { needAny(['manage_integrations', 'manage_members'], pWebhookDel[0], 'Only integration managers can view webhook deliveries'); return { ok: true, deliveries: [] } }
+    const pVers1 = seg(/^\/api\/projects\/([^/]+)\/versions\/([^/]+)$/)
+    const pVers2 = seg(/^\/api\/projects\/([^/]+)\/reports\/([^/]+)\/versions$/)
+    const pVers = pVers1 || pVers2
+    if (method === 'GET' && pVers) {
+      need('view', pVers[0], 'No access')
+      const r = blob.reports.find(x => x.refId === pVers[1] && x.projectId === pVers[0])
+      return { ok: true, versions: r ? (r.versions || []).slice().reverse() : [] }
+    }
+    const pAssetsImp = seg(/^\/api\/projects\/([^/]+)\/assets-import$/)
+    if (method === 'POST' && pAssetsImp) {
+      need('manage_assets', pAssetsImp[0], 'Only asset managers can import assets')
+      const m = await import('./importers.js')
+      const rows = m.parseAssetsCsv(String(b.text || ''))
+      let created = 0
+      for (const a of rows) { blob.assets.push({ id: uid('as'), projectId: pAssetsImp[0], parentId: '', name: a.name, env: a.env, criticality: a.criticality, ownerName: a.ownerName, type: a.type, url: a.url }); created++ }
+      audit(pAssetsImp[0], 'Imported assets', created + ' rows')
+      saveBlob(me, blob)
+      return { ok: true, created }
+    }
+    const pCompliance = seg(/^\/api\/projects\/([^/]+)\/compliance\/([^/]+)$/)
+    if (method === 'GET' && pCompliance) {
+      need('view', pCompliance[0], 'No access')
+      const m = await import('./compliance.js')
+      const pack = m.buildEvidencePack({ reports: blob.reports.filter(r => r.projectId === pCompliance[0] && !r.deletedAt), audit: blob.audit.filter(a => a.projectId === pCompliance[0]), memberCount: blob.members.filter(x => x.projectId === pCompliance[0]).length, projectCount: 1, framework: ['soc2', 'iso27001', 'pci'].includes(pCompliance[1]) ? pCompliance[1] : 'soc2' })
+      return { ok: true, ...pack }
+    }
+    const pBranding = seg(/^\/api\/projects\/([^/]+)\/branding$/)
+    if (method === 'GET' && pBranding) return { ok: true, branding: rulesOf(pBranding[0]).branding || {} }
+    if (method === 'POST' && pBranding) {
+      need('manage_settings', pBranding[0], 'Only managers can change branding')
+      const rr = { ...rulesOf(pBranding[0]) }
+      rr.branding = { name: String(b.name || '').slice(0, 80), color: String(b.color || '').slice(0, 20), footer: String(b.footer || '').slice(0, 200), logoUrl: String(b.logoUrl || '').slice(0, 500) }
+      blob.rules[pBranding[0]] = rr
+      saveBlob(me, blob)
+      return { ok: true }
+    }
+    const pDigestSend = seg(/^\/api\/projects\/([^/]+)\/digest\/send$/)
+    if (method === 'POST' && pDigestSend) return { ok: true, mail: { skipped: true, reason: 'Guest mode has no mailer configured' } }
+    const pEvidence = seg(/^\/api\/projects\/([^/]+)\/evidence-zip$/)
+    if (method === 'GET' && pEvidence) {
+      need('view', pEvidence[0], 'No access')
+      const reports = blob.reports.filter(r => r.projectId === pEvidence[0] && !r.deletedAt)
+      return { ok: true, manifest: reports.map(r => ({ ref: r.refId, title: r.title, severity: r.severity, status: r.status, files: (r.files || []).map(f => f.name) })), note: 'Evidence manifest (guest).' }
+    }
+  }
+  if (method === 'POST' && path === '/api/importers/nuclei') { const m = await import('./importers.js'); const rows = m.parseNucleiJsonl(String(b.text || '')); return { ok: true, count: rows.length, rows } }
+  if (method === 'POST' && path === '/api/importers/burp') { const m = await import('./importers.js'); const rows = m.parseBurpXml(String(b.text || '')); return { ok: true, count: rows.length, rows } }
+  if (method === 'POST' && path === '/api/importers/dependabot') { const m = await import('./importers.js'); const rows = m.parseDependabotJson(String(b.text || '')); return { ok: true, count: rows.length, rows } }
+
   if (path === '/api/me/connections' || path.startsWith('/api/me/connections/')) {
     if (method === 'GET') return { connections: [] }
     fail('Backup destinations need a real Mitigo account - guest data stays in this browser only')

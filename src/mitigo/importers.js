@@ -126,9 +126,166 @@ export function parseFindingsCsv(text) {
   return out
 }
 
+const stripTags = (s) => String(s || '')
+  .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+  .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#39;/g, "'")
+  .replace(/\s+/g, ' ').trim()
+
+const pickTag = (block, tag) => {
+  const m = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, 'i').exec(block)
+  return m ? m[1] : ''
+}
+
+export function parseBurpXml(text) {
+  const raw = String(text || '')
+  const blocks = raw.match(/<issue>[\s\S]*?<\/issue>/gi) || []
+  if (!blocks.length) throw new Error('No Burp <issue> elements found in this XML')
+  const out = []
+  for (const block of blocks) {
+    const title = cleanText(stripTags(pickTag(block, 'name') || pickTag(block, 'type')), 200)
+    if (!title) continue
+    const host = cleanText(stripTags(pickTag(block, 'host')), 200)
+    const path = cleanText(stripTags(pickTag(block, 'path')), 200)
+    const descParts = [
+      stripTags(pickTag(block, 'issueBackground')),
+      stripTags(pickTag(block, 'issueDetail')),
+      'Imported from Burp Suite',
+    ].filter(Boolean)
+    const description = descParts.join('\n\n').slice(0, 8000)
+    const cve = (CVE_IN_TEXT.exec(block) || [])[0]?.toUpperCase() || ''
+    out.push({
+      title,
+      severity: normalizeSeverity(stripTags(pickTag(block, 'severity'))),
+      description,
+      assetName: [host, path].filter(Boolean).join(''),
+      cve,
+    })
+    if (out.length >= MAX_IMPORT_FINDINGS) break
+  }
+  if (!out.length) throw new Error('No findings found in this Burp XML')
+  return out
+}
+
+export function parseNucleiJsonl(text) {
+  const out = []
+  for (const line of String(text || '').split(/\r?\n/)) {
+    const s = line.trim()
+    if (!s) continue
+    let doc
+    try { doc = JSON.parse(s) } catch { continue }
+    const info = doc.info || {}
+    const title = cleanText(info.name || doc.templateID || doc['template-id'] || '', 200)
+    if (!title) continue
+    const host = cleanText(doc.host || doc.matched_at || doc.url || '', 200)
+    const descParts = [
+      String(info.description || ''),
+      doc.matched_at && doc.matched_at !== host ? `Matched at ${doc.matched_at}` : '',
+      doc.templateID ? `Nuclei template ${doc.templateID}` : 'Imported from Nuclei',
+    ].filter(Boolean)
+    const hay = JSON.stringify(doc)
+    const cve = (CVE_IN_TEXT.exec(hay) || [])[0]?.toUpperCase() || ((info.reference || '') + '').match(/CVE-\d{4}-\d{4,}/i)?.[0]?.toUpperCase() || ''
+    out.push({
+      title,
+      severity: normalizeSeverity(info.severity || doc.severity),
+      description: descParts.join('\n\n').slice(0, 8000),
+      assetName: host,
+      cve,
+    })
+    if (out.length >= MAX_IMPORT_FINDINGS) break
+  }
+  if (!out.length) throw new Error('No Nuclei findings found (expected JSON lines with template info)')
+  return out
+}
+
+export function parseDependabotJson(text) {
+  let doc
+  try { doc = JSON.parse(String(text || '')) } catch { throw new Error('Not valid JSON - expected a Dependabot alerts export') }
+  const alerts = Array.isArray(doc) ? doc : (Array.isArray(doc?.alerts) ? doc.alerts : null)
+  if (!alerts) throw new Error('No Dependabot alerts array found in this JSON')
+  const out = []
+  for (const a of alerts) {
+    const adv = a.security_advisory || a.securityAdvisory || {}
+    const dep = a.dependency || {}
+    const pkg = dep.package?.name || dep.package_name || ''
+    const title = cleanText(adv.summary || adv.ghsa_id || adv.cve_id || 'Dependency vulnerability', 200)
+    const vuln = a.vulnerability || {}
+    const descParts = [
+      String(adv.description || ''),
+      vuln.vulnerable_version_range ? `Vulnerable: ${vuln.vulnerable_version_range}` : '',
+      vuln.first_patched_version?.identifier ? `First patched: ${vuln.first_patched_version.identifier}` : '',
+      adv.html_url ? `Advisory: ${adv.html_url}` : 'Imported from Dependabot alerts',
+    ].filter(Boolean)
+    const cve = (CVE_IN_TEXT.exec(JSON.stringify(a)) || [])[0]?.toUpperCase() || String(adv.cve_id || '').toUpperCase()
+    out.push({
+      title: pkg ? cleanText(`${title} in ${pkg}`, 200) : title,
+      severity: normalizeSeverity(adv.severity || a.severity),
+      description: descParts.join('\n\n').slice(0, 8000),
+      assetName: cleanText(pkg, 200),
+      cve: CVE_IN_TEXT.test(cve) ? cve : '',
+    })
+    if (out.length >= MAX_IMPORT_FINDINGS) break
+  }
+  if (!out.length) throw new Error('No Dependabot alerts found in this file')
+  return out
+}
+
+const ASSET_ALIASES = {
+  name: ['name', 'asset', 'hostname', 'host', 'asset name'],
+  env: ['env', 'environment'],
+  criticality: ['criticality', 'risk', 'importance'],
+  ownerName: ['owner', 'owner name', 'team'],
+  type: ['type', 'kind', 'category'],
+  url: ['url', 'link', 'endpoint', 'address'],
+}
+
+export function parseAssetsCsv(text) {
+  const raw = String(text || '')
+  const lines = raw.split(/\r?\n/).filter(l => l.trim() !== '')
+  if (lines.length < 2) throw new Error('CSV needs a header row plus at least one asset row')
+  const header = splitCsvRow(lines[0]).map(h => h.toLowerCase().replace(/^\uFEFF/, '').trim())
+  const col = {}
+  for (const [field, aliases] of Object.entries(ASSET_ALIASES)) {
+    const idx = header.findIndex(h => aliases.includes(h))
+    if (idx >= 0) col[field] = idx
+  }
+  if (col.name === undefined) throw new Error('Could not find a name/asset/host column - expected headers like name,env,criticality')
+  const out = []
+  for (const line of lines.slice(1)) {
+    const cells = splitCsvRow(line)
+    const get = (f) => (col[f] !== undefined ? cells[col[f]] || '' : '')
+    const name = cleanText(get('name'), 200)
+    if (!name) continue
+    const crit = normalizeSeverity(get('criticality'))
+    out.push({
+      name,
+      env: cleanText(get('env'), 40) || 'Production',
+      criticality: ['Critical', 'High', 'Medium', 'Low'].includes(crit) ? crit : 'Medium',
+      ownerName: cleanText(get('ownerName'), 80),
+      type: cleanText(get('type'), 40) || 'Other',
+      url: cleanText(get('url'), 300),
+    })
+    if (out.length >= 500) break
+  }
+  if (!out.length) throw new Error('No assets found in this CSV')
+  return out
+}
+
 export function parseImportFile(name, text) {
   const lower = String(name || '').toLowerCase()
   const trimmed = String(text || '').trimStart()
-  if (lower.endsWith('.sarif') || lower.endsWith('.json') || trimmed.startsWith('{')) return parseSarif(text)
+  if (trimmed.startsWith('<')) return parseBurpXml(text)
+  if (lower.endsWith('.jsonl') || lower.endsWith('.ndjson')) return parseNucleiJsonl(text)
+  if (trimmed.startsWith('[')) return parseDependabotJson(text)
+  if (lower.endsWith('.sarif') || lower.endsWith('.json') || trimmed.startsWith('{')) {
+    try { return parseSarif(text) } catch (e) {
+      try { return parseDependabotJson(text) } catch { throw e }
+    }
+  }
+  const jsonLines = trimmed.split(/\r?\n/).filter(l => l.trim().startsWith('{'))
+  if (jsonLines.length > 1 && jsonLines.length === trimmed.split(/\r?\n/).filter(l => l.trim()).length) {
+    try { return parseNucleiJsonl(text) } catch { /* fall through to CSV error */ }
+  }
   return parseFindingsCsv(text)
 }

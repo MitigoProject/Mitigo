@@ -12,6 +12,7 @@ import { workloadByAssignee } from '../tracker-data.js'
 import { Markdown, MarkdownField } from '../markdown.jsx'
 import { CveLookup } from '../connectors.jsx'
 import { CONFIDENTIALITY_LABELS, VISIBILITY_LABELS, accessOf } from '../access.js'
+import { duplicateSuggestions } from '../metrics.js'
 
 export const REPORT_TEMPLATES = {
   Blank: {},
@@ -29,6 +30,7 @@ export function Projects() {
   const ctx = useApp()
   const [name, setName] = useState('')
   const [desc, setDesc] = useState('')
+  const [orgId, setOrgId] = useState('')
   const [busy, setBusy] = useState(false)
   const exportable = ctx.projects.filter(p => ctx.can('export', p.id)).map(p => p.id)
   return (
@@ -47,6 +49,8 @@ export function Projects() {
                 <p style={{ display: 'flex', gap: 6, flexWrap: 'wrap', margin: '8px 0 2px' }}>
                   <span className="p">{VISIBILITY_LABELS[acc.visibility]}</span>
                   <span className="p">{CONFIDENTIALITY_LABELS[acc.confidentiality]}</span>
+                  {p.orgId && <span className="p">{(ctx.organizations || []).find(o => o.id === p.orgId)?.name || 'Organisation'}</span>}
+                  {p.deletedAt && <span className="p on">Trashed</span>}
                 </p>
                 <p className="m" style={{ margin: '6px 0 12px', fontSize: 12.5 }}>{p.description || 'No description.'}</p>
                 <Btn kind="pri" onClick={() => ctx.openProject(p.id)}>Open</Btn>
@@ -57,7 +61,8 @@ export function Projects() {
       <Card title="Create project">
         <F label="Name" value={name} onChange={setName} />
         <TA label="Description" value={desc} onChange={setDesc} />
-        <Btn kind="pri" disabled={busy} onClick={async () => { setBusy(true); await ctx.createProject({ name, description: desc }); setBusy(false); setName(''); setDesc('') }}>
+        {(ctx.organizations || []).length > 0 && <Sel label="Organisation" value={orgId} onChange={setOrgId} options={['|No organisation', ...(ctx.organizations || []).filter(o => !o.archived).map(o => o.id + '|' + o.name)]} />}
+        <Btn kind="pri" disabled={busy} onClick={async () => { setBusy(true); await ctx.createProject({ name, description: desc, orgId }); setBusy(false); setName(''); setDesc('') }}>
           Create project
         </Btn>
       </Card>
@@ -72,7 +77,7 @@ export function Overview({ param }) {
   if (!proj) return <NotFound />
   if (!ctx.can('view', pid)) return <Denied />
   const reports = ctx.reportsIn(pid)
-  const open = reports.filter(r => !['Closed', 'Risk Accepted', 'Duplicate', 'False Positive'].includes(r.status))
+  const open = reports.filter(r => !r.deletedAt && !['Closed', 'Risk Accepted', 'Duplicate', 'False Positive'].includes(r.status))
   const onSla = open.filter(r => !slaDaysLeft(r, ctx.rulesFor(pid)).overdue).length
   const health = open.length ? Math.round((onSla / open.length) * 100) : 100
   const members = ctx.projectMembers(pid)
@@ -87,8 +92,12 @@ export function Overview({ param }) {
           <Btn onClick={() => ctx.nav('reports/' + pid)}>Reports</Btn>
           <Btn onClick={() => ctx.nav('graph/' + pid)}>Graph</Btn>
           <Btn onClick={() => ctx.nav('timeline/' + pid)}>Timeline</Btn>
+          <Btn kind={ctx.watchedProjectIds.includes(pid) ? 'pri' : ''} onClick={() => ctx.watchProject(pid, !ctx.watchedProjectIds.includes(pid))}>{ctx.watchedProjectIds.includes(pid) ? 'Watching project' : 'Watch project'}</Btn>
+          {ctx.can('manage_settings', pid) && <Btn onClick={() => { if (confirm('Clone this project? Assets and settings copy; findings stay in the original.')) ctx.cloneProject(pid) }}>Clone</Btn>}
+          {ctx.can('manage_settings', pid) && <Btn onClick={() => ctx.archiveProject(pid, !ctx.rulesFor(pid).admin?.archived)}>{ctx.rulesFor(pid).admin?.archived ? 'Unarchive' : 'Archive'}</Btn>}
         </>
       } />
+      {proj.orgId && <p className="m" style={{ marginBottom: 8 }}>Organisation: {(ctx.organizations || []).find(o => o.id === proj.orgId)?.name || proj.orgId}{ctx.watchedProjectIds.includes(pid) ? ' · you watch this project' : ''}</p>}
       {ctx.rulesFor(pid).admin?.archived && (
         <Card className="wide" title="This project is archived">
           <p className="m">Read-only: findings and assets cannot change until a manager unarchives it in Project settings. Members, exports and backups still work.</p>
@@ -123,7 +132,7 @@ export function Overview({ param }) {
         <Card title="Latest findings" className="wide">
           {reports.length === 0 ? <p className="m">No findings yet - file the first report.</p> :
             <Table cols={['ID', 'Title', 'Severity', 'Status', 'Assignee', 'SLA']}
-              rows={[...reports].sort((a, b) => b.seq - a.seq).slice(0, 8).map(r => [
+              rows={[...reports].filter(r => !r.deletedAt).sort((a, b) => b.seq - a.seq).slice(0, 8).map(r => [
                 refCell(r), r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />,
                 ctx.userByName(r.assigneeId || 'u0').name,
                 slaDaysLeft(r, ctx.rulesFor(pid)).overdue ? <span key="o" style={{ color: 'var(--red)' }}>Overdue</span> : slaDaysLeft(r, ctx.rulesFor(pid)).left + ' days'
@@ -250,6 +259,7 @@ function ReportsView({ param }) {
   const [bulkAssign, setBulkAssign] = useState('')
   const [bulkSev, setBulkSev] = useState('')
   const [bulkBusy, setBulkBusy] = useState(false)
+  const [showTrash, setShowTrash] = useState(false)
   const [importing, setImporting] = useState(false)
   const onImportFile = async (e) => {
     const file = e.target.files?.[0]
@@ -287,7 +297,7 @@ function ReportsView({ param }) {
       }
     } catch {}
   }, [pid])
-  let rs = ctx.reportsIn(pid)
+  let rs = ctx.reportsIn(pid).filter(r => showTrash ? !!r.deletedAt : !r.deletedAt)
   if (who === 'mine-assigned') rs = rs.filter(r => r.assigneeId === ctx.user?.id)
   else if (who === 'mine-reported') rs = rs.filter(r => r.reporterId === ctx.user?.id)
   else if (who) rs = rs.filter(r => r.assigneeId === who)
@@ -315,7 +325,7 @@ function ReportsView({ param }) {
   }
   const row = (r) => [
     <input key="cb" type="checkbox" checked={selected.includes(r.id)} onClick={e => e.stopPropagation()} onChange={() => toggleSel(r.id)} aria-label="Select report" />,
-    refCell(r), r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />,
+    refCell(r), showTrash ? <span key="tt">{r.title} <Btn onClick={e => { e.stopPropagation(); ctx.restoreReport(r) }}>Restore</Btn></span> : r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />,
     ctx.userByName(r.assigneeId || 'u0').name,
     slaDaysLeft(r, ctx.rulesFor(pid)).overdue && !['Closed', 'Risk Accepted'].includes(r.status)
       ? <span key="o" style={{ color: 'var(--red)' }}>Overdue</span>
@@ -335,6 +345,7 @@ function ReportsView({ param }) {
           <Btn onClick={() => ctx.nav('timeline/' + pid)}>Timeline view</Btn>
           <Btn onClick={() => ctx.nav('export/' + pid)}>Project report</Btn>
           <Btn onClick={() => ctx.nav('audit/' + pid)}>Audit log</Btn>
+          <Btn kind={showTrash ? 'pri' : ''} onClick={() => setShowTrash(v => !v)}>{showTrash ? 'Back to reports' : `Trash (${ctx.reportsIn(pid).filter(r => r.deletedAt).length})`}</Btn>
         </>
       } />
       <Grid>
@@ -592,6 +603,49 @@ function ReportView({ param }) {
   const [reval, setReval] = useState({ reason: 'Fix is deployed', note: '', build: '' })
   const [closureReason, setClosureReason] = useState('')
   const [showReject, setShowReject] = useState(false)
+  const [replyTo, setReplyTo] = useState(null)
+  const [editingC, setEditingC] = useState(null)
+  const [editText, setEditText] = useState('')
+  const [noteMode, setNoteMode] = useState(false)
+  const [actionTitle, setActionTitle] = useState('')
+  const [versions, setVersions] = useState([])
+  React.useEffect(() => { ctx.reportVersions(pid, r.refId).then(v => setVersions(v.versions || [])).catch(() => {}) }, [r.id])
+  const dupes = duplicateSuggestions((ctx.reports || []).filter(x => !x.deletedAt), r)
+  const cById = Object.fromEntries((r.comments || []).map(c => [c.id, c]))
+  const cRoots = (r.comments || []).filter(c => !c.parentId || !cById[c.parentId])
+  const renderC = (c, depth = 0) => (
+    <div key={c.id} style={depth ? { marginLeft: 22, borderLeft: '2px solid var(--line)', paddingLeft: 8 } : undefined}>
+      <div className={'msg' + (c.who === ctx.user.id ? ' me' : '')}>
+        <div className="who">
+          {c.kind === 'note' && <span className="p on" style={{ marginRight: 6 }}>Internal note</span>}
+          {c.kind === 'action' && <span style={{ marginRight: 6 }}>{c.actions?.done ? '☑' : '☐'}</span>}
+          {ctx.userByName(c.who).name} · {new Date(c.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+          {c.editedAt ? ' · edited' : ''}
+          {c.kind === 'action' && c.actions?.owner ? ` · owner ${ctx.userByName(c.actions.owner).name}` : ''}
+        </div>
+        {editingC === c.id ? (
+          <>
+            <TA label="Edit comment" value={editText} onChange={setEditText} />
+            <div className="row"><Btn kind="pri" onClick={() => { ctx.editComment(r, c.id, editText); setEditingC(null) }}>Save</Btn><Btn onClick={() => setEditingC(null)}>Cancel</Btn></div>
+          </>
+        ) : <Markdown text={c.text} />}
+        <div className="row" style={{ marginTop: 4 }}>
+          {reactionSummary(c.reactions || [], ctx.user.id).map(x => (
+            <button key={x.emoji} type="button" className={'p' + (x.byMe ? ' on' : '')} onClick={() => ctx.reactToComment(r, c.id, x.emoji)}>{x.emoji} {x.count}</button>
+          ))}
+          {REACTION_EMOJIS.map(e => (
+            <button key={e} type="button" className="p" title={`React with ${e}`} onClick={() => ctx.reactToComment(r, c.id, e)}>+ {e}</button>
+          ))}
+          {c.kind !== 'action' && <button type="button" className="p" onClick={() => { setReplyTo(c.id); setMsg('@' + ctx.userByName(c.who).name + ' ') }}>Reply</button>}
+          {(c.who === ctx.user.id || ctx.can('manage_assets', pid)) && <>
+            <button type="button" className="p" onClick={() => { setEditingC(c.id); setEditText(c.text) }}>Edit</button>
+            <button type="button" className="p" onClick={() => { if (confirm('Delete this comment?')) ctx.deleteComment(r, c.id) }}>Delete</button>
+          </>}
+        </div>
+      </div>
+      {(r.comments || []).filter(k => k.parentId === c.id).map(k => renderC(k, depth + 1))}
+    </div>
+  )
 
   const sla = slaDaysLeft(r, rules)
   const canEdit = ctx.can('edit_report', pid)
@@ -608,6 +662,7 @@ function ReportView({ param }) {
         <>
           <Btn go={'editor/' + r.id} disabled={!canEdit}>Edit</Btn>
           <Btn kind={ctx.watchedIds.includes(r.id) ? 'pri' : ''} onClick={() => ctx.watchReport(r, !ctx.watchedIds.includes(r.id))}>{ctx.watchedIds.includes(r.id) ? 'Watching' : 'Watch'}</Btn>
+          {!r.deletedAt && <Btn onClick={() => ctx.createShareLink('report', { report: r, days: 7 })}>Share link</Btn>}
           <DownloadBar projectIds={[pid]} reportId={r.id} />
         </>
       } />
@@ -615,6 +670,12 @@ function ReportView({ param }) {
         {FLOW.map(s => <span key={s} className={`p ${r.status === s ? 'on' : ''}`}>{s}</span>)}
         {!FLOW.includes(r.status) && <span className="p on">{r.status}</span>}
       </div>
+      {r.deletedAt && (
+        <Card title="In trash">
+          <p className="m">This report was deleted {new Date(r.deletedAt).toLocaleString('en-GB')} and is hidden from lists, counts and exports. Restore it to bring everything back.</p>
+          <div className="row" style={{ marginTop: 8 }}><Btn kind="pri" onClick={() => ctx.restoreReport(r)}>Restore from trash</Btn></div>
+        </Card>
+      )}
       <Grid>
         <Card title="Finding">
           <p style={{ marginBottom: 8 }}>
@@ -651,39 +712,43 @@ function ReportView({ param }) {
             <Sel label="Assignee" value={r.assigneeId || ''} onChange={v => ctx.assign(r, v)}
               options={['', ...ctx.projectMembers(pid).map(m => m.userId + '|' + ctx.userByName(m.userId).name)]} />
           </div>
-          {ctx.can('delete_report', pid) && (
+          {ctx.can('delete_report', pid) && !r.deletedAt && (
             <div className="row" style={{ marginTop: 10 }}>
-              <Btn className="danger" onClick={() => { if (confirm(`Delete ${r.refId} permanently? Its comments, history and files go too.`)) ctx.deleteReport(r).then(() => ctx.nav('reports/' + pid)) }}>Delete report</Btn>
-              <span className="m" style={{ fontSize: 12 }}>Owner role only - this is written to the audit log.</span>
+              <Btn className="danger" onClick={() => { if (confirm(`Move ${r.refId} to trash? It can be restored; its files, comments and history stay attached.`)) ctx.deleteReport(r).then(() => ctx.nav('reports/' + pid)) }}>Delete report</Btn>
+              <span className="m" style={{ fontSize: 12 }}>Owner role only - moved to trash (restorable), written to the audit log.</span>
+            </div>
+          )}
+          {canEdit && (
+            <div className="row" style={{ marginTop: 8 }}>
+              <Btn onClick={() => ctx.updateReport(r, { commentsDisabled: !r.commentsDisabled })}>{r.commentsDisabled ? 'Enable comments' : 'Disable comments'}</Btn>
+              <span className="m" style={{ fontSize: 12 }}>{r.commentsDisabled ? 'Comments are disabled on this report.' : 'Anyone with comment permission can discuss below.'}</span>
             </div>
           )}
         </Card>
 
         <Card title="Developer chat">
           <div style={{ maxHeight: 260, overflowY: 'auto', marginBottom: 10 }}>
-            {r.comments.length === 0 && <p className="m">No messages yet. Mention someone with @name.</p>}
-            {r.comments.map(c => (
-              <div className={'msg' + (c.who === ctx.user.id ? ' me' : '')} key={c.id}>
-                <div className="who">{ctx.userByName(c.who).name} · {new Date(c.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</div>
-                <Markdown text={c.text} />
-                <div className="row" style={{ marginTop: 4 }}>
-                  {reactionSummary(c.reactions, ctx.user.id).map(x => (
-                    <button key={x.emoji} type="button" className={'p' + (x.byMe ? ' on' : '')} onClick={() => ctx.reactToComment(r, c.id, x.emoji)}>{x.emoji} {x.count}</button>
-                  ))}
-                  {REACTION_EMOJIS.map(e => (
-                    <button key={e} type="button" className="p" title={`React with ${e}`} onClick={() => ctx.reactToComment(r, c.id, e)}>+ {e}</button>
-                  ))}
-                </div>
-              </div>
-            ))}
+            {cRoots.length === 0 && <p className="m">No messages yet. Mention someone with @name.</p>}
+            {cRoots.map(c => renderC(c, 0))}
           </div>
-          <TA label="Message" value={msg} onChange={setMsg} placeholder="@Ravi please check the PoC." />
-          <div className="row">
-            <Btn kind="pri" onClick={() => { ctx.addComment(r, msg); setMsg('') }}>Send</Btn>
-            <label className="cb" style={{ color: 'var(--txt)' }}>
-              <input type="file" style={{ display: 'none' }} onChange={onAttach} />Attach
-            </label>
-          </div>
+          {r.commentsDisabled ? <p className="m">Comments are disabled on this report by the reporter or a manager.</p> : <>
+            {replyTo && <p className="m" style={{ fontSize: 12 }}>Replying to {ctx.userByName(cById[replyTo]?.who || '').name} <button type="button" className="p" onClick={() => setReplyTo(null)}>Cancel reply</button></p>}
+            <div className="row" style={{ marginBottom: 6 }}>
+              <button type="button" className={'p' + (!noteMode ? ' on' : '')} onClick={() => setNoteMode(false)}>Message</button>
+              <button type="button" className={'p' + (noteMode ? ' on' : '')} onClick={() => setNoteMode(true)} title="Internal notes are visible to project members only, never on share links or client exports">Internal note</button>
+            </div>
+            <TA label={noteMode ? 'Internal note' : 'Message'} value={msg} onChange={setMsg} placeholder="@Ravi please check the PoC." />
+            <div className="row">
+              <Btn kind="pri" onClick={() => { ctx.addComment(r, msg, { kind: noteMode ? 'note' : 'comment', parentId: replyTo || '' }).then(() => { setMsg(''); setReplyTo(null) }) }}>Send</Btn>
+              <label className="cb" style={{ color: 'var(--txt)' }}>
+                <input type="file" style={{ display: 'none' }} onChange={onAttach} />Attach
+              </label>
+            </div>
+            <div className="row" style={{ marginTop: 10 }}>
+              <F label="Action item (e.g. rotate the leaked key)" value={actionTitle} onChange={setActionTitle} />
+              <Btn onClick={() => { if (actionTitle.trim()) { ctx.addActionItem(r, actionTitle, ''); setActionTitle('') } }}>Add action item</Btn>
+            </div>
+          </>}
         </Card>
 
         <Card title="Fix and apply for closure">
@@ -694,6 +759,7 @@ function ReportView({ param }) {
             <Btn disabled={!canFix} onClick={() => ctx.applyClosure(r)}>Apply for closure</Btn>
           </div>
           {r.fix && <p className="m" style={{ marginTop: 10, fontSize: 12.5 }}>Fix recorded {new Date(r.fix.at).toLocaleDateString('en-GB')} · {r.fix.commit}</p>}
+          {r.approvals && <p className="m" style={{ marginTop: 6, fontSize: 12.5 }}>Closure approvals: {(r.approvals.by || []).length}/{r.approvals.needed || 1} needed{(r.approvals.by || []).length ? ' · ' + r.approvals.by.map(u => ctx.userByName(u).name).join(', ') : ''}{rules.approvalQuorum > 1 ? ` (project quorum ${rules.approvalQuorum})` : ''}</p>}
         </Card>
 
         <Card title="Ask for revalidation">
@@ -720,6 +786,7 @@ function ReportView({ param }) {
             <Btn disabled={!canApprove} onClick={() => ctx.sideAction(r, 'Risk Accepted', closureReason)}>Accept risk</Btn>
             <Btn disabled={!canApprove} onClick={() => ctx.sideAction(r, 'Duplicate', '')}>Duplicate</Btn>
             <Btn disabled={!canApprove} onClick={() => ctx.sideAction(r, 'False Positive', closureReason)}>False positive</Btn>
+            {(rules.customStatuses || []).map(s => <Btn key={s} disabled={!canApprove} onClick={() => ctx.sideAction(r, s, closureReason)}>{s}</Btn>)}
           </div>
           {showReject && (
             <>
@@ -732,6 +799,25 @@ function ReportView({ param }) {
         <Card title="Lifecycle timeline (D3)" className="wide">
           <ReportLifecycle report={r} rulesFor={ctx.rulesFor} />
           <p className="m" style={{ fontSize: 12 }}>One bar, segmented by status over time; the diamond is the SLA due date (red while overdue).</p>
+        </Card>
+
+        {dupes.length > 0 && (
+          <Card title="Possible duplicates">
+            <p className="m" style={{ fontSize: 12.5 }}>Similar open findings (title and asset overlap). Open one to compare before closing as duplicate.</p>
+            {dupes.map(d => (
+              <p key={d.id} style={{ marginTop: 6 }}><Btn onClick={() => ctx.nav('report/' + d.id)}>{d.refId}</Btn> <SevPill sev={d.severity} /> {d.title} <span className="m">· {d.status} · {Math.round(d.score * 100)}% similar</span></p>
+            ))}
+          </Card>
+        )}
+
+        <Card title="Version history">
+          <div className="row" style={{ marginBottom: 8 }}>
+            <Btn onClick={() => ctx.snapshotVersion(r)}>Save snapshot now</Btn>
+            <span className="m" style={{ fontSize: 12 }}>A snapshot is also saved automatically when a report is trashed.</span>
+          </div>
+          {versions.length === 0 ? <p className="m">No snapshots yet.</p> : versions.map((v, i) => (
+            <p key={v.id || i} className="m" style={{ fontSize: 12.5 }}>{new Date(v.created_at || v.at || v.snapshot?.createdAt || Date.now()).toLocaleString('en-GB')} · by {ctx.userByName(v.changed_by || v.by || '').name || 'someone'} · {v.data?.title || v.snapshot?.title || ''}</p>
+          ))}
         </Card>
 
         <Card title="Audit timeline" className="wide">

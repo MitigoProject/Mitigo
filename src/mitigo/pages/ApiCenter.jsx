@@ -30,6 +30,13 @@ export function ApiCenter() {
   const [healthErr, setHealthErr] = useState('')
   const [keyPid, setKeyPid] = useState('')
   const [keyName, setKeyName] = useState('')
+  const [keyExpires, setKeyExpires] = useState('')
+  const [keyScope, setKeyScope] = useState('full')
+  const [keyIps, setKeyIps] = useState('')
+  const [spec, setSpec] = useState(null)
+  const [pgPath, setPgPath] = useState('/api/public/health')
+  const [pgOut, setPgOut] = useState('')
+  const [pgBusy, setPgBusy] = useState(false)
   const [newKey, setNewKey] = useState('')
   const copy = (t) => navigator.clipboard?.writeText(t).then(() => ctx.say('Copied'), () => ctx.say('Copy failed', true))
 
@@ -41,6 +48,13 @@ export function ApiCenter() {
     } catch (e) {
       setHealthErr(e.message)
     }
+  }
+  useEffect(() => { ctx.openApiSpec().then(s => { if (s) setSpec(s) }).catch(() => {}) }, [])
+  const runPlayground = async () => {
+    setPgBusy(true); setPgOut('')
+    try { const out = await api.get(pgPath.startsWith('/api/') ? pgPath : '/api' + pgPath); setPgOut(JSON.stringify(out, null, 2).slice(0, 12000)) }
+    catch (e) { setPgOut('Error: ' + e.message) }
+    setPgBusy(false)
   }
   useEffect(() => {
     loadHealth()
@@ -122,7 +136,10 @@ export function ApiCenter() {
                 <div className="row" style={{ alignItems: 'flex-end', marginBottom: 12 }}>
                   <Sel label="Project" value={pid} onChange={setKeyPid} options={ctx.projects.map(p => p.id + '|' + p.name)} />
                   <F label="Key name" value={keyName} onChange={setKeyName} placeholder="CI pipeline" />
-                  <Btn kind="pri" disabled={!pid} onClick={async () => { const t = await ctx.createApiKey(pid, keyName); if (t) { setNewKey(t); setKeyName('') } }}>Create key</Btn>
+                  <F label="Expires (optional)" type="date" value={keyExpires} onChange={setKeyExpires} />
+                  <Sel label="Scope" value={keyScope} onChange={setKeyScope} options={['full|Full', 'read|Read only', 'comment|Read + comment']} />
+                  <F label="Allowed IPs (comma separated)" value={keyIps} onChange={setKeyIps} placeholder="203.0.113.10" />
+                  <Btn kind="pri" disabled={!pid} onClick={async () => { const t = await ctx.createApiKey(pid, keyName, { expiresAt: keyExpires ? new Date(keyExpires + 'T23:59:59').toISOString() : '', scopes: keyScope, allowedIps: keyIps }); if (t) { setNewKey(t); setKeyName('') } }}>Create key</Btn>
                 </div>
                 {newKey && (
                   <p style={{ color: 'var(--lime)', fontSize: 13, marginBottom: 10, wordBreak: 'break-all' }}>
@@ -131,13 +148,14 @@ export function ApiCenter() {
                   </p>
                 )}
                 <p className="m" style={{ fontSize: 12, marginBottom: 10 }}>
+                  Keys can expire, carry a scope (full / read-only / read + comment) and an IP allowlist. Expired or out-of-scope calls are rejected by the server.
                   Only managers of the selected project can create or revoke its keys, and only while the project allows API keys
                   (Project settings). Keys cannot call account endpoints such as /api/state. Every normal permission and workflow
                   rule still applies to key calls.
                 </p>
                 {myKeys.length
-                  ? <Table cols={['Name', 'Key', 'Project', 'Created by', 'Created', '']}
-                      rows={myKeys.map(k => [k.name, <code key="c">{k.prefix}…</code>, ctx.projectOf(k.project_id)?.name || '', ctx.userByName(k.createdBy || k.created_by || '').name, new Date(k.createdAt).toLocaleDateString('en-GB'),
+                  ? <Table cols={['Name', 'Key', 'Project', 'Scope', 'Expires', 'Created by', 'Created', 'Last used', '']}
+                      rows={myKeys.map(k => [k.name, <code key="c">{k.prefix}…</code>, ctx.projectOf(k.project_id)?.name || '', k.scopes || 'full', k.expiresAt ? new Date(k.expiresAt).toLocaleDateString('en-GB') : 'Never', ctx.userByName(k.createdBy || k.created_by || '').name, new Date(k.createdAt).toLocaleDateString('en-GB'), k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString('en-GB') : 'Never',
                         <Btn key="b" className="danger" onClick={() => { if (window.confirm('Revoke this key? Integrations using it will stop working.')) ctx.revokeApiKey(k.id) }}>Revoke</Btn>])} />
                   : <p className="m">No keys for this project yet.</p>}
               </>
@@ -182,6 +200,27 @@ export function ApiCenter() {
             titles, severities, statuses, types, CVE ids, dates, member names and roles. Finding bodies, comments,
             files, asset URLs and credentials are never included.
           </p>
+        </Card>
+      </Grid>
+
+      <Grid>
+        <Card title="API playground (OpenAPI)" wide sub={spec ? `${spec.info?.title || 'Mitigo API'} v${spec.info?.version || ''}` : 'loading spec…'}>
+          {spec ? (
+            <>
+              <div className="row" style={{ alignItems: 'flex-end' }}>
+                <Sel label="GET endpoint" value={pgPath} onChange={setPgPath}
+                  options={Object.entries(spec.paths || {}).filter(([, v]) => v.get).map(([pp]) => pp)} />
+                <F label="…or type a path" value={pgPath} onChange={setPgPath} placeholder="/api/public/health" />
+                <Btn kind="pri" disabled={pgBusy} onClick={runPlayground}>{pgBusy ? 'Running…' : 'Run with my session'}</Btn>
+                <a className="btnlink" href="/api/openapi.json" target="_blank" rel="noreferrer">OpenAPI JSON</a>
+              </div>
+              <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+                Playground calls run with your signed-in session (browser token). For automation use a project API key instead.
+                Replace path parameters (like :id) with real values before running.
+              </p>
+              {pgOut && <pre className="snippet" style={{ marginTop: 10, maxHeight: 360, overflow: 'auto' }}>{pgOut}</pre>}
+            </>
+          ) : <p className="m">Loading the OpenAPI document from /api/openapi.json…</p>}
         </Card>
       </Grid>
 

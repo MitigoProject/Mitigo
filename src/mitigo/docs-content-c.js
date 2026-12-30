@@ -247,7 +247,7 @@ A comment thread does not always need another comment. Reactions give instant, l
 
 1. Open a report and find the **Developer chat**
 2. Tap **+ emoji** under a comment to add your reaction, or tap an existing emoji chip to toggle yours on or off
-3. Four emojis are allowed: thumbs-up (agreed), heart (thanks), eyes (seen), party (fixed or celebrating)
+3. Seven emojis are allowed: thumbs-up (agreed), heart (thanks), eyes (seen), party (celebrating), check mark (done or verified), cross mark (wrong or rejected), double exclamation (important, needs attention)
 4. Chips show the count per emoji and highlight when **your** reaction is included; tap again to undo
 
 ## Rules
@@ -257,7 +257,7 @@ A comment thread does not always need another comment. Reactions give instant, l
 - Reactions are also available to API clients: POST to the comment react endpoint with {emoji}
 - They never trigger notifications - pure signal, no inbox cost
 
-Eyes means seen it - pair it with a comment when action is still needed. Party on the fix comment is how the thread says done without reopening chat. Reactions also work in guest workspaces, inside the browser.
+Eyes means seen it - pair it with a comment when action is still needed. Party or check mark on the fix comment is how the thread says done without reopening chat. Cross mark says this approach is wrong before more time goes into it, and the double exclamation flags the one message in a long thread nobody should skim past. Reactions also work in guest workspaces, inside the browser.
 ` },
     ]
   },
