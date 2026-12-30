@@ -93,3 +93,17 @@ The project `mitigo` is already created on the Hobby team and linked to
 
 Still required for a fully working backend: `SUPABASE_SERVICE_ROLE_KEY`
 (Supabase dashboard → Project Settings → API keys → `service_role`).
+
+### First deploy (test) — 2026-12-30
+
+- Deployment `dpl_4q93YyYpkJTzBL4wYZbauMJ6t3uu` — `READY` in 33 s, built from
+  `main` @ `639a3cc`, region `iad1`.
+- Live: https://mitigo-seven.vercel.app (also
+  `mitigo-alhams-projects-66fb3b93.vercel.app`).
+- Verified: `/` 200 SSR, `/login` 200, `/docs` 200 (151 topics),
+  `/api/public/projects` 200 `{"projects":[]}`, `/api/public/health` 200
+  `degraded` (`database ok:false` — expected until
+  `SUPABASE_SERVICE_ROLE_KEY` is added).
+- Git auto-deploy is **off** for this project (`createDeployments: disabled`),
+  so new pushes to `main` do not deploy by themselves — trigger a deployment
+  explicitly (Vercel UI → Redeploy, or the Vercel API).
