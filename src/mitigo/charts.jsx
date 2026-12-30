@@ -2,13 +2,18 @@ import React from 'react'
 
 export const SEV_COLOR = { Critical: 'var(--red)', High: 'var(--org)', Medium: 'var(--lime)', Low: 'var(--lil)', Info: 'var(--mut)' }
 
-export const Kpi = ({ label, value, note, tone }) => (
-  <div className={'kpi' + (tone ? ' ' + tone : '')}>
+export const Kpi = ({ label, value, note, tone, onClick }) => {
+  const cls = 'kpi' + (tone ? ' ' + tone : '')
+  const inner = (<>
     <p className="m">{label}</p>
     <div className="big">{value}</div>
     <p className="m note">{note}</p>
-  </div>
-)
+  </>)
+  // Clickable KPIs render as real buttons (keyboard accessible); plain
+  // ones stay passive cards.
+  if (onClick) return <button type="button" className={cls} onClick={onClick} title={`${label}: ${value} — open`}>{inner}</button>
+  return <div className={cls}>{inner}</div>
+}
 
 export const Legend = ({ items }) => (
   <ul className="legend">

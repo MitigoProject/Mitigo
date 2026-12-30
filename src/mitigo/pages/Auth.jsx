@@ -48,9 +48,9 @@ export function Landing() {
           and backups to storage you control. Real accounts. Server-enforced permissions.
         </p>
         {ctx.user
-          ? <Btn kind="pri" go="dashboard">Open dashboard</Btn>
-          : <><Btn kind="pri" go="login">Create an account</Btn> <Btn go="login">Sign in</Btn></>}
-        {' '}<Btn go="docs">Read the guide</Btn>
+          ? <a className="btnlink pri" href="/dashboard">Open dashboard</a>
+          : <><a className="btnlink pri" href="/login">Create an account</a>{' '}<a className="btnlink" href="/login">Sign in</a></>}
+        {' '}<a className="btnlink" href="/docs">Read the guide</a>
       </div>
 
       <Grid>
@@ -96,7 +96,7 @@ export function Landing() {
         <Card title="Connectors & API">
           <p className="m">Free OSV / CISA KEV / NVD intelligence, project API keys, event webhooks with a test button, and a documented REST API.</p>
           <div className="row" style={{ marginTop: 10 }}>
-            <Btn go="docs">Guide</Btn><Btn go="terms">Terms</Btn><Btn go="privacy">Privacy</Btn>
+            <a className="btnlink" href="/docs">Guide</a><a className="btnlink" href="/terms">Terms</a><a className="btnlink" href="/privacy">Privacy</a>
           </div>
         </Card>
       </Grid>

@@ -4,7 +4,7 @@
 // Terms/Privacy are honest templates — replace with your organisation's
 // adopted text before relying on them.
 import React from 'react'
-import { Card, Grid, Head, Btn } from '../comps.jsx'
+import { Card, Grid, Head } from '../comps.jsx'
 import { DocsGuide } from '../DocsGuide.jsx'
 
 export function Docs() {
@@ -19,7 +19,7 @@ export function Terms() {
   return (
     <>
       <Head title="Terms of use" muted="template — have your organisation adopt its own text"
-        actions={<Btn go="docs">Guide</Btn>} />
+        actions={<a className="btnlink" href="/docs">Guide</a>} />
       <Grid><Card className="wide">
         <P>These terms govern your use of Mitigo, the vulnerability tracker operated by [INSERT ORGANISATION NAME] (“we”, “our”). By creating an account or using the service you agree to them.</P>
         <P><b style={{ color: 'var(--txt)' }}>1. The service.</b> Mitigo lets authorised teams record, track and report security findings, with role-based access, exports, API keys, webhooks and optional backups to destinations you configure. Features may change over time; material changes will be announced in the product or by email where we hold one.</P>
@@ -40,7 +40,7 @@ export function Privacy() {
   return (
     <>
       <Head title="Privacy" muted="template — have your organisation adopt its own text"
-        actions={<Btn go="docs">Guide</Btn>} />
+        actions={<a className="btnlink" href="/docs">Guide</a>} />
       <Grid><Card className="wide">
         <P><b style={{ color: 'var(--txt)' }}>Who we are.</b> Mitigo is operated by [INSERT ORGANISATION NAME]. This notice explains what personal data the service processes and why. Contact: [INSERT CONTACT EMAIL].</P>
         <P><b style={{ color: 'var(--txt)' }}>What we collect.</b> Account basics from your sign-in provider (name, email, avatar); your profile fields (role, organisation, timezone, skills); the tracker content you and your team create (findings, comments, attachments, members, rules, audit entries and notifications); encrypted backup-destination secrets; and preference settings. Exports and backups contain only what your role entitles you to see, minus secrets.</P>

@@ -279,3 +279,13 @@ The “Everything (.zip)” download now contains the report in all eight format
 - **Guardrails** — `src/test/docs-content.test.ts` pins the 14 sections, ≥100 topics, unique URL-safe slugs, substantive bodies, the troubleshooting/external-resources/matrix topics, and that every body renders to safe HTML.
 
 To add a topic: append `{ slug, title, body }` (Markdown, template literal — escape backticks) to the right section in the relevant `docs-content-*.js` file. It appears in the sidebar, search, welcome-topic index and prev/next chain automatically.
+
+## 10. Dashboard attention queue & clickable public links
+
+**Public navigation is real links now.** The landing hero ("Read the guide", "Create an account", "Sign in", "Open dashboard"), the landing cards, the guide's top bar and the Terms/Privacy "Guide" buttons render as `<a class="btnlink" href="/docs">` anchors (styled `.btnlink` in `styles.css`) instead of JS-driven `<button>`s — so they work before hydration, support right-click/open-in-new-tab, and can never silently do nothing.
+
+**Needs attention (dashboard, top).** `attentionQueues()` in `metrics.js` builds seven queues from the findings you can see — Overdue SLA, Due soon (inside each project's `slaWarnDays` window), Assigned to me, Unassigned, Awaiting revalidation, Awaiting closure approval, and Fixed-going-stale (past `staleFixedWarnDays`) — worst first, each row linking to its finding. The card headline counts *distinct* findings, and shows "All clear" when every queue is empty. The old "My assigned items and overdue SLA" table was removed as redundant with this.
+
+**Project filter & export.** The dashboard header gained a project selector (All projects / one project) that scopes KPIs, trends, charts, the attention queue, recent findings and team activity, plus **Export CSV** for the scoped set. KPI cards (Reported / Open / Overdue / Closed) are now real buttons that open the tracker.
+
+**Getting started.** New accounts see a dismissible three-step checklist (create a project → invite the team → file a finding, with a guide link); dismissal persists in `localStorage`. Empty donut/ageing cards now say so instead of drawing hollow charts, and Recent/Notifications/Audit cards gained "open tracker / view all / audit log" footer links so nothing dead-ends.

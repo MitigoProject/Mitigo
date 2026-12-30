@@ -7,7 +7,6 @@
 // pages are deep-linkable and the browser back button works.
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from './store.jsx'
-import { Btn } from './comps.jsx'
 import { renderMarkdown } from './markdown.js'
 import { DOCS_A } from './docs-content-a.js'
 import { DOCS_B } from './docs-content-b.js'
@@ -196,8 +195,8 @@ export function DocsGuide() {
         <span className="guide-top-right row">
           <a href="/terms">Terms</a>
           <a href="/privacy">Privacy</a>
-          <Btn go="login">Sign in</Btn>
-          <Btn kind="pri" go="dashboard">Open the app</Btn>
+          <a className="btnlink" href="/login">Sign in</a>
+          <a className="btnlink pri" href="/dashboard">Open the app</a>
         </span>
       </div>
 
