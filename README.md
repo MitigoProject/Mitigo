@@ -38,10 +38,12 @@ settings decide who may move a finding at each step.
 </p>
 <p align="center"><sub><b>Dashboard</b>: reported this month, open now, overdue SLA, closed, average time to fix, and what needs attention.</sub></p>
 
-|                                                                                                                                                                                          |                                                                                                                                                        |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| ![Workspace navigation](docs/assets/workspace-nav.png) **Workspace navigation**: one drawer for Dashboard, Reports, Projects, Assets and Analytics, plus Team, Account and quota panels. | ![Onboarding](docs/assets/dashboard-onboarding.png) **Onboarding checklist**: create a project, invite your team, file your first finding.             |
-| ![Finding](docs/assets/finding.png) **Finding page**: status pipeline, severity and CVSS, impact, steps to reproduce, developer chat, fix and close, ask for revalidation.               | ![Analytics](docs/assets/analytics.png) **Analytics**: severity distribution, mean time to close, SLA burndown, asset heatmap, OWASP and CWE coverage. |
+|                                                                                                                                            |                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| ![Onboarding](docs/assets/dashboard-onboarding.png) **Onboarding checklist**: create a project, invite your team, file your first finding. | ![Finding](docs/assets/finding.png) **Finding page**: status pipeline, severity and CVSS, impact, steps to reproduce, developer chat, fix and close, ask for revalidation. |
+
+![Analytics](docs/assets/analytics.png)
+<sub><b>Analytics</b>: severity distribution, mean time to close, SLA burndown, asset heatmap, OWASP and CWE coverage.</sub>
 
 ![Dashboard trends](docs/assets/dashboard-trends.png)
 <sub><b>Trends</b>: reported vs patched, open by severity, age of open findings, top vulnerability types, time to close by severity.</sub>
