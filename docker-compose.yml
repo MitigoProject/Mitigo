@@ -1,0 +1,40 @@
+# Mitigo, both builds, one command:  docker compose up -d --build
+#
+# mitigo           main app (TanStack SSR + Supabase)   http://localhost:8080
+# mitigo-firebase  Firebase SPA (static, nginx)         http://localhost:8081
+#
+# Setup: cp .env.example .env and fill in your Supabase values first.
+# The Firebase service needs no env (defaults point at mitigo-1bba9);
+# override VITE_FIREBASE_* in .env only for a different Firebase project.
+
+services:
+  mitigo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:-}
+        VITE_SUPABASE_PUBLISHABLE_KEY: ${VITE_SUPABASE_PUBLISHABLE_KEY:-}
+        VITE_SUPABASE_PROJECT_ID: ${VITE_SUPABASE_PROJECT_ID:-}
+    env_file: .env
+    environment:
+      PORT: "3000"
+    ports:
+      - "8080:3000"
+    restart: unless-stopped
+
+  mitigo-firebase:
+    build:
+      context: ./firebase-app
+      dockerfile: Dockerfile
+      args:
+        VITE_FIREBASE_API_KEY: ${VITE_FIREBASE_API_KEY:-}
+        VITE_FIREBASE_AUTH_DOMAIN: ${VITE_FIREBASE_AUTH_DOMAIN:-}
+        VITE_FIREBASE_PROJECT_ID: ${VITE_FIREBASE_PROJECT_ID:-}
+        VITE_FIREBASE_STORAGE_BUCKET: ${VITE_FIREBASE_STORAGE_BUCKET:-}
+        VITE_FIREBASE_MESSAGING_SENDER_ID: ${VITE_FIREBASE_MESSAGING_SENDER_ID:-}
+        VITE_FIREBASE_APP_ID: ${VITE_FIREBASE_APP_ID:-}
+        VITE_FIREBASE_MEASUREMENT_ID: ${VITE_FIREBASE_MEASUREMENT_ID:-}
+    ports:
+      - "8081:80"
+    restart: unless-stopped
