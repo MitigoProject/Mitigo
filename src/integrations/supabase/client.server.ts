@@ -39,7 +39,7 @@ function createSupabaseServerClient(keyName: 'SUPABASE_SERVICE_ROLE_KEY' | 'SUPA
       ...(!SUPABASE_URL ? ['SUPABASE_URL'] : []),
       ...(!supabaseKey ? [keyName] : []),
     ];
-    const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Connect Supabase in Lovable Cloud.`;
+    const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Set them in your .env file (see .env.example).`;
     console.error(`[Supabase] ${message}`);
     throw new Error(message);
   }

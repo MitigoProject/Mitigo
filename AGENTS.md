@@ -1,36 +1,36 @@
-<!-- LOVABLE:BEGIN -->
-> [!IMPORTANT]
-> This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
-> published git history — force pushing, or rebasing/amending/squashing commits
-> that are already pushed — as it rewrites history on Lovable's side and the
-> user will likely lose their project history.
->
-> Commits you push to the connected branch sync back to Lovable and show up in
-> the editor, so keep the branch in a working state.
+# Mitigo - agent and contributor notes
 
-## What Lovable manages
+Plain npm project (no build-preset packages, no hosted-service lock-in).
+Node 20+ required, 22 recommended (`.nvmrc`).
 
-Rules outside this block are the project's own. Change the pieces below in
-Lovable, not by hand. With the [Lovable MCP](https://mcp.lovable.dev)
-connected, `send_message` asks Lovable to do it; otherwise ask the user to
-use the editor.
+## Commands
 
-- **Database.** Do not add or edit `supabase/migrations/` or `drizzle/`.
-  Ask Lovable to change the schema.
-- **Generated files.** Do not edit a file whose header says it is automatically
-  generated.
-- **AI gateway.** Keep model calls on Lovable's gateway, and keep
-  `LOVABLE_API_KEY` out of browser code.
-- **Connectors.** Lovable provides native connectors. `list_connectors` shows
-  which are enabled; `get_connector_setup_url` only returns the dashboard link. When a
-  connector is enabled, calls go through the connector gateway and need
-  `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
-  own key and store it in Secrets.
-- **Secrets.** Lovable manages them. Do not put secret values in the repo.
-<!-- LOVABLE:END -->
+- `npm install` - install (lockfile of record: `package-lock.json`)
+- `npm run dev` - dev server
+- `npm test` - Vitest suite in `src/test/`
+- `npm run build` - production build (Cloudflare Worker) + obfuscation
+- `npm run build:docker` - Node-server build used by the Dockerfile
+- `cd firebase-app && npm install && npm run build` - Firebase SPA build
 
-## Architecture
+## Rules
 
-- All app data goes through `/api/$` → `src/mitigo/api.server.js` (verifies the access token, checks project permissions, uses the service role); tables give the browser no access except `profiles` — keeps every permission and workflow rule in one place.
-- Report files are generated in the browser from already-loaded state (`src/mitigo/export.js`) — no server rendering, and the builders load only on demand.
-- Live updates are data-free broadcasts from database triggers to each user's private topic; the client refetches — tables stay closed to the browser.
+- Never commit secrets. Real `.env` files are gitignored; only `.env.example`
+  templates (placeholders) are tracked. No hardcoded API keys anywhere -
+  configuration comes from environment variables (see root `.env.example`
+  and `firebase-app/.env.example`).
+- All authorization is enforced server-side in `src/mitigo/api.server.js`
+  (and by `firebase-app/firestore.rules` for the Firebase build). Never
+  trust the browser for permission decisions.
+- Keep `@pandatix/js-cvss` in `ssr.noExternal` in both vite configs, and
+  never statically import it into always-loaded modules.
+- The API page route is `/api-center`, not `/api` - `/api/*` belongs to the
+  API catch-all (`src/routes/api/$.ts`). Do not rename it back.
+- Edit files sequentially and verify with grep after each change; batched
+  parallel edits have silently dropped changes before.
+- After touching `src/mitigo/api.server.js`, run `node --check` on it.
+
+## Pointers
+
+- `CODEBASE.md` - file map of the whole repo
+- `deployment.md` - deploy guides; `todo.md` - operator checklist + roadmap
+- `SECURITY.md` - disclosure policy and out-of-scope list

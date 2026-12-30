@@ -1,6 +1,6 @@
 # Mitigo codebase map
 
-Last updated: 2026-12-30 (guest mode and the public projects page removed; Docker build kit added).
+Last updated: 2026-12-30 (guest mode and public pages removed; Docker kit, SECURITY.md and todo.md added; no preset packages, no hardcoded config).
 
 ## What this repo contains
 
@@ -14,15 +14,16 @@ A TanStack Start (SSR React) application for security finding management, plus a
 | File | Purpose |
 |---|---|
 | `package.json`, `package-lock.json` | main app dependencies and scripts (`dev`, `build`, `build:docker`, `test`, `lint`) |
-| `vite.config.ts` | Vite + Nitro (cloudflare preset for Lovable hosting) |
+| `vite.config.ts` | Vite + TanStack Start + Nitro (cloudflare-module preset; plain plugins, no preset package) |
 | `vite.config.docker.ts` | same, Nitro `node-server` preset for Docker |
 | `Dockerfile`, `.dockerignore` | main app container (Node 22), served at `PORT` (3000) |
 | `docker-compose.yml` | both apps: main on `:8080`, firebase-app on `:8081` |
 | `firebase.json`, `.firebaserc` | Firebase Hosting (site `mitigo-1bba9`, serves `firebase-app/dist`) + Firestore rules + emulators |
 | `.nvmrc`, `Makefile` | Node 22 pin and one-command task targets |
 | `.env.example` | documented copy-me template; real `.env` is gitignored |
-| `SECURITY.md` | responsible-disclosure policy + secure deployment checklist |
-| `deployment.md` | platform deploy guides (Docker, Firebase, Lovable/Supabase) |
+| `SECURITY.md` | responsible-disclosure policy (incl. out-of-scope list) + secure deployment checklist |
+| `deployment.md` | platform deploy guides (Docker, Firebase, Supabase/Cloudflare) |
+| `todo.md` | operator to-do list: domain purchase, DNS, dashboard configuration, go-live checks, future-feature roadmap |
 | `docs/GUIDE.md` | chronological change log paired with the in-app 130-topic guide |
 | `scripts/obfuscate.mjs` | post-build obfuscator for production client assets |
 
@@ -59,7 +60,7 @@ TanStack file routes: `_app.*` in-app pages, `landing.tsx`, `login.tsx`, `auth.c
 
 Standalone Vite SPA (own `package.json`, deps: react, react-dom, firebase):
 
-- `src/firebase.js` — config (falls back to the `mitigo-1bba9` web config, `VITE_FIREBASE_*` overrides), emulator wiring
+- `src/firebase.js` — config read only from `VITE_FIREBASE_*` env vars (no committed defaults), emulator wiring
 - `src/Login.jsx` — Google + email/password sign-in; `src/App.jsx` — auth gate + `users/{uid}` provisioning; `src/Dashboard.jsx`, `src/ProjectView.jsx`, `src/ReportDetail.jsx`, `src/ui.jsx` — project/report/comment UI with transactional `MTG-####` ref allocation
 - `firestore.rules` — membership-gated rules matching the SPA data model
 - `Dockerfile` + `nginx.conf` — container build served by nginx
@@ -79,4 +80,4 @@ See `deployment.md` and `SECURITY.md` (checklist). Short version:
 
 1. Docker: `cp .env.example .env` → fill Supabase values → `docker compose up -d --build` (main `:8080`, firebase `:8081`)
 2. Firebase (firebase-app only): `cd firebase-app && npm install && npm run build && cd .. && firebase login && firebase deploy --only hosting,firestore:rules` (live at https://mitigo-1bba9.web.app)
-3. Lovable/Supabase (default `npm run build`): Cloudflare Worker + obfuscation
+3. Supabase/Cloudflare (default `npm run build`): Cloudflare Worker + obfuscation

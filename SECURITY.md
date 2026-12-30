@@ -43,6 +43,30 @@ Out of scope:
   Firebase, Cloudflare, OSV/NVD) with no Mitigo-specific impact; report
   those to the respective vendors
 - Denial of service against public free-tier infrastructure limits
+- Automated scanner output without a working proof of concept, and
+  missing-header/best-practice findings on an instance whose reverse
+  proxy or DNS the operator misconfigured (fix the deployment, then
+  re-test)
+- Problems in the operator's own domain, DNS, email (SPF/DKIM/DMARC), or
+  registrar account; these are deployment configuration, documented in
+  `todo.md`
+- Public client identifiers: Supabase publishable keys and Firebase web
+  app config values (`apiKey`, `appId`, ...) are not secrets by design.
+  The security boundary is the server authorization layer and the
+  Firestore Security Rules, never the obscurity of those values
+- Reports against expired/abandoned domains or subdomains that point at
+  Mitigo but are no longer controlled by the project
+
+## Credential posture
+
+- The repository contains **no hardcoded API keys, tokens, or passwords**.
+  Every credential is read from environment variables (see `.env.example`
+  templates); real `.env` files are gitignored and must never be committed.
+- If a real `sb_secret_…` service-role key, database password, or OAuth
+  client secret is ever committed or pasted anywhere public, treat it as
+  compromised: rotate it immediately in the provider dashboard. Auth
+  publishable keys remain public by design, but rotating them is cheap
+  insurance after any accidental exposure.
 
 ## Security features in this codebase
 

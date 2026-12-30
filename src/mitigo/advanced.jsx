@@ -175,6 +175,7 @@ export function BackupConnectionsCard() {
 
 export function DeveloperCard() {
   const ctx = useApp()
+  const [showUserId, setShowUserId] = useState(false)
   const origin = typeof location !== 'undefined' ? location.origin : ''
   const copy = (t) => navigator.clipboard?.writeText(t).then(() => ctx.say('Copied'), () => ctx.say('Copy failed', true))
   const snippet = [
@@ -205,11 +206,15 @@ export function DeveloperCard() {
       </div>
       <List items={[
         `Signed in as ${ctx.user.name} <${ctx.user.email}> · member since ${fmtDate(ctx.user.createdAt)}`,
-        `User ID: ${ctx.user.id}`,
         `Projects: ${ctx.projects.length} · API keys (visible to you): ${ctx.apiKeys.length} · Webhooks: ${ctx.webhooks.length} · Backup destinations: ${(ctx.backupConnections || []).length}`,
         'API keys (mtg_…) act as their creator but only inside their own project; they cannot call /api/state or account endpoints.',
         'Every permission and workflow rule is also enforced for API-key calls.'
       ]} />
+      <div className="row" style={{ margin: '10px 0' }}>
+        <span className="m">User ID:</span>
+        <span className="mono">{showUserId ? ctx.user.id : '••••••••' + ctx.user.id.slice(-4)}</span>
+        <Btn onClick={() => setShowUserId(v => !v)}>{showUserId ? 'Hide' : 'View'}</Btn>
+      </div>
       <TA label="curl examples" value={snippet} onChange={() => {}} />
       <p className="m" style={{ fontSize: 12 }}>Endpoints: GET /api/state · /api/me · /api/audit · POST/PATCH /api/projects/:id (+ /transfer, /rules, /roles, /reports, /assets, /keys, /invite) · /api/reports/:ref/* (comments, files, fix, closure, revalidation, approve, assign, severity, DELETE) · /api/me/connections (+ /test, /run) · /api/webhooks (+ /test).</p>
     </Card>
