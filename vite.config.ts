@@ -6,6 +6,11 @@ import tsConfigPaths from "vite-tsconfig-paths";
 import { nitro } from "nitro/vite";
 import { fileURLToPath } from "node:url";
 
+// Deploy target is chosen by NITRO_PRESET (e.g. "firebase-app-hosting" for
+// Firebase App Hosting, set in apphosting.yaml). Default stays the Cloudflare
+// Worker used by CI and the docs.
+const nitroPreset = process.env.NITRO_PRESET || "cloudflare-module";
+
 export default defineConfig({
   plugins: [
     tailwindcss(),
@@ -18,7 +23,7 @@ export default defineConfig({
       },
     }),
     nitro({
-      preset: "cloudflare-module",
+      preset: nitroPreset,
       routeRules: {
         "/assets/**": {
           headers: { "cache-control": "public, max-age=31536000, immutable" },
