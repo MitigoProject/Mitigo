@@ -195,8 +195,9 @@ export function DocsGuide() {
         <span className="guide-top-right row">
           <a href="/terms">Terms</a>
           <a href="/privacy">Privacy</a>
-          <a className="btnlink" href="/login">Sign in</a>
-          <a className="btnlink pri" href="/dashboard">Open the app</a>
+          {ctx.user
+            ? <a className="btnlink pri" href="/dashboard">Open the app</a>
+            : <><a className="btnlink" href="/login">Sign in</a><a className="btnlink pri" href="/login">Create account</a></>}
         </span>
       </div>
 
@@ -307,6 +308,21 @@ export function DocsGuide() {
                 {copied ? 'Link copied ✓' : 'Copy link'}
               </button>
             </div>
+
+            {toc.length > 0 && (
+              <details className="guide-toc-mobile">
+                <summary>On this page</summary>
+                <nav aria-label="On this page">
+                  {toc.map(h => (
+                    <button key={h.id} type="button"
+                      className={'guide-toc-link lvl' + h.level + (activeHeading === h.id ? ' on' : '')}
+                      onClick={() => scrollToHeading(h.id)}>
+                      {h.text}
+                    </button>
+                  ))}
+                </nav>
+              </details>
+            )}
 
             <div className="md guide-md" dangerouslySetInnerHTML={{ __html: html }} />
 

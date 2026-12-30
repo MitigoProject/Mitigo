@@ -301,3 +301,9 @@ To add a topic: append `{ slug, title, body }` (Markdown, template literal - esc
 **Community.** The landing page gained an **About Mitigo** section and three community cards: **Contribute** (Fork on GitHub, View repository), **Report an issue** (new issue form, browse issues, with a reminder not to paste secrets into public issues), and the guide/troubleshooting. The docs sidebar footer carries the same fork and issue links.
 
 **More landing charts.** The demo row now shows five live visuals from the sample findings: D3 graph, D3 lifecycle timeline, D3 cumulative reported-vs-closed, plus severity donut, SLA-health donut and findings-by-status bars (pure components from `charts.jsx`, computed from `DEMO_REPORTS`).
+
+## 12. Public header and visible mobile navigation
+
+Signed-out visitors now always get a header on the public pages (landing, guide, terms, privacy): Mitigo logo, Guide/Terms/Privacy links, and **Sign in** plus **Create account** buttons. Before this, the signed-out header rendered nothing at all, so Terms and Privacy had no sign-in path anywhere on the page and the landing page only had its hero buttons. The guide top bar is also state-aware now (signed-out: Sign in + Create account; signed-in: Open the app).
+
+On phones the in-app header no longer hides anything: the nav wraps onto its own fully-visible row instead of scrolling sideways off-screen, and the header search box stays visible at 104px (it was previously `display: none` under 640px). The guide's "On this page" contents, previously hidden with the right rail under 1180px, now appear as an expandable block at the top of the article on narrow screens.
