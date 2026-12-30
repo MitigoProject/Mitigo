@@ -99,6 +99,19 @@ CI alternative: `.github/workflows/firebase-deploy.yml` (manual trigger).
 Create a CI token once with `firebase login:ci`, add it as the repo secret
 `FIREBASE_TOKEN`, then run the workflow from the Actions tab.
 
+## First-deploy gotchas (Spark)
+
+- **Firestore database must exist first.** Firebase console → Firestore
+  Database → **Create database** → **Native mode** → pick a region. Deploying
+  rules/indexes to a project with no database fails. On Spark you get one free
+  database (1 GiB, 50K reads / 20K writes per day).
+- **`Site not found` / `site mitigo-1bba9 does not exist`.** Create the
+  Hosting site once: `firebase hosting:sites:create mitigo-1bba9`, or delete the
+  `"site"` line from `firebase.json` to deploy to the default site
+  (`<project-id>.web.app`).
+- **`Permission denied` on sign-in popup.** Add `mitigo-1bba9.web.app` under
+  Authentication → Settings → Authorized domains.
+
 ## Notes
 
 - The Firebase web `apiKey` and app IDs are public client identifiers by
