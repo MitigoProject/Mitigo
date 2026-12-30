@@ -68,11 +68,11 @@ export const HBars = ({ rows, empty = 'No findings yet.' }) => {
 export const VBars = ({ items }) => {
   const max = Math.max(1, ...items.map(i => i.value))
   return (
-    <div className="vbars">
+    <div className="vbars" style={{ gridTemplateColumns: `repeat(${Math.max(1, items.length)},1fr)` }}>
       {items.map(i => (
         <div key={i.label}>
           <b>{i.value}</b>
-          <span><i style={{ height: (i.value / max) * 100 + '%' }} /></span>
+          <span><i style={{ height: (i.value / max) * 100 + '%', minHeight: i.value > 0 ? '4px' : '0', background: i.color || 'var(--pur)' }} /></span>
           <small>{i.label}</small>
         </div>
       ))}

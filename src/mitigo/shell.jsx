@@ -33,12 +33,6 @@ function Header() {
     return (
       <header className="top">
         <span className="logo" onClick={() => nav('landing')}>Mitigo</span>
-        <nav>
-          <a className={'btnlink ' + on('docs')} href="/docs">Guide</a>
-          <a className={'btnlink ' + on('terms')} href="/terms">Terms</a>
-          <a className={'btnlink ' + on('privacy')} href="/privacy">Privacy</a>
-          <a className={'btnlink ' + on('status')} href="/status">Status</a>
-        </nav>
         <div className="right">
           <a className="btnlink" href="/login">Sign in</a>
           <a className="btnlink cta" href="/login">Create account</a>
@@ -46,12 +40,14 @@ function Header() {
             <KebabBtn open={kebab} onToggle={() => setKebab(o => !o)} label="All sections menu" />
             {kebab && (
               <div className="menu wide" role="menu" aria-label="All sections">
+                <p className="menu-h">Explore</p>
                 <a className="btnlink" href="/">Home</a>
                 <a className="btnlink" href="/docs">Guide</a>
                 <a className="btnlink" href="/terms">Terms</a>
                 <a className="btnlink" href="/privacy">Privacy</a>
                 <a className="btnlink" href="/status">Status</a>
                 <div className="sep" />
+                <p className="menu-h">Account</p>
                 <a className="btnlink" href="/login">Sign in</a>
                 <a className="btnlink cta" href="/login">Create account</a>
               </div>
@@ -65,14 +61,6 @@ function Header() {
   return (
     <header className="top">
       <span className="logo" onClick={() => nav('dashboard')}>Mitigo</span>
-      <nav>
-        <Btn go="dashboard" kind={on('dashboard')}>Dashboard</Btn>
-        <Btn go="analytics" kind={on('analytics')}>Analytics</Btn>
-        <Btn go="reports" kind={on('reports')}>Reports</Btn>
-        <Btn go="projects" kind={on('projects')}>Projects</Btn>
-        <Btn go="settings" kind={on('settings')}>Settings</Btn>
-        <Btn go="docs" kind={on('docs')}>Docs</Btn>
-      </nav>
       <div className="right">
         <input className="head-search" placeholder="Search" aria-label="Search"
           onKeyDown={e => { if (e.key === 'Enter' && e.target.value.trim()) { ctx.searchQ = e.target.value.trim(); nav('search') } }} />
@@ -81,14 +69,18 @@ function Header() {
           <KebabBtn open={kebab} onToggle={() => setKebab(o => !o)} label="All sections menu" />
           {kebab && (
             <div className="menu wide" role="menu" aria-label="All sections">
+              <p className="menu-h">Workspace</p>
               <Btn go="dashboard" kind={on('dashboard')}>Dashboard</Btn>
-              <Btn go="analytics" kind={on('analytics')}>Analytics</Btn>
               <Btn go="reports" kind={on('reports')}>Reports</Btn>
               <Btn go="projects" kind={on('projects')}>Projects</Btn>
               <Btn go="assets" kind={on('assets')}>Assets</Btn>
+              <Btn go="analytics" kind={on('analytics')}>Analytics</Btn>
+              <p className="menu-h">Team</p>
               <Btn go="members" kind={on('members')}>People</Btn>
               <Btn go="notifications" kind={on('notifications')}>Notifications{unread > 0 ? <span className="pillnum">{unread}</span> : ''}</Btn>
+              <Btn go="audit" kind={on('audit')}>Audit log</Btn>
               <Btn go="search" kind={on('search')}>Search</Btn>
+              <p className="menu-h">Account</p>
               <Btn go="settings" kind={on('settings')}>Settings</Btn>
               <Btn go="profile" kind={on('profile')}>Profile</Btn>
               <Btn go="api-center" kind={on('api-center')}>API &amp; health</Btn>
@@ -96,8 +88,7 @@ function Header() {
               <Btn go="docs" kind={on('docs')}>Guide</Btn>
               <a className="btnlink" href="/terms">Terms</a>
               <a className="btnlink" href="/privacy">Privacy</a>
-              <div className="sep" />
-              <Btn onClick={() => ctx.signOut()}>Sign out</Btn>
+              <a className="btnlink" href="/status">Status</a>
             </div>
           )}
         </div>

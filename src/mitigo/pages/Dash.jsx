@@ -146,6 +146,14 @@ export function Dashboard() {
         </div>
       )}
 
+      <div className="kpis">
+        <Kpi label={`Reported this ${per}`} value={m.inWindow} onClick={() => ctx.nav('reports')} note={`${m.change >= 0 ? 'Up' : 'Down'} ${Math.abs(m.change)}% on the ${per} before`} />
+        <Kpi label="Open now" value={m.open} onClick={() => ctx.nav('reports')} note={`of ${m.total} findings`} />
+        <Kpi label="Overdue SLA" value={m.overdue} tone={m.overdue ? 'bad' : ''} onClick={() => ctx.nav('reports')} note={m.overdue ? 'Past the fix deadline' : 'Nothing past deadline'} />
+        <Kpi label="Closed" value={m.closed} tone="good" onClick={() => ctx.nav('reports')} note={`${m.closureRate}% closure rate`} />
+        <Kpi label="Average time to fix" value={m.avgFix === null ? '-' : m.avgFix < 1 ? '<1d' : m.avgFix + 'd'} note={m.avgFix === null ? 'No closed findings yet' : 'From report to closure'} />
+      </div>
+
       <Section title="Needs attention">
         <Card className="span12"
           title={attentionCount ? `${attentionCount} finding${attentionCount === 1 ? '' : 's'} need${attentionCount === 1 ? 's' : ''} attention` : 'All clear'}
@@ -176,18 +184,10 @@ export function Dashboard() {
         </Card>
       </Section>
 
-      <div className="kpis">
-        <Kpi label={`Reported this ${per}`} value={m.inWindow} onClick={() => ctx.nav('reports')} note={`${m.change >= 0 ? 'Up' : 'Down'} ${Math.abs(m.change)}% on the ${per} before`} />
-        <Kpi label="Open now" value={m.open} onClick={() => ctx.nav('reports')} note={`of ${m.total} findings`} />
-        <Kpi label="Overdue SLA" value={m.overdue} tone={m.overdue ? 'bad' : ''} onClick={() => ctx.nav('reports')} note={m.overdue ? 'Past the fix deadline' : 'Nothing past deadline'} />
-        <Kpi label="Closed" value={m.closed} tone="good" onClick={() => ctx.nav('reports')} note={`${m.closureRate}% closure rate`} />
-        <Kpi label="Average time to fix" value={m.avgFix === null ? '-' : m.avgFix < 1 ? '<1d' : m.avgFix + 'd'} note={m.avgFix === null ? 'No closed findings yet' : 'From report to closure'} />
-      </div>
-
       <Section title="Trends">
         <Card title="Reported vs patched" sub={`Past ${per}`} className="span8">
           <div className="key"><span><i />Reported</span><span><i style={{ background: 'var(--mut)' }} />Patched</span></div>
-          <Chart width={640} height={220} labels={t.labels} series={[
+          <Chart width={640} height={240} labels={t.labels} series={[
             { name: 'Reported', color: 'var(--lime)', values: t.reported, area: true },
             { name: 'Patched', color: 'var(--mut)', values: t.patched, dashed: true }
           ]} />
@@ -197,13 +197,27 @@ export function Dashboard() {
         </Card>
       </Section>
 
+      <Section title="Risk at a glance">
+        <Card title="Open by severity" sub="live findings per severity" className="span8">
+          {m.open ? <VBars items={sevItems} /> : <p className="m">No open findings yet.</p>}
+        </Card>
+        <Card title="SLA health" className="span4">
+          {m.open
+            ? <Donut caption="on time" center={Math.round((m.onTrack / m.open) * 100) + '%'} items={[
+                { label: 'On track', value: m.onTrack, color: 'var(--ok)' },
+                { label: 'Overdue', value: m.overdue, color: 'var(--red)' }
+              ]} />
+            : <p className="m">No open findings to measure yet.</p>}
+        </Card>
+      </Section>
+
       <Section title="Risk breakdown">
         <Card title="Executive summary" sub="open risk at a glance" className="span12">
-          <div className="row" style={{ gap: 18, flexWrap: 'wrap' }}>
-            <span><b style={{ fontSize: 20 }}>{exec.open}</b> <span className="m">open findings</span></span>
-            <span><b style={{ fontSize: 20 }}>{exec.overdue}</b> <span className="m">SLA overdue</span></span>
-            <span><b style={{ fontSize: 20 }}>{exec.mttrDays ?? '-'}</b> <span className="m">avg days to close</span></span>
-            <span><b style={{ fontSize: 20 }}>+{exec.newLast30} / -{exec.closedLast30}</b> <span className="m">new / closed (30d)</span></span>
+          <div className="stat-row">
+            <div className="stat-tile"><b>{exec.open}</b><span>Open findings</span></div>
+            <div className="stat-tile"><b style={{ color: exec.overdue ? 'var(--red)' : undefined }}>{exec.overdue}</b><span>SLA overdue</span></div>
+            <div className="stat-tile"><b>{exec.mttrDays ?? '-'}d</b><span>Average days to close</span></div>
+            <div className="stat-tile"><b>+{exec.newLast30} / -{exec.closedLast30}</b><span>New / closed (30d)</span></div>
           </div>
           <p style={{ marginTop: 8 }}>
             {SEVS.map(s => <span key={s} className="p" style={{ marginRight: 6 }}>{s}: {exec.bySeverity[s] || 0}</span>)}
@@ -213,14 +227,6 @@ export function Dashboard() {
               Hottest assets: {exec.topAssets.map(a => `${ctx.assets.find(x => x.id === a.assetId)?.name || a.assetId} (${a.count})`).join(' · ')}
             </p>
           )}
-        </Card>
-        <Card title="SLA health" className="span4">
-          {m.open
-            ? <Donut caption="on time" center={Math.round((m.onTrack / m.open) * 100) + '%'} items={[
-                { label: 'On track', value: m.onTrack, color: 'var(--ok)' },
-                { label: 'Overdue', value: m.overdue, color: 'var(--red)' }
-              ]} />
-            : <p className="m">No open findings to measure yet.</p>}
         </Card>
         <Card title="Findings by status" className="span4">
           <HBars rows={m.byStatus.map(s => ({ label: s.label, parts: [{ name: s.label, value: s.value, color: 'var(--pur)' }] }))} empty="No findings yet." />
@@ -334,10 +340,8 @@ export function Analytics() {
           <Table cols={['Member', 'Fixed', 'Reopened']} rows={Object.entries(team).map(([id, t]) => [ctx.userByName(id).name, t.fixed, t.reopened])} />
         </Card>
         <Card title="Severity distribution" className="wide">
-          <div className="bars" style={{ maxWidth: 640 }}>
-            {SEVS.map(s => (
-              <div key={s} className={s === 'Critical' ? '' : 's'}>{ctx.reports.filter(r => r.severity === s).length} {s}<i /></div>
-            ))}
+          <div style={{ maxWidth: 640 }}>
+            <VBars items={SEVS.map(s => ({ label: s, value: ctx.reports.filter(r => r.severity === s).length, color: SEV_COLOR[s] }))} />
           </div>
         </Card>
         <Card title="Mean time to close by month">
