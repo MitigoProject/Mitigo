@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react'
 import { useRouter, useRouterState } from '@tanstack/react-router'
 import { supabase } from '@/integrations/supabase/client'
-import { lovable } from '@/integrations/lovable'
 import { useApp } from './store.jsx'
 import { Card, F } from './comps.jsx'
 
@@ -43,6 +42,7 @@ const describe = (msg = '') => {
   if (m.includes('popup')) return 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.'
   if (m.includes('already') && (m.includes('registered') || m.includes('exists')))
     return 'This email is already registered with another sign-in method. Use that method, or "Email me a code", then connect the provider in Settings.'
+  if (m.includes('not enabled')) return 'This sign-in provider is not configured yet. In Supabase Dashboard > Authentication > Providers, enable it and add the provider client ID and secret (see deployment.md).'
   if (m.includes('cookie') || m.includes('storage')) return 'Your browser is blocking cookies or site storage. Allow them for this site and try again.'
   return msg || 'Sign-in failed. Please try again.'
 }
@@ -52,13 +52,17 @@ export function ProviderButton({ provider, onError, label }) {
   const click = async () => {
     setBusy(true); onError('')
     try {
-      const result = await lovable.auth.signInWithOAuth(provider.id, { redirect_uri: `${window.location.origin}/auth/callback` })
-      if (result.redirected) return
-      if (result.error) onError(describe(result.error.message))
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: provider.identity,
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+          ...(provider.id === 'microsoft' ? { scopes: 'openid email profile' } : {}),
+        },
+      })
+      if (error) { onError(describe(error.message)); setBusy(false) }
     } catch (e) {
-      onError(describe(e?.message))
+      onError(describe(e?.message)); setBusy(false)
     }
-    setBusy(false)
   }
   return (
     <button className="provider" disabled={busy} onClick={click}>
@@ -196,6 +200,10 @@ export function CallbackPage() {
   })
   const [stuck, setStuck] = useState(false)
 
+  useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get('code')
+    if (code) supabase.auth.exchangeCodeForSession(code).catch(() => {})
+  }, [])
   useEffect(() => {
     if (urlError || !ctx.ready) return
     if (ctx.user) {

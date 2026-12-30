@@ -46,6 +46,47 @@ helper stub in `src/integrations/lovable/`. You can deploy exactly as-is.
    - **Redirect URLs**: add `https://<your-domain>/auth/callback` and
      `https://<your-domain>/invite/*`.
 
+### Enable Google and Microsoft sign-in (optional, your own providers)
+
+The login page already has **Continue with Google** and **Continue with
+Microsoft** buttons wired to Supabase Auth's native OAuth providers. There is
+no Lovable branding and no Lovable auth service involved. Each provider just
+needs its client credentials entered in your Supabase project. Firebase keys
+are not used: Mitigo sessions, profiles, and API tokens are built on Supabase
+Auth, so Google/Microsoft are enabled directly there.
+
+**Google**
+
+1. In Google Cloud Console (console.cloud.google.com): create/select a
+   project, go to **APIs & Services > Credentials**, and create an
+   **OAuth client ID** of type **Web application**.
+2. Under **Authorized redirect URIs**, add:
+   `https://<PROJECT_REF>.supabase.co/auth/v1/callback`
+   (your project ref is the subdomain in your `SUPABASE_URL`).
+3. Copy the **Client ID** and **Client secret**.
+4. In Supabase Dashboard: **Authentication > Providers > Google**. Enable it
+   and paste the Client ID and Client Secret. Save.
+
+**Microsoft (Entra ID)**
+
+1. In the Azure Portal (portal.azure.com): **App registrations > New
+   registration**. Name it e.g. `Mitigo`, account types: choose
+   "Accounts in any organizational directory and personal Microsoft accounts"
+   for work + personal accounts, or a single tenant for organization-only.
+2. **Authentication > Add platform > Web**: redirect URI
+   `https://<PROJECT_REF>.supabase.co/auth/v1/callback`.
+3. **Certificates & secrets > New client secret**: copy the secret value
+   (shown once).
+4. Copy the **Application (client) ID** from the Overview page.
+5. In Supabase Dashboard: **Authentication > Providers > Azure**. Enable it
+   and paste Client ID and Client Secret. For **Tenant**: use `common` for
+   work + personal accounts, or your directory (tenant) ID for
+   organization-only sign-in. Save.
+
+Nothing is pasted into this repository or chat: the four values live only in
+the Supabase provider settings. If a provider is not enabled yet, its button
+shows a short "not configured yet" message instead of failing silently.
+
 ## Step 2: Configure environment variables
 
 Mitigo reads these variables (see `CODEBASE.md` for the full list):
