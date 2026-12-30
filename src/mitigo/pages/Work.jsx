@@ -7,6 +7,7 @@ import { useApp, slaDaysLeft, SEVS, FLOW } from '../store.jsx'
 import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, download, Empty, refCell } from '../comps.jsx'
 import { fileToB64 } from '../api.js'
 import { ReportLifecycle } from '../tracker-viz.jsx'
+import { workloadByAssignee } from '../tracker-data.js'
 import { Markdown, MarkdownField } from '../markdown.jsx'
 import { CveLookup } from '../connectors.jsx'
 import { CONFIDENTIALITY_LABELS, VISIBILITY_LABELS, accessOf } from '../access.js'
@@ -97,6 +98,23 @@ export function Overview({ param }) {
         <Card title="SLA health">
           <div className="big">{health}%</div>
           <p className="m">{open.length - onSla} overdue</p>
+        </Card>
+        <Card title="Workload by assignee">
+          {(() => {
+            const wl = workloadByAssignee(reports, ['Closed', 'Risk Accepted', 'Duplicate', 'False Positive'])
+            if (!wl.length) return <p className="m">Nothing open right now.</p>
+            const max = Math.max(...wl.map(w => w.weighted), 1)
+            return wl.slice(0, 8).map(w => (
+              <div key={w.assigneeId || 'none'} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '4px 0' }}>
+                <span style={{ minWidth: 140 }}>{w.assigneeId ? ctx.userByName(w.assigneeId).name : 'Unassigned'}</span>
+                <span style={{ flex: 1, height: 8, background: 'var(--line)', borderRadius: 99, overflow: 'hidden' }}>
+                  <span style={{ display: 'block', height: '100%', width: `${Math.round(w.weighted / max * 100)}%`, background: 'var(--pur)' }} />
+                </span>
+                <span className="m">{w.open} open (w {w.weighted})</span>
+              </div>
+            ))
+          })()}
+          <p className="m" style={{ fontSize: 12, marginTop: 6 }}>Weighted by severity (Critical 5 … Info 1), open findings only.</p>
         </Card>
         <Card title="Members and assets">
           <p>{members.length} members, {ctx.assetsIn(pid).length} assets</p>
@@ -226,6 +244,11 @@ function ReportsView({ param }) {
   const [sev, setSev] = useState('All severities')
   const [status, setStatus] = useState('All statuses')
   const [asset, setAsset] = useState('All assets')
+  const [who, setWho] = useState('')
+  const [selected, setSelected] = useState([])
+  const [bulkAssign, setBulkAssign] = useState('')
+  const [bulkSev, setBulkSev] = useState('')
+  const [bulkBusy, setBulkBusy] = useState(false)
   const [importing, setImporting] = useState(false)
   const onImportFile = async (e) => {
     const file = e.target.files?.[0]
@@ -264,11 +287,33 @@ function ReportsView({ param }) {
     } catch {}
   }, [pid])
   let rs = ctx.reportsIn(pid)
+  if (who === 'mine-assigned') rs = rs.filter(r => r.assigneeId === ctx.user?.id)
+  else if (who === 'mine-reported') rs = rs.filter(r => r.reporterId === ctx.user?.id)
+  else if (who) rs = rs.filter(r => r.assigneeId === who)
   if (sev !== 'All severities') rs = rs.filter(r => r.severity === sev)
   if (status !== 'All statuses') rs = rs.filter(r => r.status === status)
   if (asset !== 'All assets') rs = rs.filter(r => ctx.assetName(r.assetId) === asset)
   rs = [...rs].sort((a, b) => b.seq - a.seq)
+  const toggleSel = (id) => setSelected(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
+  const applyBulk = async () => {
+    if (!selected.length || bulkBusy) return
+    if (!bulkAssign && !bulkSev) return ctx.say('Pick an assignee and/or severity first', true)
+    setBulkBusy(true)
+    let ok = 0, bad = 0
+    for (const id of selected) {
+      try {
+        if (bulkAssign) await api.post(`/api/reports/${id}/assign`, { userId: bulkAssign })
+        if (bulkSev) await api.post(`/api/reports/${id}/severity`, { severity: bulkSev })
+        ok++
+      } catch { bad++ }
+    }
+    setBulkBusy(false)
+    setSelected([])
+    ctx.say(`Bulk update: ${ok} ok${bad ? `, ${bad} failed (permissions?)` : ''}`, bad > 0)
+    if (ctx.refetch) ctx.refetch()
+  }
   const row = (r) => [
+    <input key="cb" type="checkbox" checked={selected.includes(r.id)} onClick={e => e.stopPropagation()} onChange={() => toggleSel(r.id)} aria-label="Select report" />,
     refCell(r), r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />,
     ctx.userByName(r.assigneeId || 'u0').name,
     slaDaysLeft(r, ctx.rulesFor(pid)).overdue && !['Closed', 'Risk Accepted'].includes(r.status)
@@ -297,9 +342,19 @@ function ReportsView({ param }) {
             <Sel label="Severity" value={sev} onChange={setSev} options={['All severities', ...SEVS]} />
             <Sel label="Status" value={status} onChange={setStatus} options={['All statuses', ...FLOW, 'Reopened', 'Risk Accepted', 'Duplicate', 'False Positive']} />
             <Sel label="Asset" value={asset} onChange={setAsset} options={['All assets', ...ctx.assetsIn(pid).map(a => a.name)]} />
+            <Sel label="Assignee" value={who} onChange={setWho} options={['|All assignees', 'mine-assigned|Assigned to me', 'mine-reported|Reported by me', ...ctx.projectMembers(pid).map(m => m.userId + '|' + ctx.userByName(m.userId).name)]} />
           </div>
+          {selected.length > 0 && (
+            <div className="row" style={{ marginBottom: 10 }}>
+              <b>{selected.length} selected</b>
+              <Sel label="Assign to" value={bulkAssign} onChange={setBulkAssign} options={['|No change', ...ctx.projectMembers(pid).map(m => m.userId + '|' + ctx.userByName(m.userId).name)]} />
+              <Sel label="Severity" value={bulkSev} onChange={setBulkSev} options={['|No change', ...SEVS.map(s => s + '|' + s)]} />
+              <Btn kind="pri" disabled={bulkBusy} onClick={applyBulk}>{bulkBusy ? 'Applying…' : 'Apply to selected'}</Btn>
+              <Btn onClick={() => setSelected([])}>Clear</Btn>
+            </div>
+          )}
           {rs.length === 0 ? <p className="m">No findings match these filters.</p> :
-            <Table cols={['ID', 'Title', 'Severity', 'Status', 'Assignee', 'SLA']} rows={rs.map(row)} onRow={(r) => ctx.nav('report/' + r[0].props['data-id'])} />}
+            <Table cols={['', 'ID', 'Title', 'Severity', 'Status', 'Assignee', 'SLA']} rows={rs.map(row)} onRow={(r) => ctx.nav('report/' + r[1].props['data-id'])} />}
         </Card>
       </Grid>
     </>
@@ -551,6 +606,7 @@ function ReportView({ param }) {
       <Head title={r.refId + ' ' + r.title} actions={
         <>
           <Btn go={'editor/' + r.id} disabled={!canEdit}>Edit</Btn>
+          <Btn kind={ctx.watchedIds.includes(r.id) ? 'pri' : ''} onClick={() => ctx.watchReport(r, !ctx.watchedIds.includes(r.id))}>{ctx.watchedIds.includes(r.id) ? 'Watching' : 'Watch'}</Btn>
           <DownloadBar projectIds={[pid]} reportId={r.id} />
         </>
       } />

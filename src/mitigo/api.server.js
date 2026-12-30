@@ -10,31 +10,26 @@ import { severityOf } from './cvss.js'
 import { addBusinessDays } from './tracker-data.js'
 import { DEFAULT_ACCESS, VISIBILITY_LABELS, accessOf, canViewNonMember, normalizeAccess, publicReportSummary, sameAccess } from './access.js'
 import { outboundUrlProblem, ipIsBlocked, isIpLiteral } from './netguard.js'
+import { encryptText, decryptText, passphraseStrength } from './crypto.server.js'
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status } }
 const fail = (status, message) => { throw new HttpError(status, message) }
 
 
-const encKey = () => {
+const encPass = () => {
   const k = process.env['MITIGO_ENCRYPTION_KEY']
   if (!k) throw new Error('MITIGO_ENCRYPTION_KEY is not set')
-  return crypto.createHash('sha256').update(k).digest()
+  return k
 }
-const encrypt = (txt) => {
-  if (!txt) return ''
-  const iv = crypto.randomBytes(12)
-  const c = crypto.createCipheriv('aes-256-gcm', encKey(), iv)
-  const enc = Buffer.concat([c.update(txt, 'utf8'), c.final()])
-  return [iv.toString('base64'), c.getAuthTag().toString('base64'), enc.toString('base64')].join('.')
-}
+const encrypt = (txt) => encryptText(txt, encPass())
 const decrypt = (blob) => {
   if (!blob) return ''
-  try {
-    const [iv, tag, enc] = blob.split('.').map(s => Buffer.from(s, 'base64'))
-    const d = crypto.createDecipheriv('aes-256-gcm', encKey(), iv)
-    d.setAuthTag(tag)
-    return Buffer.concat([d.update(enc), d.final()]).toString('utf8')
-  } catch { return '' }
+  try { return decryptText(blob, encPass()) } catch { return '' }
+}
+if (process.env['MITIGO_ENCRYPTION_KEY']) {
+  const s = passphraseStrength(process.env['MITIGO_ENCRYPTION_KEY'])
+  if (!s.ok) console.error(`[Mitigo] WARNING: MITIGO_ENCRYPTION_KEY is too short (${s.length} characters; 32+ required for strong encryption). Generate a long random key with: openssl rand -hex 32`)
+  else if (!s.strong) console.error(`[Mitigo] NOTE: MITIGO_ENCRYPTION_KEY is acceptable (${s.length} chars) but a 64-character random hex key (openssl rand -hex 32) is stronger.`)
 }
 
 
@@ -628,8 +623,17 @@ on('POST', '/api/reports/:ref/comments', async ({ user, profile, params, body })
     if (commentNotesOn && [r.assignee_id, r.reporter_id].includes(u.id)) return [{ userId: u.id, text: `${profile.name} commented on ${r.ref_id}`, reportId: r.id, kind: 'comment' }]
     return []
   }))
+  await notifyWatchers(r, user.id, `${profile.name} commented on ${r.ref_id} (you watch it)`, 'comment')
   return { ok: true }
 })
+
+async function notifyWatchers(r, actorId, text, kind) {
+  try {
+    const rows = await q(T('report_watchers').select('user_id').eq('report_id', r.id))
+    const list = (rows || []).map(x => x.user_id).filter(id => id && id !== actorId && id !== r.assignee_id && id !== r.reporter_id)
+    if (list.length) await notifyMany(list.map(userId => ({ userId, text, reportId: r.id, kind })))
+  } catch { }
+}
 
 async function setStatus(r, status, who) {
   await q(T('reports').update({ status, closed_at: CLOSED_SET.includes(status) ? now() : null }).eq('id', r.id))
@@ -642,6 +646,7 @@ async function setStatus(r, status, who) {
     if (r.reporter_id && r.reporter_id !== who && r.reporter_id !== r.assignee_id) list.push({ userId: r.reporter_id, text: `${r.ref_id} is now ${status}`, reportId: r.id, kind: 'status' })
     await notifyMany(list)
   }
+  await notifyWatchers(r, who, `${await userName(who)} moved ${r.ref_id} to ${status} (you watch it)`, 'status')
 }
 
 on('POST', '/api/reports/:ref/fix', async ({ user, profile, params, body }) => {
@@ -741,6 +746,14 @@ on('POST', '/api/reports/:ref/severity', async ({ user, params, body }) => {
   if (r.reporter_id !== user.id) await notify(r.reporter_id, `Severity of ${r.ref_id} changed to ${sev}`, r.id, 'status')
   return { ok: true }
 })
+on('POST', '/api/reports/:ref/watch', async ({ user, params, body }) => {
+  const r = await loadReport(params.ref, user.id, 'view')
+  const watch = body.watch !== false
+  if (watch) await q(T('report_watchers').upsert({ report_id: r.id, user_id: user.id }, { onConflict: 'report_id,user_id', ignoreDuplicates: true }))
+  else await q(T('report_watchers').delete().eq('report_id', r.id).eq('user_id', user.id))
+  return { ok: true, watching: watch }
+})
+
 on('DELETE', '/api/reports/:ref', async ({ user, params }) => {
   const r = await loadReport(params.ref, user.id, 'delete_report')
   await q(T('files').delete().eq('report_id', r.id))
@@ -1053,11 +1066,11 @@ const updateConn = async (userId, list, conn, patch) => {
 
 const encryptBackupPayload = (text, passphrase) => {
   const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12)
-  const key = crypto.scryptSync(passphrase, salt, 32)
+  const key = crypto.scryptSync(passphrase, salt, 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 })
   const c = crypto.createCipheriv('aes-256-gcm', key, iv)
   const data = Buffer.concat([c.update(text, 'utf8'), c.final()])
   return JSON.stringify({
-    tool: 'mitigo-encrypted-backup', version: 1, algorithm: 'AES-256-GCM', kdf: 'scrypt',
+    tool: 'mitigo-encrypted-backup', version: 1, algorithm: 'AES-256-GCM', kdf: 'scrypt', kdfParams: { N: 32768, r: 8, p: 1 },
     createdAt: now(), salt: salt.toString('base64'), iv: iv.toString('base64'),
     tag: c.getAuthTag().toString('base64'), data: data.toString('base64')
   })
@@ -1154,7 +1167,7 @@ const buildBackupPayload = async (user, profile, conn, pids) => {
       all(() => T('custom_roles').select('*').eq('project_id', pid)),
       all(() => T('invites').select('*').eq('project_id', pid)),
       all(() => T('audit').select('*').eq('project_id', pid).order('created_at', { ascending: false })),
-      q(T('api_keys').select('id,name,prefix,created_at,created_by').eq('project_id', pid)).catch(() => []),
+      q(T('api_keys').select('id,name,prefix,created_at,created_by,last_used_at').eq('project_id', pid)).catch(() => []),
       q(T('webhooks').select('id,url,events,created_by').eq('project_id', pid)).catch(() => [])
     ])
     if (!proj) continue
@@ -1195,7 +1208,7 @@ const buildBackupPayload = async (user, profile, conn, pids) => {
       roles: customRoles.map(c => ({ id: c.id, name: c.name, perms: c.perms })),
       invites: invites.map(i => ({ id: i.id, email: i.email, role: i.role, status: i.status, expiresAt: i.expires_at, invitedBy: i.invited_by })),
       audit: await Promise.all(auditRows.map(async a => ({ at: a.created_at, who: a.who, by: await uname(a.who), action: a.action, item: a.item }))),
-      apiKeys: (apiKeyRows || []).map(k => ({ id: k.id, name: k.name, prefix: k.prefix, createdAt: k.created_at, createdBy: k.created_by })),
+      apiKeys: (apiKeyRows || []).map(k => ({ id: k.id, name: k.name, prefix: k.prefix, createdAt: k.created_at, lastUsedAt: k.last_used_at, createdBy: k.created_by })),
       webhooks: (hookRows || []).map(w => ({ id: w.id, url: w.url, events: w.events, format: normalizeWebhookFormat(w.format), createdBy: w.created_by }))
     })
   }
@@ -1553,13 +1566,14 @@ on('GET', '/api/state', async ({ user, profile }) => {
     : ROLE_PERMS[m.role] || []
   const managePids = mine.filter(m => permsByPid[m.project_id].includes('manage_members') || permsByPid[m.project_id].includes('manage_integrations')).map(m => m.project_id)
 
-  const [profiles, invites, myInvites, auditRows, notifications, apiKeys] = await Promise.all([
+  const [profiles, invites, myInvites, auditRows, notifications, apiKeys, watchedRows] = await Promise.all([
     q(T('profiles').select('*').in('id', userIds)),
     managePids.length ? q(T('invites').select('*').in('project_id', managePids).eq('status', 'pending')) : [],
     q(T('invites').select('*').eq('email', user.email || '').eq('status', 'pending')),
     pids.length ? q(T('audit').select('*').in('project_id', pids).order('created_at', { ascending: false }).limit(300)) : [],
     q(T('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(100)),
-    managePids.length ? q(T('api_keys').select('id,project_id,name,prefix,created_at').in('project_id', managePids)) : []
+    managePids.length ? q(T('api_keys').select('id,project_id,name,prefix,created_at,last_used_at').in('project_id', managePids)) : [],
+    q(T('report_watchers').select('report_id').eq('user_id', user.id)).catch(() => [])
   ])
 
   const users = Object.fromEntries(profiles.map(p => {
@@ -1594,6 +1608,7 @@ on('GET', '/api/state', async ({ user, profile }) => {
     
     audit: auditRows.filter(a => permsByPid[a.project_id]?.includes('view_audit') || permsByPid[a.project_id]?.includes('export')).map(a => ({ id: a.id, at: a.created_at, who: a.who, action: a.action, item: a.item, projectId: a.project_id })),
     notifications: notifications.map(n => ({ id: n.id, userId: n.user_id, text: n.text, reportId: n.report_id, kind: n.kind, read: n.read, at: n.created_at })),
+    watchedIds: (watchedRows || []).map(w => w.report_id),
     apiKeys,
     
     
@@ -1645,7 +1660,11 @@ export async function handleApi(request) {
       else {
         keyProfile = await one(T('profiles').select('*').eq('id', key.created_by))
         if (!keyProfile) authFailed = json({ error: 'Invalid API key' }, 401)
-        else { authUser = { id: key.created_by, email: keyProfile.email }; keyProject = key.project_id }
+        else {
+          authUser = { id: key.created_by, email: keyProfile.email }; keyProject = key.project_id
+          const lastUsedMs = key.last_used_at ? new Date(key.last_used_at).getTime() : 0
+          if (!lastUsedMs || Date.now() - lastUsedMs > 300000) void q(T('api_keys').update({ last_used_at: now() }).eq('id', key.id)).catch(() => {})
+        }
       }
     } else {
       const { data, error } = await supabaseAdmin.auth.getUser(token)

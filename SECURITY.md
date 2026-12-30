@@ -76,7 +76,13 @@ Out of scope:
 - Invite acceptance is bound to the invited email; Owner role grants and
   Owner-member changes are Owner-only.
 - Asset credentials, backup secrets and webhook URLs are encrypted or
-  masked server-side and only returned to roles that need them.
+  masked server-side and only returned to roles that need them. Field
+  encryption is AES-256-GCM with scrypt-derived keys (N=32768) from
+  `MITIGO_ENCRYPTION_KEY` (use a long random key, e.g. `openssl rand -hex
+  32`; short keys trigger a loud boot warning). Ciphertexts are versioned
+  (`v2.…`); legacy rows remain readable so key derivation can be upgraded
+  without data loss. Rotate by re-saving secrets under the new key (steps
+  in `.env.example`).
 - SSRF guard (`src/mitigo/netguard.js`) on all outbound URLs: HTTPS only,
   credentials in URLs rejected, private/reserved/link-local/metadata
   ranges and intranet names blocked, DNS resolution re-checked.

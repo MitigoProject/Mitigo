@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { adjacencyOf, buildGraphData, buildTimelineData, cumulativeSeries } from "@/mitigo/tracker-data.js";
+import { adjacencyOf, buildGraphData, buildTimelineData, cumulativeSeries, workloadByAssignee } from "@/mitigo/tracker-data.js";
 
 const DAY = 864e5;
 const T0 = Date.parse("2026-12-01T09:00:00Z");
@@ -87,5 +87,30 @@ describe("cumulative series", () => {
       expect(s[i].reported).toBeGreaterThanOrEqual(s[i - 1].reported);
       expect(s[i].closed).toBeGreaterThanOrEqual(s[i - 1].closed);
     }
+  });
+});
+
+describe("workloadByAssignee", () => {
+  const rows = [
+    { assigneeId: "u1", severity: "Critical", status: "In Progress" },
+    { assigneeId: "u1", severity: "Low", status: "Reported" },
+    { assigneeId: "u2", severity: "High", status: "Fixed" },
+    { assigneeId: "u2", severity: "Critical", status: "Closed" },
+    { assigneeId: "", severity: "Medium", status: "Reported" },
+    { assigneeId: "u1", severity: "High", status: "Draft" },
+  ];
+
+  it("counts only open work, weighted by severity, sorted desc", () => {
+    const wl = workloadByAssignee(rows, ["Closed", "Risk Accepted", "Duplicate", "False Positive"]);
+    expect(wl).toEqual([
+      { assigneeId: "u1", open: 2, weighted: 7 },
+      { assigneeId: "u2", open: 1, weighted: 4 },
+      { assigneeId: "", open: 1, weighted: 3 },
+    ]);
+  });
+
+  it("is empty for no open work", () => {
+    expect(workloadByAssignee([], ["Closed"])).toEqual([]);
+    expect(workloadByAssignee(null as any, ["Closed"])).toEqual([]);
   });
 });
