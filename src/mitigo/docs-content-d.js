@@ -1,0 +1,515 @@
+// Docs content, part D: Members & invites + Personal settings + Exports & backups.
+
+export const DOCS_D = [
+  {
+    id: 'members', title: 'Members & invites', topics: [
+      { slug: 'invite-single', title: 'Inviting one person', body: `
+## The flow
+
+1. Project → **Members**
+2. Enter the **email** they will sign in with, choose a **role** (start narrow)
+3. **Create invite** → **Copy** the link → send it your preferred way
+
+## Rules
+
+- The invite is bound to that email: signing in with a different address will not consume it
+- Links live **7 days**
+- The invitee signs up/signs in, opens the link, and lands in the project as an active member
+- Managers are notified when invites are accepted
+
+## Roles at invite time
+
+Pick the ended-up role directly; it can be changed instantly afterwards from the Team table. Unsure? Invite as Viewer and promote after first sign-in.
+` },
+      { slug: 'invite-bulk', title: 'Inviting everyone at once', body: `
+Onboarding a team member-by-member is nobody's joy. Bulk invites fix that.
+
+## How
+
+On the Members page, paste **one email per line** into the bulk box (commas and spaces also separate), keep the shared role selector set, and press **Invite everyone in the box**.
+
+## What happens
+
+- Each valid, de-duplicated address gets its own invite and link
+- Pending invites appear in the table below with copy/revoke actions — distribute links from there
+- Invalid lines are ignored; double-check the pending list before sharing
+
+## Tips
+
+- Bulk-invite with the **narrowest shared role**, then adjust individuals
+- Split cohorts by role (developers in one batch, viewers in another) rather than fixing stragglers later
+` },
+      { slug: 'invite-links', title: 'Invite links, expiry & revocation', body: `
+## Anatomy
+
+Links look like \`https://your-host/invite/TOKEN\` — unguessable, single-purpose, and tied to one email and one project role.
+
+## Expiry
+
+Seven days from creation. Expired links fail with a clear message; just create a fresh invite. The pending table shows expiry dates.
+
+## Revocation
+
+**Revoke** on a pending invite kills the link instantly and writes an audit entry. Use it for typos, departed contacts and mistaken roles — no need to wait out the week.
+
+## Sharing safely
+
+Anyone holding the link still must sign in with the invited email, so leakage risk is bounded — but treat links as credentials anyway and share narrowly.
+` },
+      { slug: 'accepting-invite', title: 'Accepting an invite', body: `
+Invited to a project? Here is your two-minute path in.
+
+## Steps
+
+1. Open the invite link you received
+2. **Sign in** with the exact email the invite was sent to (Google, Microsoft or email code)
+3. On the invite page, confirm **Accept invite** — you join as the stated role
+4. You land on the project overview; your name appears in the Team table
+
+## If something is off
+
+- **“Invalid or already used”** — the link was consumed or revoked; ask for a fresh one
+- **“Expired”** — past 7 days; request a new invite
+- **Wrong email signed in** — sign out and return with the invited address
+
+## After joining
+
+Set your profile (name, role label, skills) so assignees and mentions work well, then check your Settings for notification preferences.
+` },
+      { slug: 'member-statuses', title: 'Member statuses', body: `
+Members are either **Active** or **Suspended** — and the difference is reversibility.
+
+## Active
+
+Full access per their role. Shown in assignee pickers, member counts and notifications.
+
+## Suspended
+
+Membership retained, access paused:
+
+- Cannot sign in to the project (the rest of Mitigo is unaffected)
+- History, comments and audit attribution stay intact
+- Disappears from New assignee conveniences while suspended
+- **Reactivate** restores everything instantly
+
+## Removed (not a status)
+
+Removal deletes the membership row entirely; past work remains attributed in history and audit. Return requires a fresh invite.
+
+## Guardrails
+
+You cannot suspend yourself, and the last active Owner cannot be suspended, demoted or removed.
+` },
+      { slug: 'invite-troubleshooting', title: 'Invite troubleshooting', body: `
+## “This invite is invalid or already used”
+
+The token is wrong, was revoked, or was already accepted. Copy the link again from the pending table, or revoke and re-create.
+
+## “This invite has expired”
+
+Links live 7 days. Create a fresh invite — there is no renewal button, by design.
+
+## I signed in but nothing happened
+
+You probably used a different email than the invite's. Sign out, sign in with the invited address, reopen the link.
+
+## The link works but joins the wrong project
+
+Tokens are project-bound; double-check you copied the row for the intended project when juggling several.
+
+## Managers got no notification
+
+Acceptance notifies project managers; check the Inbox. Audit log also records “Accepted invite”.
+
+## Still stuck
+
+Revoke the old invite, create a new one, and watch the pending table expiry — 90% of cases end there.
+` },
+    ]
+  },
+  {
+    id: 'settings', title: 'Personal settings', topics: [
+      { slug: 'profile-avatar', title: 'Profile & avatar', body: `
+Your profile (account menu → **Profile**) is your name tag across projects.
+
+## Fields
+
+- **Name** — used in assignees, mentions (@first-name works) and audit “who”
+- **Job role** — a label only; permissions come from project roles
+- **Organisation** — employer/client name shown in exports
+- **Timezone** — display default for your timestamps
+- **Skills** — helps managers route findings (“mobile, GraphQL”)
+
+## Avatar
+
+PNG, JPG, GIF or WebP up to **300 KB**. It appears in the header, member lists and chat. Upload from the Profile page; removing is not offered because initials avatars render automatically when none exists.
+
+## Save
+
+One **Save profile** button writes everything; teammates see updates immediately.
+` },
+      { slug: 'notification-kinds', title: 'Notification kinds', body: `
+Notifications are created server-side and filtered by your preferences **before** creation — toggles off means the entries never exist, not merely hidden.
+
+## Kinds
+
+- **In-app** — master switch for the Inbox
+- **Mentions** — someone @-mentioned your first name in a comment
+- **Assignments** — a finding was assigned to you
+- **Status changes** — movement on findings you reported or own
+- **SLA warnings** — due-soon and overdue alerts
+
+## Where they appear
+
+The header **Inbox** badge counts unread; the Notifications page lists everything with read state. Clicking a notification marks it read and opens the finding.
+
+## Defaults
+
+Everything on. Tune down the noisy kinds rather than the master switch — mentions and assignments are usually worth keeping.
+` },
+      { slug: 'quiet-hours', title: 'Quiet hours', body: `
+Quiet hours hold non-urgent notifications during your off-hours window.
+
+## How it works
+
+Set a start/end (overnight windows wrapping midnight are supported, like 22:00–07:00). During the window:
+
+- **Held**: mentions, assignments, status changes, comments
+- **Still delivered**: SLA warnings — deadlines pierce quiet hours deliberately
+
+After the window, new notifications arrive normally (held ones are not back-delivered; check the Inbox for the project's own activity).
+
+## Enforcement
+
+Server-side, using the server clock — toggle state is evaluated when notifications are created, so behaviour is identical across devices and API flows.
+` },
+      { slug: 'appearance', title: 'Density & date formats', body: `
+Two display preferences that follow you across devices:
+
+## Density
+
+**Comfortable** (default spacing) or **Compact** (tighter cards, tables and inputs). Compact is popular on laptops with long tables; comfortable wins on touch.
+
+## Date format
+
+- **Regional** — 31 Dec 2026 style
+- **ISO** — 2026-12-31 (sortable, unambiguous; export-friendly)
+- **US** — 12/31/2026
+
+## Theme lives separately
+
+Dark/Light/System is in Settings → Appearance and syncs like density. Styled variables keep every report artefact readable in both themes.
+` },
+      { slug: 'landing-defaults', title: 'Landing page & tracker defaults', body: `
+Decide where you arrive and what you see first:
+
+## Landing page
+
+After sign-in, “/” can redirect once per session to your choice: **Dashboard**, **Reports tracker**, or **Projects**. Set under Settings → Appearance and defaults.
+
+## Tracker default view
+
+Opening a project's Reports can land you on Table, Board, Graph or Timeline — once per session per project, then it respects your manual navigation.
+
+## Why once-per-session
+
+Preferences should guide, not trap. After the first redirect, the back button and links behave normally.
+
+## Pairings
+
+Fast triage: Dashboard landing + Table tracker. Reviews: Reports landing + Graph. Deadline audits: Dashboard + Timeline.
+` },
+      { slug: 'default-severity', title: 'Default severity', body: `
+New findings start at your preferred severity (default Medium), set in **Settings → Appearance and defaults**.
+
+## Scope
+
+Applies to the editor's initial severity for new reports only. It does not change existing findings, template presets (templates set their own), or server-side severity-from-CVSS derivation when a project enables it.
+
+## Why bother
+
+If your queue is mostly Highs, starting there saves a click per finding. If you file mostly informational hardening notes, start at Info and only escalate deliberately.
+
+## Overriding
+
+The editor severity selector always wins for that report. CVE lookup may also set severity from the computed CVSS band when your project derives severity from score.
+` },
+      { slug: 'connected-accounts', title: 'Connected accounts & sessions', body: `
+Settings shows your sign-in posture at a glance.
+
+## Connected accounts
+
+See which identity providers are linked to your account (Google, Microsoft, email). Connect additional methods with the same email address — a different email signs you into a **separate** account.
+
+## This device
+
+The Security card names the current browser/OS, shows last sign-in time, and offers per-device sign-out.
+
+## Why it matters
+
+Shared workstations and lost laptops: knowing which sessions exist, and being able to kill them, is table-stakes hygiene.
+` },
+      { slug: 'sign-out-everywhere', title: 'Signing out everywhere', body: `
+**Sign out everywhere** revokes every session for your account, on every device, immediately.
+
+## When to use it
+
+- Lost or stolen device
+- Suspected account compromise
+- Handing back a shared workstation mid-session
+
+## What happens
+
+1. The server revokes all refresh tokens (global sign-out)
+2. You are returned to the sign-in page
+3. Every device must sign in afresh — projects and data are untouched
+
+## Granularity
+
+Per-device sign-out (Security card → “Sign out this device”) only ends the current browser session. Choose based on blast radius.
+` },
+    ]
+  },
+  {
+    id: 'exports-backups', title: 'Exports & backups', topics: [
+      { slug: 'export-formats', title: 'Download formats compared', body: `
+Every finding and project can be downloaded in eight formats plus the Everything ZIP.
+
+## Format guide
+
+| Format | Best for |
+| --- | --- |
+| PDF | Client-ready reports, signing and archiving |
+| Word (.docx) | Client edits, tracked changes, templates |
+| Excel (.xlsx) | Analysis: findings, comments, history, attachments, assets, members, rules, roles, invites, notifications, keys, webhooks, audit sheets |
+| CSV | Piping into other tools (single findings sheet) |
+| JSON | Machine consumption, the full bundle structure |
+| XML | Legacy enterprise imports |
+| HTML | Opening anywhere, emailing as a page |
+| Markdown | Docs sites, wikis, LLM ingestion |
+| ZIP | Everything: all formats + files + logs + snapshot |
+
+## Where to download
+
+Finding page (that finding), Reports/Project report (filtered project), Projects (all, exportable ones), Settings → Export everything (all your projects, plus standalone audit CSV/JSON).
+` },
+      { slug: 'everything-zip', title: 'The Everything ZIP, contents', body: `
+Choose **Everything (.zip)** in any format picker to get the complete handover pack:
+
+## Inside
+
+- \`report.*\` — the report in all eight formats above
+- \`attachments/\` — every finding file, organised by project and finding reference
+- \`logs/audit-log.json\` and \`.csv\` — the **full** audit log (not just the newest 300 shown in the app)
+- \`backup/state.json\` — complete redacted snapshot: projects, members, rules, roles, invites, notifications, API-key and webhook metadata
+- \`manifest.json\` + \`README.txt\` — contents list and per-project counts
+
+## Redaction guarantee
+
+Asset credential notes, invite tokens and API-key secrets/hashes are excluded from every file — enforced in code and covered by automated tests.
+
+## Size
+
+Attachments dominate. For attachment-free evidence packs, choose JSON or PDF instead.
+` },
+      { slug: 'audit-export', title: 'Exporting the full audit log', body: `
+The app shows the newest 300 audit entries; exports go to the source.
+
+## Ways to get it all
+
+- **Audit page** (per project): Export full log (CSV)/(JSON) buttons fetch the complete project log from the server
+- **Developer card**: whole-account audit CSV/JSON across your projects
+- **Everything ZIP**: \`logs/audit-log.csv/.json\` included
+- **API**: \`GET /api/audit?limit=10000\` (and per-project \`/api/projects/:id/audit\`)
+
+## Columns
+
+When, who (resolved name), project, action, item. CSV exports carry a UTF-8 BOM so spreadsheet apps open them cleanly, and formula-leading cells are neutralised.
+
+## Use cases
+
+Compliance evidence, SIEM ingestion, dispute timelines. Pair with backup destinations for scheduled archival.
+` },
+      { slug: 'backup-overview', title: 'Backup destinations overview', body: `
+Settings → **Backup destinations** sends a complete JSON backup of everything you can export to storage you control.
+
+## Destination types
+
+- **HTTPS endpoint** — any server that accepts a PUT (your VPS, a tiny script, n8n, a serverless webhook)
+- **S3-compatible** — AWS S3, MinIO on your VPS, Cloudflare R2, Backblaze B2 (SigV4-signed PUT)
+- **WebDAV** — Nextcloud, rclone serve, Apache/Nginx WebDAV on a VPS
+
+## What a backup contains
+
+Per exportable project: findings with comments, history and attachment files (base64, 20 MB total cap), assets (credential notes excluded), members, custom roles, rules and settings, invites (no tokens), full audit log, API-key/webhook metadata, plus your notifications.
+
+## Safety
+
+Destination secrets are encrypted server-side (AES-256-GCM) and never displayed again. Cloud metadata hosts are blocked as destinations. Optional payload passphrase encrypts the backup file itself. Run **Test connection** before trusting a new destination; every run updates its status card and writes audit entries.
+` },
+      { slug: 'backup-https-vps', title: 'HTTPS backups to your VPS', body: `
+The most flexible destination: any HTTPS server that accepts a PUT with a JSON body.
+
+## Receiver sketch (Python, stdlib only)
+
+\`\`\`python
+from http.server import BaseHTTPRequestHandler, HTTPServer
+import os
+class H(BaseHTTPRequestHandler):
+    def do_PUT(self):
+        if self.headers.get("Authorization") != "Bearer " + os.environ["MITIGO_TOKEN"]:
+            return self.send_error(401)
+        n = int(self.headers.get("Content-Length", 0))
+        name = self.path.strip("/").split("/")[-1] or "backup.json"
+        with open("/var/backups/" + name, "wb") as f:
+            f.write(self.rfile.read(n))
+        self.send_response(204).end()
+HTTPServer(("127.0.0.1", 8765), H).serve_forever()
+\`\`\`
+
+Run it behind your HTTPS reverse proxy, create an HTTPS destination pointing at it with the same bearer token, then **Test connection**.
+
+## Notes
+
+Mitigo sends header \`X-Mitigo-Backup: 1\`. Filenames are \`mitigo-backup-<timestamp>.json\`. Point cron at object storage policies (versioning, lifecycle) as usual.
+` },
+      { slug: 'backup-s3', title: 'S3-compatible backups', body: `
+Works with AWS S3, MinIO (great on a VPS), Cloudflare R2 and Backblaze B2.
+
+## Configure
+
+- **Endpoint**: blank for AWS; otherwise your S3 endpoint (MinIO example: http://minio:9000 or https://s3.example.com)
+- **Bucket** and optional **prefix** (folder-like path inside the bucket)
+- **Region**: “auto” signs as us-east-1 (right for most non-AWS); set your bucket's region for strict AWS setups
+- **Access key ID + secret**: scoped to a single bucket with PutObject (and HeadBucket if you want tests to pass cleanly) if your platform allows
+
+## Behaviour
+
+Backups land as \`mitigo-backup-<timestamp>.json\` under your prefix, SigV4-signed. **Test connection** probes the bucket (HEAD) and reports bucket-not-found vs access-denied distinctly.
+
+## Hardening
+
+Use a dedicated bucket/user for backups, enable versioning + lifecycle expiry, and consider the payload passphrase for defence in depth.
+` },
+      { slug: 'backup-webdav', title: 'WebDAV backups', body: `
+WebDAV speaks HTTP PUT with Basic auth — perfect for Nextcloud folders, rclone serve mounts and Apache mod_dav on your VPS.
+
+## Configure
+
+- **Folder URL** — the WebDAV collection URL (for example https://files.example.com/remote.php/dav/files/mitigo/)
+- **Username / password** — an app password scoped to that folder is ideal
+- **Prefix** — optional subfolder; Mitigo attempts MKCOL to create it (best-effort)
+
+## Behaviour
+
+Each backup is PUT as \`mitigo-backup-<timestamp>.json\` into the folder/prefix. Test writes and removes a small ping file.
+
+## Caveats
+
+- Your server must allow PUT (many default installs are read-only!) and accept the auth method
+- Plain http URLs are accepted for LAN/VPN setups — prefer https anywhere the internet can reach
+` },
+      { slug: 'backup-passphrase', title: 'Payload passphrase encryption', body: `
+Destination encryption protects secrets in transit/at rest on Mitigo's side. A **payload passphrase** additionally encrypts the backup file itself, so whoever holds the bucket file still cannot read it without your passphrase.
+
+## Format
+
+The stored file is a JSON envelope:
+
+- Algorithm AES-256-GCM, key stretched with scrypt (salt per backup)
+- Salt, IV and auth tag are in the envelope; ciphertext is base64
+
+## Decrypting
+
+Any environment with scrypt + AES-GCM can open it (Node, Python cryptography, Go). The envelope is self-describing so future filters/timing policy can evolve without format guesses.
+
+## Discipline
+
+Store the passphrase separately from the destination credentials (password manager). Losing it means the encrypted backups are unrecoverable — by design. Removing the passphrase in settings applies to future backups only.
+` },
+      { slug: 'backup-auto', title: 'Auto-backup after download', body: `
+Tick **Send a backup automatically after every download** on a destination and every successful Download (finding, project, or Export-everything) triggers a fresh backup of the same projects right after the browser download starts.
+
+## Why
+
+Downloads and backups stay in sync without remembering the second step. The toast confirms each auto-backup (or explains its failure).
+
+## Behaviour details
+
+- Runs for destinations you own with the toggle on; failures never block the download itself
+- The backup covers the projects in that download (export permission still required per project)
+- Manual **Back up now** remains available any time
+
+## Caution
+
+Frequent large downloads × large backups = egress. The toggle is per destination; use a local/VPS target if bandwidth matters.
+` },
+      { slug: 'backup-cron', title: 'Cron-scheduled backups', body: `
+Schedule unattended backups with one curl from your server's crontab.
+
+## The recipe
+
+Developer settings shows a ready-made curl. In essence:
+
+\`\`\`
+curl -X POST https://your-mitigo-host/api/me/connections/DESTINATION_ID/run \
+  -H "Authorization: Bearer YOUR_SESSION_TOKEN" \
+  -d '{}'
+\`\`\`
+
+Add it to crontab (remember the session token will eventually expire — re-mint it by signing in, or use a dedicated automation account whose token you rotate).
+
+## Body options
+
+Send \`{"projectIds": ["…"]}\` to scope a run; omit or empty for all your exportable projects. The response includes byte size and project count; failures return a human-readable message.
+
+## Verification
+
+Each run updates the destination card (last run, status, error) and writes per-project audit entries — your cron success check can watch the UI or the audit API.
+` },
+      { slug: 'backup-troubleshooting', title: 'Backup troubleshooting', body: `
+## Test says HTTP 401/403
+
+Credentials or scope: bearer token mismatch (HTTPS), bucket policy (S3), WebDAV app-password. Check the destination card's exact error text first.
+
+## “Bucket not found”
+
+Name, region or endpoint mismatch. For MinIO/self-hosted, the endpoint must include scheme and port and the bucket must pre-exist.
+
+## Timeouts
+
+Large backups (attachment-heavy) on slow links: reduce **Include files**, or extend your server's patience. The destination card timestamps the attempt.
+
+## PUT not allowed (405)
+
+Your HTTPS receiver or WebDAV server rejects PUTs. Reconfigure the receiver/proxy; plain GET/POST-only endpoints cannot receive backups by design.
+
+## Empty backup / nothing sent
+
+Your role lacks Export on the selected projects, or no destination projects were in scope. The run response explains; Settings → Export everything shows which projects are exportable for you.
+
+## Still failing
+
+Open the destination's last error, test again, and check the audit log for “Backup sent” entries — the pair usually pinpoints it.
+` },
+      { slug: 'restore-reading', title: 'Reading & restoring from a backup', body: `
+Backup files are plain JSON (or a passphrase envelope). They are your disaster-recovery source of truth — understanding them is a core admin skill.
+
+## Structure
+
+- \`tool\`, \`version\`, \`exportedAt\`, \`exportedBy\`, \`destination\`
+- \`projects[]\` — per project: findings (with comments, history, files as base64 or \`omitted:true\` past the 20 MB cap), assets (no credential notes), members, roles, rules, invites, audit, apiKeys (prefix only), webhooks
+- \`myNotifications\` — your latest notifications
+
+## Reading tips
+
+- \`jq\` is your friend: \`jq '.projects[] | {\{.name}, findings: (.findings|length)}'\`
+- File contents are base64 in \`findings[].files[].b64\`; decode with \`base64 -d\` when needed
+
+## Restoring
+
+Mitigo does not one-click import backups (by design — restores are deliberate admin acts). Use the JSON to rebuild in a fresh Mitigo/database with scripts, or hand a project team their slice for manual recreation. Parse-verify backups regularly: a backup you have never opened is a hope, not a plan.
+` },
+    ]
+  }
+]

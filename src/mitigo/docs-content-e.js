@@ -1,0 +1,512 @@
+// Docs content, part E: API & developers + Troubleshooting + Security & privacy.
+
+export const DOCS_E = [
+  {
+    id: 'api-developers', title: 'API, webhooks & developers', topics: [
+      { slug: 'api-keys', title: 'API keys: create & scope', body: `
+Project API keys (mtg_…) let scripts-ci systems act inside one project.
+
+## Create
+
+Settings → API keys (or Project settings flow): name the key, create it, **copy it immediately** — it is shown once. The list afterwards shows only a prefix (mtg_ab12cd…). Revocation is instant.
+
+## What a key can do
+
+A key authenticates **as its creator**, with that person's permissions — but only inside its own project:
+
+- Project endpoints: reports (create/patch/comment/files/fix/closure/…), assets, members, rules, invites, audit
+- Never: /api/state, /api/me, account or cross-project endpoints (403 by design)
+
+## Gates
+
+Keys obey project rules (required fields, retest gates…) and die instantly when the project disables API keys or the key is revoked. At most one project per key — mint per project.
+` },
+      { slug: 'api-key-security', title: 'API key security rules', body: `
+Treat keys like passwords with an expiry attitude.
+
+## Rules of the house
+
+1. **One key per system**, named for its owner and purpose (“CI nightly”, “SIEM sync”)
+2. **Store in your secrets manager**, never in repos, tickets or screenshots
+3. **Least privilege by creator**: the key inherits its creator's role — use a dedicated automation account with the narrowest role that works, not your personal Owner key
+4. **Rotate** on a schedule and on suspicion; revoke first, investigate after
+5. **Audit** regularly: API-key creations/deletions are audit-logged per project
+
+## What keys cannot do
+
+Escape their project, read account state, or outlive the project's API-key switch. If a key misbehaves, revoke it — sessions are untouched.
+` },
+      { slug: 'rest-api-tour', title: 'REST API tour', body: `
+All endpoints live under \`/api\` and require a bearer token (session or mtg_ key). JSON in, JSON out; errors are \`{"error": "…"}\` with honest status codes.
+
+## The map
+
+- **Identity**: GET/PATCH /api/me, POST /api/auth/signout-everywhere
+- **Projects**: POST /api/projects; PATCH /api/projects/:id (+ /transfer), /rules, /roles CRUD, /invite
+- **Reports**: POST /api/projects/:id/reports; PATCH /api/reports/:ref; comments, files (POST/GET/DELETE); fix, closure, revalidation, reval-result, approve, reject, side; assign, severity; DELETE report
+- **Assets**: POST/PATCH/DELETE under projects and /api/assets/:id
+- **Members**: PATCH/DELETE /api/members/:id
+- **Integrations**: /api/projects/:id/keys, /api/webhooks (+ /test), /api/me/connections (+ /test, /run)
+- **Connectors**: GET /api/connectors/cve/:id, /api/connectors/latest
+- **Audit**: GET /api/projects/:id/audit, GET /api/audit
+
+## Semantics to know
+
+Refs (MTG-0001) work anywhere an ID works, resolved within your visible projects. Rules are enforced identically for UI, session API and keys. Settings → Developer settings has copyable curl for the common paths.
+` },
+      { slug: 'curl-recipes', title: 'curl recipes', body: `
+Copyable starting points (also in Settings → Developer settings):
+
+## Create a draft with a key
+
+\`\`\`bash
+curl -X POST $MITIGO/api/projects/PROJECT_ID/reports \\
+  -H "Authorization: Bearer mtg_YOUR_KEY" -H "Content-Type: application/json" \\
+  -d '{"title":"Example finding","severity":"High","draft":true}'
+\`\`\`
+
+## Comment as a key
+
+\`\`\`bash
+curl -X POST $MITIGO/api/reports/MTG-0001/comments \\
+  -H "Authorization: Bearer mtg_YOUR_KEY" -H "Content-Type: application/json" \\
+  -d '{"text":"Looking into this now"}'
+\`\`\`
+
+## Full audit for the key's project
+
+\`\`\`bash
+curl $MITIGO/api/projects/PROJECT_ID/audit -H "Authorization: Bearer mtg_YOUR_KEY"
+\`\`\`
+
+## Trigger a backup from cron
+
+\`\`\`bash
+curl -X POST $MITIGO/api/me/connections/DESTINATION_ID/run \\
+  -H "Authorization: Bearer SESSION_TOKEN" -d '{}'
+\`\`\`
+
+Replace $MITIGO with your host. Keys need the matching permissions on their creator — a Viewer-created key cannot comment.
+` },
+      { slug: 'webhooks', title: 'Webhooks: events & payloads', body: `
+Webhooks POST JSON to your HTTPS endpoint when things happen. Add them in Settings with per-hook event selection.
+
+## Events
+
+- **status change** — any lifecycle move
+- **closure** — a finding closes
+- **report created** — a new (non-draft) finding
+- **comment** — new chat message
+- **sla breach** — overdue/due-soon escalation sweeps
+
+## Payload
+
+\`\`\`json
+{
+  "tool": "mitigo",
+  "event": "closure",
+  "at": "2026-12-30T05:00:00.000Z",
+  "projectId": "p_…",
+  "data": { "refId": "MTG-0001", "title": "…", "severity": "High", "status": "Closed", "by": "u_…" }
+}
+\`\`\`
+
+## Delivery guarantees
+
+Fire-and-forget with a 10-second timeout: a dead endpoint never slows or fails the user action that triggered it. Order is not guaranteed; treat events as hints and fetch state when it matters.
+` },
+      { slug: 'webhook-testing', title: 'Testing webhooks', body: `
+Every webhook row has a **Test** button that POSTs a \`ping\` event to the endpoint and reports the HTTP status and latency.
+
+## Reading results
+
+- **Delivered (HTTP 2xx)** — endpoint accepted; check your receiver logs for the body
+- **HTTP 4xx/5xx** — your endpoint answered with an error; fix the handler and retest
+- **Timeout / unreachable** — DNS, TLS or routing issue between Mitigo's server and you
+
+## Debugging checklist
+
+1. Confirm the URL is publicly reachable over HTTPS from the internet
+2. Log raw bodies first; parse later
+3. Return 2xx quickly and process asynchronously
+4. Verify your TLS certificate chain — expired certs look exactly like outages
+
+Webhooks can also be removed by integrators with manage permissions, not only their creator.
+` },
+      { slug: 'developer-settings', title: 'Developer settings tour', body: `
+Settings → **Developer settings** is the API cockpit:
+
+## What's there
+
+- Your **user ID** (copy button) — the stable identifier in payloads and audit trails
+- **curl examples** tailored to your host (create-report, comment, audit, backup-run)
+- One-click **audit log exports** (JSON/CSV) for your whole account
+- A session summary: projects, visible API keys, webhooks, backup destinations
+- The endpoint map in prose
+
+## Also nearby
+
+- **API keys** card (create/revoke per project) directly above
+- **Connectors** card (CVE lookup + NVD feed) for threat-intel plumbing
+- **API docs** modal listing every route family
+
+If support ever asks “what does the API see?”, this card is the answer.
+` },
+      { slug: 'audit-api', title: 'Audit log API', body: `
+Two doors to the same truth:
+
+## Per-project
+
+\`GET /api/projects/:id/audit\` — complete history for one project, newest first. Needs view (or export/view-audit) on that project. The Audit page sits on this.
+
+## Cross-project (yours)
+
+\`GET /api/audit?limit=10000&offset=0\` — everything across projects where you are an **active** member; optional \`projectId\` narrows it. Paginate with limit/offset for very large estates.
+
+## Entry shape
+
+\`{ at, who, action, item, projectId }\` — who is a user ID; resolve names via /api/state's users map (session) or keep IDs for SIEM joins.
+
+## Notes
+
+Exports cap at 10,000 rows per call by design; offset-walk for more. Audit entries also appear in backup payloads and ZIP logs.
+` },
+      { slug: 'api-errors', title: 'Errors, limits & shapes', body: `
+## Error shape
+
+Every failure is \`{"error": "human sentence"}\` with a matching HTTP status: 400 validation, 401 auth, 403 permission/rule, 404 not-found-in-your-projects, 413 oversized body, 502 upstream connector failures.
+
+## Reading 403s
+
+Mitigo's 403s name the gate: “Your role cannot…”, “Project rules: …”, “This project is archived…”. The message is the documentation — read it literally before escalating.
+
+## Size limits
+
+- Request bodies: **4 MB** hard cap (413 beyond)
+- File uploads (route-level): project limits, default 2 MB / 10 per finding
+- Avatar: 300 KB
+
+## Pagination
+
+State reads page internally at 1,000 rows; audit API exposes limit (max 10,000) + offset. Downloads are assembled client-side from state you already hold.
+
+## Versioning posture
+
+Additive forever: fields are added, names are stable, backup payloads carry a version field for your parsers.
+` },
+    ]
+  },
+  {
+    id: 'troubleshooting', title: 'Troubleshooting & errors', topics: [
+      { slug: 'err-sign-in', title: '“Sign in required” errors', body: `
+You see this when a request arrives without a valid session (or the session was revoked).
+
+## Causes
+
+- Session expired or signed out everywhere from another device
+- API calls with a bearer token that is not a session token (or a revoked mtg_ key reads as invalid key)
+- Clock skew between device and server making tokens look stale
+
+## Fix
+
+1. Hard-refresh the app
+2. Sign in again (same email as your account)
+3. API users: mint a fresh token/key; check the key belongs to the project you are calling
+
+## Prevention
+
+“Sign out everywhere” is a deliberate nuclear option — if you did not press it, treat unexpected sign-outs as a security signal and review Security settings.
+` },
+      { slug: 'err-access-denied', title: '“Access denied” on a page', body: `
+A friendly page, a precise cause: your role in this project lacks the permission the screen needs.
+
+## Diagnose in 30 seconds
+
+1. Note the page (Members needs manage-members; Project settings needs edit-rules; Export needs export…)
+2. Open **Members** (ask a manager) and check your role row — or compare against the permission matrix in Docs
+3. Custom role? Its permission list is editable by managers on the same page
+
+## Common mismatches
+
+- “I can see the project but not members” — you are not a manager-role; expected for most roles
+- “Export button missing” — your role lacks export (Auditor/Client/Pentester have it; Developer does not)
+
+## Escalation path
+
+Ask a Project Manager/Owner to adjust your role or grant a custom role. Role changes apply immediately.
+` },
+      { slug: 'err-required-fields', title: 'Report won’t submit', body: `
+Submission refused with “Required fields missing: …” means the project's required list is not satisfied — drafts bypass this, submissions do not.
+
+## Triage the error
+
+The message names the missing fields. Fill exactly those (in the editor, required custom fields are marked with \*).
+
+## Hidden gotchas
+
+- A **space-only** value does not count as filled
+- PoC/Steps requirements only check non-empty text — a link to evidence counts, an empty promise does not
+- **Affected versions required** reads the dedicated field, not the description
+- Custom-field requirements apply on submit only, never on draft saves
+
+## When the gate is wrong
+
+Project managers adjust the required list in Project settings. Rules are identical for UI and API keys.
+` },
+      { slug: 'err-files', title: 'File too large / too many files', body: `
+Uploads refuse when they cross project limits (defaults: 2 MB each, 10 per finding).
+
+## The errors, translated
+
+- “Files must be under N MB (project setting)” — shrink or ask a manager to raise the cap (up to 25 MB)
+- “Max N files per report” — remove old files (uploader or managers can delete) or consolidate evidence into fewer, better files
+
+## Shrinking fast
+
+- Screenshots: crop and compress (PNG→WebP/JPG); videos: trim to the relevant 20 seconds
+- Logs: zip them locally first (still counts toward size, but usually crushes text)
+
+## Large-estate note
+
+Backup file inclusion caps at 20 MB total per backup regardless of project limits — big evidence libraries belong in your own storage with upload links instead.
+` },
+      { slug: 'err-archived', title: '“Project is archived” errors', body: `
+Archived projects are read-only for findings and assets. The error can be attached to almost any write.
+
+## What still works
+
+Members, project settings (including unarchiving), exports, backups, audit reads and all viewing.
+
+## Unarchive
+
+Project settings → Administration → untick **Archive this project** → Save project settings. Requires edit-rules permission.
+
+## Who archives
+
+Managers archive finished engagements. If you hit this mid-engagement, someone archived it — check the audit log (“Changed project rules”) for the when/who.
+
+## API keys
+
+Key-authenticated writes hit the same gate; the 403 names it plainly.
+` },
+      { slug: 'err-invite', title: 'Invite invalid or expired', body: `
+## Invalid or already used
+
+The token does not match a pending invite: copied incompletely, revoked, or already accepted. Re-copy from the pending table, or have the manager create a fresh invite.
+
+## Expired
+
+Links live 7 days. There is no extension — issue a new invite (revoke the stale row first for tidiness).
+
+## Wrong account
+
+The invite is bound to an email. If you signed in with a different address, the page cannot consume it. Sign out, use the invited email, reopen.
+
+## Accepted but invisible
+
+Check you accepted for the right project (tabs vs the new project row in Projects), and that your session shows onboarded=true. Managers can confirm in Members + audit.
+` },
+      { slug: 'err-cve-lookup', title: 'CVE lookup failing', body: `
+## “Enter a CVE id like CVE-2024-3094”
+
+Format check. Four-plus digits after the second dash; no spaces or URLs (paste the bare ID).
+
+## “No OSV record found”
+
+Verify the ID on nvd.nist.gov or cve.org. Fresh CVEs can lag in OSV — wait and retry, or fill fields manually from the NVD page.
+
+## “CVE lookup failed: upstream…”
+
+Transient or OSV outage. Retry once; if persistent, score manually — the calculator and NVD quick link are right there.
+
+## KEV badge missing
+
+KEV is best-effort: catalog fetch failures silently skip the badge rather than failing the lookup. Absence of the badge is not proof of non-exploitation; check the catalog directly for high-stakes triage.
+` },
+      { slug: 'err-nvd-limit', title: 'NVD feed rate limits', body: `
+The latest-CVEs feed uses NVD's unauthenticated tier, which throttles aggressively (a few requests per 30 seconds per IP).
+
+## Symptoms
+
+“Try again in a minute” errors from the Connectors card, especially in shared-NAT offices where many users share one IP.
+
+## Workarounds
+
+- Wait 60 seconds and retry (the feed is a convenience, not a pipeline)
+- Use OSV lookup for specific IDs (no such throttle in practice)
+- For programmes, schedule your own NVD sync outside Mitigo with a free API key
+
+## Why no key field
+
+By design: Mitigo needs zero configuration to be useful. Power users can still script NVD directly; the in-app feed stays keyless.
+` },
+      { slug: 'err-webhook', title: 'Webhook delivery failing', body: `
+## Test button verdicts
+
+- **Timeout** — your endpoint did not answer in 10 s (or never will from the internet)
+- **HTTP 4xx/5xx** — it answered, unhappily: read your server logs for that request
+- **Delivered** — then check your handler actually records the body (many frameworks swallow raw POSTs silently)
+
+## Checklist
+
+1. Public HTTPS URL, valid certificate, correct port/path
+2. Logs the raw request before parsing/auth
+3. Returns 2xx fast; processing async
+4. Handles the \`ping\` test event (any 2xx works)
+
+## Project switches
+
+If the project disabled webhooks in settings, new hooks cannot be added and events stop — check Project settings → Advanced before debugging your receiver.
+` },
+      { slug: 'err-live-updates', title: 'Live updates seem delayed', body: `
+Mitigo pushes data-free “refresh” pings over each user's private realtime channel; the client then refetches state.
+
+## Expected behaviour
+
+Comments, status changes and new findings typically appear within a second for online users. A 60-second visibility poll is the safety net.
+
+## When it lags
+
+- Backgrounded/slept tabs throttle timers (by design) — returning to the tab refreshes
+- Reconnect after network loss triggers a catch-up refetch automatically
+- Very large projects refetch a bigger state payload; expect seconds, not instants
+
+## Manual nudge
+
+Reload the page. If a manager's change never appears, verify you are both looking at the same project (refs collide across projects by design).
+
+## Data safety note
+
+Pings carry no content — a lagging client can only be stale, never wrong-permissioned. Server checks still gate every read.
+` },
+    ]
+  },
+  {
+    id: 'security', title: 'Security & privacy', topics: [
+      { slug: 'data-protection', title: 'How Mitigo protects data', body: `
+## Architecture in one breath
+
+The browser talks only to Mitigo's API. The API verifies your token with the auth server on every request, checks project permissions and workflow rules, and uses a privileged database connection the browser never sees. Tables are closed to the browser (RLS with no grants, except your own profile row).
+
+## Encryption at rest
+
+- Asset **credential notes**: AES-256-GCM with a server-held key
+- **Backup destination secrets**: same treatment, stored in your profile's encrypted area
+- **API keys**: stored as SHA-256 hashes; the token is shown once
+- Optional **payload passphrases**: scrypt + AES-256-GCM envelopes
+
+## Transport & headers
+
+HTTPS everywhere; API responses are no-store. Downloads are generated in your browser from data you already hold.
+
+## External calls
+
+Connectors call fixed public hosts with only the CVE ID — no tracker content leaves. Backup destinations are your choice, with cloud metadata endpoints blocked against SSRF-style abuse.
+` },
+      { slug: 'export-exclusions', title: 'What exports never contain', body: `
+Exports are powerful, so they are deliberately incomplete in exactly three places:
+
+## Never exported
+
+- **Asset credential notes** — encrypted at rest, excluded from every format and backup (the asset row is inert without them)
+- **Invite tokens** — invites carry email/role/status/expiry only
+- **Secrets** — API key values and hashes, webhook/backup credentials, session material
+
+## Present but safe
+
+- API key **prefixes** (mtg_ab12…) for inventory matching
+- Webhook URLs (they are configuration, visible in-app to managers)
+- Audit entries with actor names — that is their purpose
+
+## Verified
+
+Automated tests seed canary secrets into fixtures and assert absence across all formats including the ZIP. If your export ever shows a credential note, treat it as a critical bug and report it immediately.
+` },
+      { slug: 'secret-hygiene', title: 'Secret hygiene (keys, tokens, webhooks)', body: `
+## API keys
+
+Named, per-system, purpose-scoped, rotated, revoked on suspicion. The settings list shows prefixes and creation dates so audits are easy. Keys act as their creator — use automation accounts.
+
+## Webhook endpoints
+
+Your URL is a capability: anyone who knows it can POST convincing fake events to *you*. Protect it like a token, rotate by editing the hook, and authenticate Mitigo's deliveries at your receiver where possible (source checks, shared-secret headers via your proxy).
+
+## Backup credentials
+
+Dedicated bucket users / app passwords, scoped to the backup folder only. Mitigo encrypts them at rest and never echoes them back; editing a destination without re-typing the secret keeps the stored one.
+
+## Personal tokens
+
+Session tokens power cron backups — keep them in your server's secret store, rotate by signing in afresh elsewhere for a personal account.
+
+## People
+
+Secrets shared in chat eventually leak. Use the mechanisms (keys, destinations) instead of pasted passwords.
+` },
+      { slug: 'audit-trail', title: 'What’s recorded in the audit log', body: `
+The audit log is per-project, append-only from the app's perspective, and designed for “who did what, when” without archaeology.
+
+## Recorded actions (examples)
+
+Project created/updated/transferred; member invited/accepted/removed/role-changed/suspended; custom roles created/edited/deleted; assets created/updated/deleted; reports created/updated/deleted; status transitions with actor;severity and assignment changes; comments (existence, not content); file uploads; rules changed; API keys created/revoked; webhooks added; backups sent; profile updates (account-level trail).
+
+## Shape
+
+\`{ at, who, action, item, projectId }\` — item is a compact reference (MTG-0042, asset name, email). Full content lives in the finding history and exports.
+
+## Access
+
+Project members with view/export/view-audit permissions per endpoint; full-fidelity export via the Audit page, API or ZIP logs (the in-app preview caps at 300 recent entries for performance).
+` },
+      { slug: 'external-resources', title: 'External resources & references', body: `
+Trusted places Mitigo leans on (also cited inline in relevant guides):
+
+## Vulnerability data
+
+- **NVD** — nvd.nist.gov — CVE records, CVSS enrichment, feeds
+- **OSV** — osv.dev — open vulnerability database and API (GHSA, PYSEC, RUSTSEC, Go, and more)
+- **CISA KEV** — cisa.gov/known-exploited-vulnerabilities-catalog — exploited-in-the-wild list
+- **CVE.org** — cve.org — the CVE Program and record search
+- **CWE** — cwe.mitre.org — weakness taxonomy behind CWE ids
+
+## Standards & methodology
+
+- **CVSS** — first.org/cvss — specification and calculators for 3.1 and 4.0
+- **OWASP** — owasp.org — Top 10 and testing guidance
+- **MITRE ATT&CK** — attack.mitre.org — adversary behaviour context for impact writing
+
+## Platform docs
+
+- **Supabase** — supabase.com/docs (the database/auth substrate)
+- **TanStack Start/Router** — tanstack.com (the app framework)
+- **GitBook** — gitbook.com/docs (the documentation UX pattern this guide follows)
+
+Open links from Mitigo always land on the publisher's own site — verify high-stakes facts there.
+` },
+      { slug: 'security-reporting', title: 'Reporting a security issue', body: `
+Found something that looks like a Mitigo security problem — an authorisation bypass, a leak, a broken redaction?
+
+## Do this first
+
+1. **Stop probing** other users' data the moment you realise you can see it
+2. Preserve evidence privately (screenshots, timestamps, your user ID from Developer settings)
+3. Notify the operator through your organisation's security channel — or, for this open codebase, a **private** GitHub security advisory on the repository (never a public issue with exploit details)
+
+## Include
+
+- What you could access/do that you should not be able to
+- Your role(s) in the affected project and the exact steps
+- Timestamps, project/finding references, user IDs
+- Impact assessment: whose data, which boundary
+
+## What happens next
+
+Expect acknowledgement, a fix or mitigation window, and credit in release notes if you want it. Exports/backups exclude secrets by design and are covered by tests — a canary leak report is taken at critical severity.
+
+## Scope discipline
+
+This process is for Mitigo itself. Vulnerabilities in your *assets* belong in findings, not advisories.
+` },
+    ]
+  }
+]
