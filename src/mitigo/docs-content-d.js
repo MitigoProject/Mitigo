@@ -268,6 +268,23 @@ Shared workstations and lost laptops: knowing which sessions exist, and being ab
 
 Per-device sign-out (Security card → “Sign out this device”) only ends the current browser session. Choose based on blast radius.
 ` },
+      { slug: 'home-project', title: 'Home project: where sign-in lands', body: `
+By default every sign-in lands on the Dashboard. If you live in one project, point Mitigo at it and skip the click.
+
+## Set it, step by step
+
+1. Open **Settings**
+2. Set **On sign-in, open** to your project (or back to the dashboard default)
+3. It saves immediately - no save button needed
+4. Sign out and back in (email, OAuth or magic link): you land on that project Overview
+
+## The fine print
+
+- A **specific link wins**: opening an email notification, an invite or a shared URL still takes you to that exact page, home project or not
+- **Fallbacks are safe**: if the project was deleted, archived for you, or you lost access, sign-in falls back to the Dashboard instead of erroring
+- It is a personal preference - teammates each land where they work best
+- Guest mode keeps the same preference inside the browser workspace
+` },
     ]
   },
   {

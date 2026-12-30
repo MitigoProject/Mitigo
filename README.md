@@ -6,8 +6,9 @@ pentesters, developers, and project managers: Markdown findings with CVSS
 timeline views, a server-enforced workflow and permissions engine, API keys,
 webhooks, and backups to storage you control.
 
-Every workspace requires a real account (email OTP or OAuth). There is no
-guest mode and no public project browsing.
+Workspaces need a real account (email OTP, OAuth or magic link), or a
+browser-local **guest workspace** (no account, stored only in this browser).
+There is no public project browsing page.
 
 ## Repository layout
 

@@ -85,6 +85,7 @@ export function ApiCenter() {
             <>
               <div className="row" style={{ marginBottom: 12 }}>
                 <StatusPill ok={health.status === 'operational'} okText="All systems operational" badText="Some services degraded" />
+                {health.guest && <span className="m" style={{ fontSize: 12 }}>Guest mode: probes run locally in this browser (storage write test + CVE feeds).</span>}
               </div>
               {SERVICE_ORDER.map(name => {
                 const s = health.services[name]

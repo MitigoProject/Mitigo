@@ -1,6 +1,6 @@
 # Mitigo guide
 
-This file is the chronological engineering log paired with the in-app guide at `/docs` (130 topics). Current setup first, then feature history.
+This file is the chronological engineering log paired with the in-app guide at `/docs` (145 topics). Current setup first, then feature history.
 
 ## 1. How the app is put together (current, self-hosted)
 
@@ -111,9 +111,10 @@ The “Everything (.zip)” download now contains the report in all eight format
 
 ## 5. GitBook-style guide (/docs)
 
-`/docs` is now a full documentation site rendered by `src/mitigo/DocsGuide.jsx` over the content data in `src/mitigo/docs-content-a.js` … `docs-content-e.js`: **130 topics across 14 sections** (Getting started, Reports & writing, CVSS & scoring, CVE intelligence, Tracker views, Workflow, Roles & permissions, Project administration, Members & invites, Personal settings, Exports & backups, API/webhooks/developers, Troubleshooting & errors, Security & privacy).
+`/docs` is now a full documentation site rendered by `src/mitigo/DocsGuide.jsx` over the content data in `src/mitigo/docs-content-a.js` … `docs-content-e.js`: **145 topics across 14 sections** (Getting started, Reports & writing, CVSS & scoring, CVE intelligence, Tracker views, Workflow, Roles & permissions, Project administration, Members & invites, Personal settings, Exports & backups, API/webhooks/developers, Troubleshooting & errors, Security & privacy).
 
 - **Layout** - collapsible left sidebar with every topic, centre article rendered through the safe Markdown renderer (`markdown.js`, heading ids injected for anchor links), right-hand "On this page" rail with scroll-spy, and previous/next cards across the flattened topic order. On narrow screens the sidebar becomes a toggleable panel and the rail hides.
+- **Typography** - docs pages use Inter Variable (`@fontsource-variable/inter`, imported by `DocsGuide.jsx`) scoped to `.guide` in `styles.css` - deliberately a different font from the app's Nohemi - with a sticky blurred top bar, a centred 760px article column, ruled section headings with hover anchor marks, styled code blocks/tables/blockquotes, and a purple-accented active topic and on-this-page rail (GitBook look).
 - **Search** - sidebar search (⌘K / Ctrl+K to focus) matches topic titles, section names and body text, ranked title-first, with a context snippet per result.
 - **Deep links** - the active topic lives in the URL hash (`/docs#permission-matrix`); the back button and `hashchange` keep the guide in sync. SSR renders the welcome topic and the mount effect applies the hash, avoiding hydration mismatches.
 - **External references** - the sidebar footer links NVD, OSV, the CISA KEV catalog, FIRST CVSS, OWASP and CVE.org, and the Security section's *External resources & references* topic lists them all in context. Connector topics explain rate limits and fallbacks.
@@ -202,3 +203,12 @@ On phones the in-app header no longer hides anything: the nav wraps onto its own
 **Default home project (user settings)**: `prefs.homeProjectId` honored after sign-in via `homeDestination(prefs, projectIds, next)` in auth-ui.jsx (exported + tested): explicit safe `next` wins, then the chosen project overview if it still exists for the user, else the dashboard. Set it in Settings > "On sign-in, open".
 
 **todo.md** gained sections 10-15: reporting features, collaboration, project advanced settings, user settings, major people-helpful features, and security hardeners, with shipped items from this round ticked.
+
+
+## 13. Guest mode restored, GitBook docs theme and feature guides
+
+**Guest login is back** (reversing the guest half of the PR #12 removal; the Explore/Public projects page stays removed). The engine (`src/mitigo/guest.js`) and its tests were restored from git history and re-wired exactly where they were removed: `api.js` branches to `guestRequest`/`guestFileBlob` when a guest session exists, `store.jsx` boots into the guest workspace when there is no Supabase session (and clears the guest session when a real account signs in), `auth-ui.jsx` shows the Continue-as-guest / resume-by-guest-ID block again, the landing page has a Continue as guest button, Profile shows the Guest workspace card (ID masked behind View, copy, sign out, erase), and project access regained the guestAccess checkbox and wording (`access.js`). Drift fixes while re-wiring: the guest engine now also handles report **watch** (local `watchers`, `watchedIds` in state), comment **reactions** (allowlist toggle via `reactions.js`), **EPSS** in the guest CVE lookup, and webhook create stores **format + signing secret** (state exposes only `hasSigningSecret`, never the secret). Guest tests: 8 restored + 3 new (watch toggle, reaction toggle, webhook signing secrecy). The reaction quick-add in Work.jsx now offers all four emojis (+ thumbs-up/heart/eyes/party), not just thumbs-up.
+
+**Docs look like GitBook now**: `/docs` keeps its 3-column structure (collapsible sections/topics sidebar, article, On-this-page rail with scroll-spy) but is restyled in `styles.css` under a `.guide` scope: Inter Variable font (see section 5), sticky blurred top bar, centred 760px reading column, larger headings with rules and hover `#` anchors, GitBook-flavoured code/table/blockquote styling, purple active states, and responsive collapse (rail hides first, then the sidebar becomes a toggle). App pages keep Nohemi everywhere else.
+
+**15 new/restored guide topics (130 -> 145)**, each with step-by-step subtopics for the right-hand rail: guest-mode (restored), magic-link-sign-in, install-app (PWA manifest), import-findings (SARIF/CSV, 200 cap, column mapping), epss-scores, bulk-triage, queue-filters (Assigned to me / Reported by me), workload-by-assignee (severity weights), watching-reports, comment-reactions, home-project, webhook-formats (Slack/Teams/Discord shapes + retry rules), webhook-signing (HMAC verify recipe), status-page (/status + /api/public/health), encryption-at-rest (v2 scrypt AES-256-GCM operator steps). The project-access topic also regained a Guest access subsection.

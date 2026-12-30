@@ -315,6 +315,20 @@ disclosure + checklist), a root `Makefile` and `.nvmrc` (Node 22) plus
 `CODEBASE.md`. `.env` stays gitignored; `.env.example` carries placeholders
 only.
 
+## 2026-12-30 update: guest mode restored (public pages stay removed)
+
+Guest login is back: the landing page has a **Continue as guest** button and
+the sign-in page offers Continue as guest / resume by guest ID. Guest
+workspaces are stored only in the browser (localStorage, roughly 5 MB) under
+a guest ID; they never touch the server, so **no extra env vars or migrations
+are needed** and Docker/Cloudflare deployments are unchanged. The "Explore
+public projects" page stays removed - what returns is only the local guest
+workspace plus the guestAccess rule on public project summaries
+(`/api/public/projects`). Operators who want zero guest usage can simply not
+link to it; there is no server-side toggle. The same update restyles `/docs`
+to a GitBook-like theme (Inter font, no operator action) and expands the
+in-app guide to 145 topics covering every shipped feature.
+
 ## 2026-12-30 update: plain build, no hardcoded config
 
 All preset packages and vendor-specific files are removed: the build now uses plain
