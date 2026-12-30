@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useState } from 'react'
+import React, { Suspense, lazy, useEffect, useRef, useState } from 'react'
 import { useRouter } from '@tanstack/react-router'
 import { Skeleton } from '../auth-ui.jsx'
 import { useApp } from '../store.jsx'
@@ -40,60 +40,184 @@ const demoById = new Map(DEMO_REPORTS.map(r => [r.id, r]))
 
 export function Landing() {
   const ctx = useApp()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const statsRef = useRef(null)
+
+  useEffect(() => {
+    if (!menuOpen) return
+    const onKey = (e) => { if (e.key === 'Escape') setMenuOpen(false) }
+    const onResize = () => { if (window.innerWidth > 720) setMenuOpen(false) }
+    document.body.classList.add('lp2-menu-open')
+    document.addEventListener('keydown', onKey)
+    window.addEventListener('resize', onResize)
+    return () => {
+      document.body.classList.remove('lp2-menu-open')
+      document.removeEventListener('keydown', onKey)
+      window.removeEventListener('resize', onResize)
+    }
+  }, [menuOpen])
+
+  useEffect(() => {
+    const root = statsRef.current
+    if (!root) return
+    const vals = Array.from(root.querySelectorAll('[data-t]'))
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    let done = false
+    const run = (el, i) => {
+      const t = parseFloat(el.dataset.t), d = parseInt(el.dataset.d || '0', 10), s = el.dataset.s || ''
+      const fmt = (v) => v.toFixed(d) + s
+      if (reduce) { el.textContent = fmt(t); return }
+      el.textContent = fmt(0)
+      setTimeout(() => {
+        const dur = 1500 + i * 80, st = performance.now()
+        const frame = (n) => {
+          const p = Math.min(1, (n - st) / dur), e = 1 - Math.pow(1 - p, 3)
+          el.textContent = fmt(t * e)
+          if (p < 1) requestAnimationFrame(frame)
+        }
+        requestAnimationFrame(frame)
+      }, 480 + i * 90)
+    }
+    const go = () => { if (done) return; done = true; vals.forEach(run) }
+    if ('IntersectionObserver' in window) {
+      const ob = new IntersectionObserver((es) => {
+        es.forEach(e => { if (e.isIntersecting) { go(); ob.disconnect() } })
+      }, { threshold: 0.25 })
+      ob.observe(root)
+      return () => ob.disconnect()
+    }
+    go()
+  }, [])
+
+  const shield = (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 2l7.2 2.6V10c0 4.8-3.1 8.3-7.2 9.9C7.9 18.3 4.8 14.8 4.8 10V4.6L12 2z" fill="currentColor" />
+      <path d="M8.8 11.8l2.2 2.2 4.2-4.4" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+  const codeIcon = (
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6.5L3 12l5 5.5M16 6.5L21 12l-5 5.5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  )
+  const checkIcon = (
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" /><path d="M8.3 12.4l2.5 2.5 4.9-5.3" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  )
+  const closeMenu = () => setMenuOpen(false)
+  const navLinks = [
+    { label: 'Home', href: '/', active: true },
+    { label: 'Demo', href: '#demo' },
+    { label: 'Guide', href: '/docs' },
+    { label: 'Status', href: '/status' }
+  ]
   return (
     <>
-      <div className="hero">
-        <h1>Track every vulnerability from report to closure</h1>
-        <p className="m sub" style={{ margin: '16px 0 24px' }}>
-          Mitigo gives <strong>pentesters, developers and project managers</strong> one place to{' '}
-          <em>report, fix, retest and close</em> findings, with Markdown reports, a CVSS 3.1/4.0 calculator,
-          live CVE intelligence, D3 graph and timeline views, and{' '}
-          <strong>backups to storage you control</strong>. Real accounts. Server-enforced permissions.
-        </p>
-        <div className="row" style={{ justifyContent: 'center' }}>
-          {ctx.user
-            ? <a className="btnlink cta" href="/dashboard">Open dashboard</a>
-            : <><a className="btnlink cta" href="/login">Create an account</a><a className="btnlink" href="/login">Sign in</a><a className="btnlink" href="/login">Continue as guest</a></>}
-          <a className="btnlink" href="/docs">Read the guide</a>
+      <div className="lp2">
+        <section className="lp2-hero">
+          <div className="lp2-bg" aria-hidden="true" />
+          {!ctx.user && (
+          <header className="lp2-header">
+            <a className="lp2-logo" href="/" aria-label="Mitigo home">{shield}</a>
+            <nav className="lp2-nav" aria-label="Primary">
+              {navLinks.map(l => (
+                <a key={l.label} href={l.href} className={l.active ? 'lp2-active' : undefined} aria-current={l.active ? 'page' : undefined}>{l.label}</a>
+              ))}
+            </nav>
+            <a className="lp2-signin" href="/login">Sign in</a>
+            <a className="lp2-signup" href="/login">Create account</a>
+            <button className="lp2-burger" type="button" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} aria-controls="lp2-menu" onClick={() => setMenuOpen(o => !o)}>
+              <span /><span /><span />
+            </button>
+          </header>
+          )}
+
+          {menuOpen && (
+            <>
+              <div className="lp2-overlay" onClick={closeMenu} aria-hidden="true" />
+              <div className="lp2-menu" id="lp2-menu" role="dialog" aria-label="Menu">
+                <nav className="lp2-mlinks" aria-label="Mobile" onClick={closeMenu}>
+                  {navLinks.map(l => (
+                    <a key={l.label} href={l.href} className={l.active ? 'lp2-active' : undefined} aria-current={l.active ? 'page' : undefined}>{l.label}</a>
+                  ))}
+                </nav>
+                {ctx.user
+                  ? <a className="lp2-signin" href="/dashboard" onClick={closeMenu}>Open dashboard</a>
+                  : <>
+                      <a className="lp2-signin" href="/login" onClick={closeMenu}>Sign in</a>
+                      <a className="lp2-signup" href="/login" onClick={closeMenu}>Create an account</a>
+                      <a className="lp2-menu-ghost" href="/login" onClick={closeMenu}>Continue as guest</a>
+                    </>}
+              </div>
+            </>
+          )}
+
+          <div className="lp2-hero-main">
+            <div className="lp2-trust lp2-anim" style={{ '--d': '.05s' }}>
+              <span className="lp2-av lp2-a1"><i>{shield}</i></span>
+              <span className="lp2-av lp2-a2"><i>{codeIcon}</i></span>
+              <span className="lp2-av lp2-a3"><i>{checkIcon}</i></span>
+              <span className="lp2-pill">Built for pentesters, developers &amp; PMs</span>
+            </div>
+            <h1 className="lp2-headline">
+              <span>Every Finding.</span>
+              <span>Verified Closed.</span>
+            </h1>
+            <p className="lp2-sub lp2-anim" style={{ '--d': '.28s' }}>
+              Mitigo tracks every vulnerability from first report to verified closure, with triage, fixes, retests
+              and approvals kept moving against SLA, with evidence and a hash-chained audit trail.
+            </p>
+            <div className="lp2-ctas lp2-anim" style={{ '--d': '.4s' }}>
+              {ctx.user
+                ? <a className="lp2-cta" href="/dashboard">Open dashboard</a>
+                : <a className="lp2-cta" href="/login">Get started</a>}
+              <a className="lp2-cta lp2-cta-ghost" href={ctx.user ? '/docs' : '/login'}>{ctx.user ? 'Read the guide' : 'Continue as guest'}</a>
+            </div>
+            {!ctx.user && (
+              <p className="lp2-note lp2-anim" style={{ '--d': '.48s' }}>
+                New to Mitigo? <a href="/login">Create an account</a>, or explore instantly as a guest.
+              </p>
+            )}
+          </div>
+
+          <footer className="lp2-stats" ref={statsRef} aria-label="Mitigo at a glance">
+            <div className="lp2-stat lp2-anim" style={{ '--d': '.5s' }}>
+              <div className="lp2-ico" aria-hidden="true">{'</>'}</div>
+              <div className="lp2-val" data-t="151" data-d="0" data-s="">151</div>
+              <div className="lp2-lbl">Guide topics</div>
+            </div>
+            <div className="lp2-stat lp2-anim" style={{ '--d': '.58s' }}>
+              <div className="lp2-ico" aria-hidden="true">{'{}'}</div>
+              <div className="lp2-val" data-t="43" data-d="0" data-s="">43</div>
+              <div className="lp2-lbl">OpenAPI paths</div>
+            </div>
+            <div className="lp2-stat lp2-anim" style={{ '--d': '.66s' }}>
+              <div className="lp2-ico" aria-hidden="true">*</div>
+              <div className="lp2-val" data-t="24" data-d="0" data-s="/7">24/7</div>
+              <div className="lp2-lbl">Always-on audit log</div>
+            </div>
+            <div className="lp2-stat lp2-anim" style={{ '--d': '.74s' }}>
+              <div className="lp2-ico" aria-hidden="true">#</div>
+              <div className="lp2-val" data-t="8" data-d="0" data-s="">8</div>
+              <div className="lp2-lbl">Export formats</div>
+            </div>
+          </footer>
+        </section>
+      </div>
+
+      <div id="demo" style={{ maxWidth: 1180, margin: '0 auto', padding: '24px 24px 8px', scrollMarginTop: 24 }}>
+        <Card title="Live demo: finding graph" className="wide">
+          <Suspense fallback={<p className="m">Drawing the demo graph…</p>}>
+            <GraphChartLazy data={demoGraph} reportsById={demoById} height={380} />
+          </Suspense>
+          <p className="m" style={{ fontSize: 12.5, marginTop: 8 }}>
+            Findings linked to assets, people and types. The same view lives in your tracker, with filters and click-through to each finding. <a href="/docs">Read the guide</a> for the full tour.
+          </p>
+        </Card>
+        <div className="row" style={{ justifyContent: 'center', marginTop: 24 }}>
+          <a className="btnlink" href={FORK_URL} target="_blank" rel="noopener noreferrer">Fork on GitHub</a>
+          <a className="btnlink" href={REPO_URL} target="_blank" rel="noopener noreferrer">Repository</a>
+          <a className="btnlink" href={ISSUES_URL} target="_blank" rel="noopener noreferrer">Report an issue</a>
+          <a className="btnlink" href="/terms">Terms</a>
+          <a className="btnlink" href="/privacy">Privacy</a>
         </div>
-      </div>
-
-      <Card title="Live demo: finding graph" className="wide">
-        <Suspense fallback={<p className="m">Drawing the demo graph…</p>}>
-          <GraphChartLazy data={demoGraph} reportsById={demoById} height={380} />
-        </Suspense>
-        <p className="m" style={{ fontSize: 12.5, marginTop: 8 }}>
-          Findings linked to assets, people and types. The same view lives in your tracker, with filters and click-through to each finding.
-        </p>
-      </Card>
-
-      <div style={{ maxWidth: 760, margin: '34px auto 0' }}>
-        <h2 style={{ marginBottom: 10 }}>How it works</h2>
-        <List items={[
-          'Create a project and invite the team with links, bulk invites or your own roles. You become its Project Manager.',
-          'File findings with Markdown detail, CVSS scores, CVE lookups and attachments.',
-          'Developers fix, pentesters retest, managers approve. Every rule is checked by the server.',
-          'Export everything (8 formats plus attachments and the full audit log) or stream backups to your own storage.'
-        ]} />
-        <h2 style={{ margin: '26px 0 10px' }}>Built for the whole workflow</h2>
-        <p className="m">
-          Pentesters write evidence-rich reports with live CVE intelligence. Developers fix with commit evidence
-          attached. Retesters prove the fix. Managers approve closure only when the rules say so, and the audit log
-          remembers all of it, with full timestamps on every entry.
-        </p>
-        <p className="m" style={{ marginTop: 10 }}>
-          <strong style={{ color: 'var(--txt)' }}>Your data stays yours.</strong> Exports never contain credentials,
-          and backups stream to storage you control: your VPS, your bucket, your WebDAV folder. Nothing leaves the
-          building unless you send it there. <a href="/docs">Read the 130-topic guide</a> for the full tour.
-        </p>
-      </div>
-
-      <div className="row" style={{ justifyContent: 'center', marginTop: 34 }}>
-        <a className="btnlink" href={FORK_URL} target="_blank" rel="noopener noreferrer">Fork on GitHub</a>
-        <a className="btnlink" href={REPO_URL} target="_blank" rel="noopener noreferrer">Repository</a>
-        <a className="btnlink" href={ISSUES_URL} target="_blank" rel="noopener noreferrer">Report an issue</a>
-        <a className="btnlink" href="/terms">Terms</a>
-        <a className="btnlink" href="/privacy">Privacy</a>
       </div>
     </>
   )

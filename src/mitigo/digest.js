@@ -46,7 +46,7 @@ export function buildProjectDigest({ projectName = 'Project', summary, branding 
   const name = branding.name || projectName
   const s = summary || {}
   const lines = [
-    `${name} — weekly executive digest`,
+    `${name}: weekly executive digest`,
     '',
     `Open findings: ${s.open ?? 0}`,
     `Overdue SLA: ${s.overdue ?? 0}`,

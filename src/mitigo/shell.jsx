@@ -30,7 +30,7 @@ function Header() {
   if (['login', 'auth'].includes(route.page)) return null
   const on = (p) => route.page === p ? 'on' : ''
   if (!user) {
-    if (!['landing', 'docs', 'terms', 'privacy', 'status', 'share'].includes(route.page)) return null
+    if (!['terms', 'privacy', 'status', 'share'].includes(route.page)) return null
     return (
       <header className="top">
         <span className="logo" onClick={() => nav('landing')}>Mitigo</span>

@@ -109,9 +109,6 @@ export function DocsGuide() {
     setCopied(false)
     setActiveSlug(slug)
     setExpanded(prevExp => ({ ...prevExp, [BY_SLUG[slug].sectionId]: true }))
-    if (typeof window !== 'undefined' && window.location.hash !== '#' + slug) {
-      window.location.hash = slug
-    }
   }
 
   
@@ -206,7 +203,7 @@ export function DocsGuide() {
           <a href="/privacy">Privacy</a>
           {ctx.user
             ? <a className="btnlink pri" href="/dashboard">Open the app</a>
-            : <><a className="btnlink" href="/login">Sign in</a><a className="btnlink pri" href="/login">Create account</a></>}
+            : <><a className="btnlink" href="/login">Sign in</a><a className="btnlink cta" href="/login">Create account</a></>}
         </span>
       </div>
 
@@ -227,13 +224,13 @@ export function DocsGuide() {
                 {results.length ? `${results.length}${results.length === 40 ? '+' : ''} result${results.length === 1 ? '' : 's'} for “${query.trim()}”` : `No topics match “${query.trim()}”`}
               </p>
               {results.map(({ t }) => (
-                <button key={t.slug} type="button"
+                <a key={t.slug} href={'#' + t.slug}
                   className={'guide-result' + (t.slug === active.slug ? ' on' : '')}
                   onClick={() => selectTopic(t.slug)}>
                   <span className="guide-result-sec">{t.sectionTitle}</span>
                   <span className="guide-result-title">{t.title}</span>
                   <span className="guide-result-snip">{snippetFor(t.body, q)}</span>
-                </button>
+                </a>
               ))}
               {!results.length && (
                 <p className="m" style={{ fontSize: 12.5 }}>
@@ -244,11 +241,11 @@ export function DocsGuide() {
             </div>
           ) : (
             <nav className="guide-tree" aria-label="Guide sections">
-              <button type="button"
+              <a href={'#' + FLAT[0].slug}
                 className={'guide-home' + (active.slug === FLAT[0].slug ? ' on' : '')}
                 onClick={() => selectTopic(FLAT[0].slug)}>
                 ⌂ Guide home
-              </button>
+              </a>
               {DOC_SECTIONS.map(section => {
                 const open = !!expanded[section.id] || section.id === active.sectionId
                 return (
@@ -260,12 +257,12 @@ export function DocsGuide() {
                       <span className="pillnum">{section.topics.length}</span>
                     </button>
                     {open && section.topics.map(topic => (
-                      <button key={topic.slug} type="button"
+                      <a key={topic.slug} href={'#' + topic.slug}
                         className={'guide-topic' + (topic.slug === active.slug ? ' on' : '')}
                         aria-current={topic.slug === active.slug ? 'page' : undefined}
                         onClick={() => selectTopic(topic.slug)}>
                         {topic.title}
-                      </button>
+                      </a>
                     ))}
                   </div>
                 )
@@ -278,9 +275,9 @@ export function DocsGuide() {
             {EXTERNAL.map(([name, url]) => (
               <a key={url} href={url} target="_blank" rel="noopener noreferrer">{name} ↗</a>
             ))}
-            <button type="button" className="guide-ext-more" onClick={() => selectTopic('external-resources')}>
+            <a href="#external-resources" className="guide-ext-more" onClick={() => selectTopic('external-resources')}>
               All external resources in the guide →
-            </button>
+            </a>
             <div className="guide-ext-title" style={{ marginTop: 14 }}>Contribute & support</div>
             <a href="https://github.com/alham-rizvi/Mitigo/fork" target="_blank" rel="noopener noreferrer">Contribute: fork on GitHub ↗</a>
             <a href="https://github.com/alham-rizvi/Mitigo/issues/new" target="_blank" rel="noopener noreferrer">Report an issue ↗</a>
@@ -302,7 +299,7 @@ export function DocsGuide() {
 
           <article className="guide-article" ref={articleRef}>
             <p className="guide-crumb m">
-              <button type="button" className="guide-crumb-link" onClick={() => selectTopic(FLAT[0].slug)}>Guide</button>
+              <a href={'#' + FLAT[0].slug} className="guide-crumb-link" onClick={() => selectTopic(FLAT[0].slug)}>Guide</a>
               {' / '}
               <span>{active.sectionTitle}</span>
               {' / '}
@@ -343,9 +340,9 @@ export function DocsGuide() {
                     <div className="guide-index-card" key={section.id}>
                       <h3>{section.title}</h3>
                       {section.topics.map(topic => (
-                        <button key={topic.slug} type="button" onClick={() => selectTopic(topic.slug)}>
+                        <a key={topic.slug} href={'#' + topic.slug} onClick={() => selectTopic(topic.slug)}>
                           {topic.title}
-                        </button>
+                        </a>
                       ))}
                     </div>
                   ))}
@@ -355,24 +352,24 @@ export function DocsGuide() {
 
             <nav className="guide-pn" aria-label="Previous and next topics">
               {prev ? (
-                <button type="button" className="guide-pn-card" onClick={() => selectTopic(prev.slug)}>
+                <a href={'#' + prev.slug} className="guide-pn-card" onClick={() => selectTopic(prev.slug)}>
                   <span className="m">← Previous</span>
                   <b>{prev.title}</b>
                   <span className="m">{prev.sectionTitle}</span>
-                </button>
+                </a>
               ) : <span />}
               {next ? (
-                <button type="button" className="guide-pn-card next" onClick={() => selectTopic(next.slug)}>
+                <a href={'#' + next.slug} className="guide-pn-card next" onClick={() => selectTopic(next.slug)}>
                   <span className="m">Next →</span>
                   <b>{next.title}</b>
                   <span className="m">{next.sectionTitle}</span>
-                </button>
+                </a>
               ) : <span />}
             </nav>
             {!next && (
               <p className="m" style={{ fontSize: 13, marginTop: 12 }}>
                 That is the end of the guide - back to{' '}
-                <button type="button" className="guide-crumb-link" onClick={() => selectTopic(FLAT[0].slug)}>the beginning</button>{' '}
+                <a href={'#' + FLAT[0].slug} className="guide-crumb-link" onClick={() => selectTopic(FLAT[0].slug)}>the beginning</a>{' '}
                 or into the app.</p>
             )}
             <p className="m guide-editrow" style={{ fontSize: 13, marginTop: 22 }}>
@@ -402,22 +399,22 @@ export function DocsGuide() {
             ) : (
               <nav>
                 {siblings.map(topic => (
-                  <button key={topic.slug} type="button"
+                  <a key={topic.slug} href={'#' + topic.slug}
                     className={'guide-toc-link' + (topic.slug === active.slug ? ' on' : '')}
                     onClick={() => selectTopic(topic.slug)}>
                     {topic.title}
-                  </button>
+                  </a>
                 ))}
               </nav>
             )}
             <div className="guide-toc-box">
               <b>Stuck?</b>
               <p>Error pages decoded, field-by-field:</p>
-              <button type="button" onClick={() => selectTopic('err-sign-in')}>“Sign in required”</button>
-              <button type="button" onClick={() => selectTopic('err-required-fields')}>Report won’t submit</button>
-              <button type="button" onClick={() => selectTopic('err-files')}>Files too large</button>
-              <button type="button" onClick={() => selectTopic('err-cve-lookup')}>CVE lookup failing</button>
-              <button type="button" onClick={() => selectTopic('external-resources')}>External resources →</button>
+              <a href="#err-sign-in" onClick={() => selectTopic('err-sign-in')}>“Sign in required”</a>
+              <a href="#err-required-fields" onClick={() => selectTopic('err-required-fields')}>Report won’t submit</a>
+              <a href="#err-files" onClick={() => selectTopic('err-files')}>Files too large</a>
+              <a href="#err-cve-lookup" onClick={() => selectTopic('err-cve-lookup')}>CVE lookup failing</a>
+              <a href="#external-resources" onClick={() => selectTopic('external-resources')}>External resources →</a>
             </div>
           </div>
         </aside>
