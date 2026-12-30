@@ -13,6 +13,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "go-live": "node scripts/go-live-check.mjs",
+    "qa:http": "node scripts/qa-check.mjs",
+    "qa:guest": "node scripts/qa-guest.mjs",
+    "qa": "node scripts/qa-guest.mjs && node scripts/qa-check.mjs",
     "build:docker": "vite build --config vite.config.docker.ts && node scripts/obfuscate.mjs"
   },
   "overrides": {

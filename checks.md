@@ -1,0 +1,93 @@
+# Pre-update QA checks (mandatory gate)
+
+**Rule: no merge, no deploy, no "it works on my machine" until every automated check below passes on the exact commit being shipped.** Browser-only items are checked manually on the UAT preview (or Render URL) before signing off.
+
+Run the workflow:
+
+```bash
+npm test                                   # unit tests (must be 116/116 or current count, 0 failures)
+npm run build:docker                       # production build must succeed
+node scripts/qa-guest.mjs                  # guest-mode end-to-end (30 steps)
+node scripts/qa-check.mjs http://localhost:3000   # HTTP sweep + nav integrity vs a running server
+# against your deployed UAT instead:
+node scripts/qa-check.mjs https://mitigo-uat.onrender.com
+```
+
+Server for local runs: `npm run build:docker && PORT=3000 node .output/server/index.mjs`.
+
+---
+
+## 1. Automated gates
+
+- [ ] `npm test` — all suites pass, 0 failures (docs-content rules included: no em/en dashes in topics).
+- [ ] `npm run build` and `npm run build:docker` succeed; `firebase-app` build succeeds if firebase-app was touched.
+- [ ] All YAML/JSON config touched parses (`docker-compose.yml`, workflows, `render.yaml`, devcontainer).
+- [ ] GitHub CI on the PR: test-and-build ✅, Docker build (main + firebase) ✅, CodeQL ✅.
+- [ ] `node --check` passes on every edited `.js` server file.
+
+## 2. HTTP route sweep (`scripts/qa-check.mjs`)
+
+- [ ] Every page route returns 200 (or a deliberate 404 for unknown paths): `/`, `/login`, `/docs`, `/status`, `/terms`, `/privacy`, `/dashboard`, `/reports`, `/projects`, `/assets`, `/members`, `/analytics`, `/notifications`, `/search`, `/settings`, `/profile`, `/api-center`, `/audit`, `/onboarding`, `/denied`, `/editor`, `/overview`, `/kanban`, `/queue`, `/timeline`, `/graph`, `/export`, `/rules`, `/project-settings`, `/empty`, `/auth/callback`.
+- [ ] Bad-token routes don't crash: `/invite/<bad>`, `/share/<bad>` render their not-found UI.
+- [ ] Security headers on `/`: `x-content-type-options: nosniff`, `x-frame-options: SAMEORIGIN`, `referrer-policy` present.
+- [ ] Static essentials 200: `/robots.txt`, `/sitemap.xml`, `/humans.txt`, `/manifest.webmanifest`, `/favicon.svg`, `/.well-known/security.txt`.
+- [ ] Every JS/CSS asset referenced by `/` returns 200 (no stale/dead chunks).
+- [ ] APIs: `/api/public/health` 200 with services payload · `/api/public/health-history` 200 · `/api/openapi.json` 200 with ≥40 paths (OpenAPI 3.1) · `/api/public/stats` 200 · `/api/public/projects` 200 (empty list when DB down — never 500) · `/api/public/projects/<bad>` 404 · `/api/public/share/<bad>` 404 · `/api/state` and `/api/me` without auth → 401.
+
+## 3. Redirects
+
+Automated (status codes) above, plus **[browser]** manual checks:
+
+- [ ] Signed-out visit to any app page → lands on `/login` with `next` preserved; after sign-in returns to `next`.
+- [ ] `defaultPage` preference honored once per session; un-onboarded user forced to `/onboarding`, completed → dashboard.
+- [ ] OAuth/magic-link return (`/auth/callback`) lands on dashboard (or onboarding), never a blank/stuck page; callback errors show the retry screen with a working back-to-sign-in.
+- [ ] Kebab menu and in-page links: every item navigates to a real page (backed by the automated nav-integrity check), menu closes on navigation, outside click, and Escape.
+- [ ] No redirect loops: refresh every page in §2 signed-in — stable URL, no bouncing.
+
+## 4. Buttons & interactions **[browser]**
+
+- [ ] Login page: provider buttons, "Email me a code", "Email me a sign-in link", verify-code — every failure shows an inline error and the button re-enables (busy state always resets; nothing throws uncaught).
+- [ ] **Continue as guest is always reachable** — account-load errors (`bootError`) must never hide it (inline warning only). Regression: the old Retry-screen trap.
+- [ ] Boot can never hang: with Supabase unreachable/unconfigured, the app still reaches login/guest within ~3s (getSession timeout + stub client).
+- [ ] Header: search (Enter → search page with query), Inbox badge counts, kebab grouped menu (Workspace/Team/Account) with correct active highlight, avatar menu (Profile/Sign out).
+- [ ] Dashboard controls: project filter + Day/Week/Month/Year period toggle update charts/KPIs; Export CSV downloads; New report opens editor.
+- [ ] Every mutating button (save, delete, status change, key create/revoke, webhook test, backup run) shows success/error feedback — no silent no-ops.
+
+## 5. Guest end-to-end (`scripts/qa-guest.mjs` — 30 steps)
+
+- [ ] Guest account creation returns a `GUEST-…` ID; session persists and resumes with data intact.
+- [ ] `/api/me` flags `isGuest`; onboarding PATCH sticks.
+- [ ] Project create → membership + prefix in state; asset create; report create with all required fields → `MTG-0001`-style ref.
+- [ ] Report visible in state; comment posts and appears; reaction toggles on the real comment.
+- [ ] Assign + status PATCH succeed; share link created and **publicly fetchable by token**; API key created (secret shown once, masked in state); webhook created (test returns the guest-mode explanation, not a crash).
+- [ ] Project audit has entries; clone appears in state; assets CSV import (`{text}`) creates rows; `/api/openapi.json` guest = same 43-path spec; login history, notifications read-all, compliance pack all respond.
+- [ ] Guest erase wipes the session completely.
+
+## 6. Nav integrity (automated in `qa-check.mjs`)
+
+- [ ] Every `go="…"` / `nav('…')` target in `src/mitigo/**` maps to a real route file in `src/routes/` (catches dead menu items before users do).
+- [ ] **[browser]** Kebab menu lists every section exactly once, grouped (Workspace / Team / Account / Guide), and the active section is highlighted.
+
+## 7. Dashboard & visuals **[browser]**
+
+- [ ] Order: KPIs → trend chart + severity donut → severity bar chart + SLA donut → attention queues → risk breakdown → recent → activity. Charts first, text after.
+- [ ] All charts render **with data and with zero data** (empty states read well, no NaN/undefined, no layout blowouts).
+- [ ] Analytics severity bars render one colored bar per severity (regression: only-first-bar-styled bug).
+- [ ] Mobile 375px: header collapses to logo/search/inbox/⋯/avatar (no wrapping button strip); cards stack; no horizontal scroll.
+- [ ] Dark and Light themes both legible; announcement bar dismiss persists.
+
+## 8. Regression watchlist (past bugs — re-verify when touching related code)
+
+- [ ] Rules PATCH: new `integrations` values must win over saved ones (spread order).
+- [ ] Public endpoints degrade to empty/zero payloads when the DB is unavailable — never 500 (stats/projects/share/health-history).
+- [ ] Unconfigured Supabase (missing `VITE_SUPABASE_*`) boots into guest mode via the stub client — never throws at boot.
+- [ ] `bootError` never hides guest controls on the login page and never traps a guest session in AppGate.
+- [ ] OpenAPI builder: path count ≥ 40 (method-keyed overwrite bug).
+- [ ] CodeQL upload is conditional on public visibility (private repo runs must pass).
+- [ ] Guest/server parity: new server routes either exist in `guest.js` or are state-based by design (report/key lists come from `/api/state`).
+
+## 9. Sign-off
+
+| Date | Commit | Checker | npm test | Build | qa-guest | qa-check (HTTP+nav) | Browser spot-check | Notes |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-30 | `a8ceda1` (pre-merge main `5a3e545`) | assent | 116/116 ✅ | docker ✅ | 30/30 ✅ | 0 failures ✅ (34 routes, headers, statics, assets, APIs, nav targets) | preview restarted; browser items pending human pass | Full workflow executed on current main after PR #28 |
