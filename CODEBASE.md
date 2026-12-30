@@ -1,6 +1,6 @@
 # Mitigo codebase map
 
-Last updated: 2026-12-30 (encryption v2 scrypt; report watchers; API-key last-used audit; bulk triage + queue filters + workload card; earlier: status page, EPSS, webhook formats, imports, magic link, PWA manifest).
+Last updated: 2026-12-30 (encryption v2; watchers; key last-used; bulk triage; webhook HMAC signing; comment reactions; executive summary; home-project pref; todo.md sections 10-15 future roadmap).
 
 ## What this repo contains
 
@@ -38,7 +38,7 @@ A TanStack Start (SSR React) application for security finding management, plus a
 | `ui.jsx`, `ui2.jsx`, `advanced.jsx` | design-system primitives, cards, modals, charts |
 | `pages/*.jsx` | route pages: landing (`Auth.jsx`), dashboard, work/reports (with findings import), project admin, people, settings, templates, audit, notifications, docs viewer, exports, API center, tracker, terms/privacy, public status (`Status.jsx` at `/status`) |
 | `docs-content-a..e.js` | the 130-topic in-app guide data rendered to `/docs` |
-| `access.js`, `permissions.jsx`, `roles.js`, `lifecycle.js`, `workflow.jsx`, `details.js`, `files.js`, `rules.jsx`, `markdown.js`, `cvss.js`, `connectors.js`, `structured.jsx`, `importers.js`, `webhook-format.js` | shared pure logic, permissions, Markdown/CVSS/CVE helpers, SARIF/CSV importers, webhook payload formats (Slack/Teams/Discord/generic) |
+| `access.js`, `permissions.jsx`, `roles.js`, `lifecycle.js`, `workflow.jsx`, `details.js`, `files.js`, `rules.jsx`, `markdown.js`, `cvss.js`, `connectors.js`, `structured.jsx`, `importers.js`, `webhook-format.js`, `reactions.js` | shared pure logic, permissions, Markdown/CVSS/CVE helpers, SARIF/CSV importers, webhook payload formats (Slack/Teams/Discord/generic), comment reactions |
 | `netguard.js` | SSRF validation for webhook/backup outbound URLs |
 | `crypto.server.js` | server-only field encryption: scrypt-derived AES-256-GCM v2 ciphertexts + legacy decrypt, key-strength checks |
 | `audit.jsx` | audit log page helpers |
@@ -54,6 +54,7 @@ Single Nitro server handler behind `/api/*` (registered in `src/routes/api/$.ts`
 - Health: `GET /api/health` (auth), `GET /api/public/health` (feeds the public `/status` page), `GET /api/public/stats`, `GET /api/public/cve/:id` (OSV + KEV + EPSS); per-isolate rate limits; `private, no-store` cache headers
 - Webhooks: format-aware payloads (generic/Slack/Teams/Discord) with bounded retry/backoff on delivery
 - Watchers: `report_watchers` follow notifications on comment/status change; API keys track throttled `last_used_at`
+- Webhook signing: optional per-webhook secret (encrypted at rest), `X-Mitigo-Signature` HMAC-SHA256 header on deliveries + tests
 
 ## Routes (`src/routes`)
 
@@ -75,9 +76,9 @@ Supabase Postgres schema in `drizzle/schema.ts` + `supabase/migrations` (profile
 
 ## Tests
 
-Vitest suite in `src/test/` (81 tests): markdown, cvss, access, netguard, docs content, connector/cve (+EPSS), audit, reports helpers, structured data, rules, workflow, webhook formats, SARIF/CSV importers, crypto v2, workload. Run `npm test`.
+Vitest suite in `src/test/` (91 tests): markdown, cvss, access, netguard, docs content, connector/cve (+EPSS), audit, reports helpers, structured data, rules, workflow, webhook formats + HMAC, SARIF/CSV importers, crypto v2, workload, executive summary, reactions, home destination. Run `npm test`.
 
-Migrations in `drizzle/migrations/`: 0002 webhook format, 0003 report watchers, 0004 api-key last-used (apply in order on existing databases).
+Migrations in `drizzle/migrations/`: 0002 webhook format, 0003 report watchers, 0004 api-key last-used, 0005 comment reactions, 0006 webhook signing secret (apply in order on existing databases).
 
 ## Deployment
 

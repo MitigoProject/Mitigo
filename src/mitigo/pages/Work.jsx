@@ -1,5 +1,6 @@
 import { downloadFile, api } from '../api.js'
 import { parseImportFile } from '../importers.js'
+import { reactionSummary } from '../reactions.js'
 import { DownloadBar } from '../download.jsx'
 import { CvssCalculator } from '../cvss-calculator.jsx'
 import React, { useMemo, useState } from 'react'
@@ -665,6 +666,12 @@ function ReportView({ param }) {
               <div className={'msg' + (c.who === ctx.user.id ? ' me' : '')} key={c.id}>
                 <div className="who">{ctx.userByName(c.who).name} · {new Date(c.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</div>
                 <Markdown text={c.text} />
+                <div className="row" style={{ marginTop: 4 }}>
+                  {reactionSummary(c.reactions, ctx.user.id).map(x => (
+                    <button key={x.emoji} type="button" className={'p' + (x.byMe ? ' on' : '')} onClick={() => ctx.reactToComment(r, c.id, x.emoji)}>{x.emoji} {x.count}</button>
+                  ))}
+                  <button type="button" className="p" title="React with thumbs up" onClick={() => ctx.reactToComment(r, c.id, '👍')}>+ 👍</button>
+                </div>
               </div>
             ))}
           </div>

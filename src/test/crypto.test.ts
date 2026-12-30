@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import {
   decryptText,
   encryptText,
+  hmacSha256Hex,
   isLegacyCiphertext,
   passphraseStrength,
 } from "@/mitigo/crypto.server.js";
@@ -55,5 +56,19 @@ describe("passphrase strength", () => {
     expect(passphraseStrength("a".repeat(40))).toMatchObject({ ok: true, strong: false });
     expect(passphraseStrength("0123456789abcdef".repeat(4))).toMatchObject({ length: 64, ok: true, strong: true });
     expect(passphraseStrength("")).toMatchObject({ ok: false });
+  });
+});
+
+describe("webhook HMAC signing", () => {
+  it("produces the well-known HMAC-SHA256 test vector", () => {
+    // key="key", msg="The quick brown fox jumps over the lazy dog"
+    expect(hmacSha256Hex("key", "The quick brown fox jumps over the lazy dog"))
+      .toBe("f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8");
+  });
+
+  it("differs per secret and per message", () => {
+    const a = hmacSha256Hex("secret-one", "{}");
+    expect(hmacSha256Hex("secret-two", "{}")).not.toBe(a);
+    expect(hmacSha256Hex("secret-one", '{"x":1}')).not.toBe(a);
   });
 });

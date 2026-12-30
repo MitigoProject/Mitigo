@@ -190,3 +190,15 @@ On phones the in-app header no longer hides anything: the nav wraps onto its own
 **Bulk triage (PM/Security Lead/QA)**: the Reports table gained row checkboxes and a bulk bar (assign-to + set-severity applied through the existing per-report assign/severity endpoints, capped by the same permission gates, with an ok/failed summary). Status transitions stay single-report because lifecycle gates (evidence, retest, commit) are per-finding by design.
 
 **Queue filters + workload (Developer/QA/PM)**: Reports gained an Assignee filter with Assigned-to-me / Reported-by-me shortcuts and per-member options. The project Overview gained a severity-weighted workload-by-assignee card (`workloadByAssignee` in tracker-data.js, unit-tested), excluding closed/draft findings.
+
+## 12. Webhook signing, comment reactions, executive summary, home project
+
+**Webhook HMAC signing (advanced integrations)**: webhooks may carry an optional signing secret, stored encrypted (`signing_secret_enc`, migration 0006) and never returned in state (only `hasSigningSecret`). Deliveries (including the Test button) add `X-Mitigo-Signature: sha256=<hmac>` computed over the exact JSON body with the shared `hmacSha256Hex` helper in crypto.server.js (test-vector pinned). Receivers verify with their framework's standard HMAC check.
+
+**Comment reactions (collaboration)**: migration 0005 adds `comments.reactions` (jsonb `[{userId, emoji}]`). Pure logic in `src/mitigo/reactions.js` (allowlist of four emojis, toggle semantics, summary with counts/byMe), endpoint `POST /api/reports/:ref/comments/:cid/react` gated by the comment permission, chips rendered under each comment with a quick-add button. Unit-tested.
+
+**Executive summary (reporting)**: `executiveSummary(reports, rulesFor)` in metrics.js returns open count, per-severity open split, mean time to close (DONE-set reports with closedAt), new/closed in the last 30 days, SLA overdue count (via the same `slaDaysLeft` the UI badge uses) and top-5 assets by open count. The Dashboard's Risk breakdown section renders it as a board-readable card respecting the dashboard project filter. Unit-tested.
+
+**Default home project (user settings)**: `prefs.homeProjectId` honored after sign-in via `homeDestination(prefs, projectIds, next)` in auth-ui.jsx (exported + tested): explicit safe `next` wins, then the chosen project overview if it still exists for the user, else the dashboard. Set it in Settings > "On sign-in, open".
+
+**todo.md** gained sections 10-15: reporting features, collaboration, project advanced settings, user settings, major people-helpful features, and security hardeners, with shipped items from this round ticked.

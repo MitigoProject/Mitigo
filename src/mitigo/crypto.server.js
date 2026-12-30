@@ -57,3 +57,7 @@ export function decryptText(blob, passphrase) {
   d.setAuthTag(Buffer.from(tagB64 || '', 'base64'))
   return Buffer.concat([d.update(Buffer.from(ctB64 || '', 'base64')), d.final()]).toString('utf8')
 }
+
+export function hmacSha256Hex(secret, message) {
+  return crypto.createHmac('sha256', String(secret)).update(String(message)).digest('hex')
+}
