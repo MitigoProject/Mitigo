@@ -1,6 +1,6 @@
 // Connectors to free public vulnerability APIs (used server-side via
 // /api/connectors/* so the browser never calls them directly):
-//   - OSV (api.osv.dev): CVE/GHSA details — summary, CVSS, CWE, references
+//   - OSV (api.osv.dev): CVE/GHSA details - summary, CVSS, CWE, references
 //   - NVD (services.nvd.nist.gov): recently modified CVEs (no key needed)
 //   - CISA KEV catalog: whether a CVE is known-exploited in the wild
 // This module is pure mapping/validation (testable in src/test/connectors.test.ts);
@@ -39,7 +39,7 @@ export function mapOsvVuln(v) {
     const versions = (a.versions || []).slice(0, 4)
     const ranges = (a.ranges || []).flatMap(r => (r.events || []).map(e =>
       Object.entries(e).map(([k, val]) => `${k}: ${val}`).join(' '))).slice(0, 3)
-    return [pkg, versions.length ? `versions ${versions.join(', ')}` : '', ...ranges].filter(Boolean).join(' — ')
+    return [pkg, versions.length ? `versions ${versions.join(', ')}` : '', ...ranges].filter(Boolean).join(' - ')
   }).filter(Boolean)
   return {
     id: String(v.id || ''),

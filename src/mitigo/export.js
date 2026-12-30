@@ -286,7 +286,7 @@ export async function buildFile(format, bundle, fetchFile) {
     projects: bundle.projects.map(p => ({ name: p.name, findings: p.findings.length, assets: p.assets.length, members: p.members.length, auditEntries: p.audit.length })),
     note: 'Asset credential notes, invite tokens and API key secrets are excluded from every file in this archive.'
   }, null, 2))
-  files['README.txt'] = strToU8(`Mitigo export — ${bundle.title}\nGenerated ${bundle.generatedAt}${bundle.generatedBy ? ` by ${bundle.generatedBy.name} <${bundle.generatedBy.email}>` : ''}\n\nContents:\n- report.* — the report in every format (PDF, Excel, Word, CSV, JSON, XML, HTML, Markdown)\n- attachments/ — every finding attachment, by project and finding\n- logs/audit-log.json and .csv — the audit log\n- backup/state.json — complete snapshot of the data loaded for the exporting user (secrets redacted)\n- manifest.json — what is in here and per-project counts\n\nAsset credential notes, invite tokens and API key secrets are never included.\n`)
+  files['README.txt'] = strToU8(`Mitigo export - ${bundle.title}\nGenerated ${bundle.generatedAt}${bundle.generatedBy ? ` by ${bundle.generatedBy.name} <${bundle.generatedBy.email}>` : ''}\n\nContents:\n- report.* - the report in every format (PDF, Excel, Word, CSV, JSON, XML, HTML, Markdown)\n- attachments/ - every finding attachment, by project and finding\n- logs/audit-log.json and .csv - the audit log\n- backup/state.json - complete snapshot of the data loaded for the exporting user (secrets redacted)\n- manifest.json - what is in here and per-project counts\n\nAsset credential notes, invite tokens and API key secrets are never included.\n`)
   return zipSync(files)
 }
 

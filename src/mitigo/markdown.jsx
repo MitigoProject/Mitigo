@@ -6,7 +6,7 @@ import { renderMarkdown } from './markdown.js'
 
 export function Markdown({ text, className = '' }) {
   const html = useMemo(() => renderMarkdown(text || ''), [text])
-  if (!String(text || '').trim()) return <p className="m">—</p>
+  if (!String(text || '').trim()) return <p className="m">-</p>
   return <div className={'md ' + className} dangerouslySetInnerHTML={{ __html: html }} />
 }
 

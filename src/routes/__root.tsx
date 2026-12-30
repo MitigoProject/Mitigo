@@ -56,9 +56,9 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Mitigo — Vulnerability Tracker" },
+      { title: "Mitigo | Vulnerability Tracker" },
       { name: "description", content: "Track every vulnerability from report to closure." },
-      { property: "og:title", content: "Mitigo — Vulnerability Tracker" },
+      { property: "og:title", content: "Mitigo | Vulnerability Tracker" },
       { property: "og:description", content: "Track every vulnerability from report to closure." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

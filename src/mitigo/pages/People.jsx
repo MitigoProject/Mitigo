@@ -52,7 +52,7 @@ export function Members({ param }) {
               ]
             })} />
           <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-            Suspended members keep their history but cannot sign in to this project. The last Owner cannot be suspended, demoted or removed — transfer ownership first (Project settings).
+            Suspended members keep their history but cannot sign in to this project. The last Owner cannot be suspended, demoted or removed - transfer ownership first (Project settings).
           </p>
         </Card>
         <Card title="Invite member">
@@ -62,7 +62,7 @@ export function Members({ param }) {
             <Btn kind="pri" onClick={() => { ctx.inviteMember(pid, email, role); setEmail('') }}>Create invite</Btn>
             <Btn onClick={() => ctx.copyInviteLink(pid, email)}>Copy link for last invite</Btn>
           </div>
-          <TA label="Or invite several people at once — one email per line, same role as above" value={bulk} onChange={setBulk} placeholder={'ana@company.com\nben@company.com'} />
+          <TA label="Or invite several people at once - one email per line, same role as above" value={bulk} onChange={setBulk} placeholder={'ana@company.com\nben@company.com'} />
           <Btn onClick={async () => {
             const list = [...new Set(bulk.split(/[\s,;]+/).map(e => e.trim().toLowerCase()).filter(e => e.includes('@')))]
             if (!list.length) return ctx.say('Paste at least one email address', true)
@@ -70,7 +70,7 @@ export function Members({ param }) {
             setBulk('')
           }}>Invite everyone in the box</Btn>
           <p className="m" style={{ marginTop: 8, fontSize: 12 }}>
-            Invites expire in 7 days. The invitee signs up/signs in with that email and opens the link (no SMTP in this deployment — share the link directly).
+            Invites expire in 7 days. The invitee signs up/signs in with that email and opens the link (no SMTP in this deployment - share the link directly).
           </p>
           {!!pending.length && (
             <>
@@ -89,13 +89,13 @@ export function Members({ param }) {
             {PERMS.map(p => <ChkOne key={p} label={PERM_LABELS[p]} checked={rp.includes(p)} onChange={on => setRp(rp.includes(p) ? rp.filter(x => x !== p) : [...rp, p])} />)}
           </div>
           <Btn kind="pri" onClick={() => { ctx.createCustomRole(pid, { name: rn, perms: rp }); setRn(''); setRp(['view']) }}>Save role</Btn>
-          <p className="m" style={{ marginTop: 8, fontSize: 12 }}>Custom roles must include “View project” and can only grant the permissions listed here — the server enforces the same list on every request.</p>
+          <p className="m" style={{ marginTop: 8, fontSize: 12 }}>Custom roles must include “View project” and can only grant the permissions listed here - the server enforces the same list on every request.</p>
           {customRoles.map(cr => <CustomRoleEditor key={cr.id} pid={pid} role={cr} />)}
         </Card>
         <Card title="Built-in roles and permissions" className="wide">
           <Table cols={['Permission', ...BUILTIN_ROLES.map(r => r.name)]}
-            rows={PERMS.map(p => [PERM_LABELS[p], ...BUILTIN_ROLES.map(r => r.perms.includes(p) ? '✓' : '—')])} />
-          <List items={BUILTIN_ROLES.map(r => `${r.name} — ${ROLE_DESCS[r.name]}`)} />
+            rows={PERMS.map(p => [PERM_LABELS[p], ...BUILTIN_ROLES.map(r => r.perms.includes(p) ? '✓' : '-')])} />
+          <List items={BUILTIN_ROLES.map(r => `${r.name} - ${ROLE_DESCS[r.name]}`)} />
           <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
             New built-ins: Security Lead (triage and approvals), QA / Retester (verifies fixes), DevOps (integrations and backups),
             Auditor (read-only with the full log) and Client (follows findings and exports).
@@ -189,7 +189,7 @@ export function Rules({ param }) {
           </div>
           <Sel label="Who can approve closure" value={rules.approveBy} onChange={set('approveBy')} options={['Project Manager', 'Owner', 'Pentester']} />
         </Card>
-        <Card title="Advanced — limits and integrations">
+        <Card title="Advanced - limits and integrations">
           <F label="Max attachment size in MB (0 = 2 MB)" type="number" value={rules.maxFileSizeMb ?? 2} onChange={v => setRules(o => ({ ...o, maxFileSizeMb: Number(v) || 0 }))} />
           <F label="Max attachments per finding (0 = 10)" type="number" value={rules.maxFilesPerReport ?? 10} onChange={v => setRules(o => ({ ...o, maxFilesPerReport: Number(v) || 0 }))} />
           <F label="Retention guidance in days (0 = keep everything)" type="number" value={rules.retentionDays ?? 0} onChange={v => setRules(o => ({ ...o, retentionDays: Number(v) || 0 }))} />
@@ -228,7 +228,7 @@ export function Rules({ param }) {
 function DeepWorkflowCard({ rules, setRules }) {
   const set = (k) => (v) => setRules(o => ({ ...o, [k]: v }))
   return (
-    <Card title="Advanced workflow — deep customisation">
+    <Card title="Advanced workflow - deep customisation">
       <div style={{ display: 'grid', gap: 6, marginBottom: 12 }}>
         <ChkOne label="SLA deadlines count business days only (skip weekends)" checked={!!rules.businessDaysSla} onChange={set('businessDaysSla')} />
         <ChkOne label="Require an assignee before a finding can be marked Fixed" checked={!!rules.requireAssigneeBeforeFix} onChange={set('requireAssigneeBeforeFix')} />
@@ -281,7 +281,7 @@ function CustomFieldsCard({ rules, setRules }) {
       {type === 'select' && <F label="Options (comma separated)" value={options} onChange={setOptions} placeholder="Low, Medium, High" />}
       <ChkOne label="Required at submission" checked={required} onChange={setRequired} />
       <Btn kind="pri" onClick={add}>Add field</Btn>
-      <p className="m" style={{ fontSize: 12, marginTop: 8 }}>Remember to press “Save project settings” below — field keys are generated from the label and never change afterwards.</p>
+      <p className="m" style={{ fontSize: 12, marginTop: 8 }}>Remember to press “Save project settings” below - field keys are generated from the label and never change afterwards.</p>
     </Card>
   )
 }
@@ -326,9 +326,9 @@ export function Queue({ param }) {
       <Head title="Retest and approvals" actions={<Btn onClick={() => ctx.nav('reports/' + pid)}>Reports</Btn>} />
       <Grid>
         <Card title="Revalidation requests" className="wide">
-          {revalQ.length === 0 ? <p className="m">Queue is clear — nothing waiting for retest.</p> :
+          {revalQ.length === 0 ? <p className="m">Queue is clear - nothing waiting for retest.</p> :
             <Table cols={['Report', 'Title', 'Requested by', 'Reason', 'Waiting']}
-              rows={revalQ.map(r => [refCell(r), r.title, ctx.userByName(r.reval?.by || r.assigneeId).name, r.reval?.reason || '—', <TimeAgo key="t" iso={r.reval?.at || r.history.at(-1)?.at} />])}
+              rows={revalQ.map(r => [refCell(r), r.title, ctx.userByName(r.reval?.by || r.assigneeId).name, r.reval?.reason || '-', <TimeAgo key="t" iso={r.reval?.at || r.history.at(-1)?.at} />])}
               onRow={(x) => ctx.nav('report/' + x[0].props['data-id'])} />}
         </Card>
         <Card title="Closure approvals" className="wide">
@@ -341,7 +341,7 @@ export function Queue({ param }) {
     </>
   )
 }
-const TimeAgo = ({ iso }) => <span className="m">{iso ? Math.max(1, Math.round((Date.now() - new Date(iso)) / 36e5)) + ' hours ago' : '—'}</span>
+const TimeAgo = ({ iso }) => <span className="m">{iso ? Math.max(1, Math.round((Date.now() - new Date(iso)) / 36e5)) + ' hours ago' : '-'}</span>
 
 export function Export({ param }) {
   const ctx = useApp()
@@ -378,11 +378,11 @@ export function Export({ param }) {
         </Card>
         <Card title="Everything in the ZIP">
           <List items={[
-            'report.* — this report in PDF, Excel, Word, CSV, JSON, XML, HTML and Markdown',
-            'attachments/ — every finding file, organised by project and finding',
-            'logs/audit-log.json + .csv — the full audit log',
-            'backup/state.json — complete snapshot (members, rules, roles, invites, notifications, key/webhook metadata)',
-            'manifest.json + README.txt — contents and counts',
+            'report.* - this report in PDF, Excel, Word, CSV, JSON, XML, HTML and Markdown',
+            'attachments/ - every finding file, organised by project and finding',
+            'logs/audit-log.json + .csv - the full audit log',
+            'backup/state.json - complete snapshot (members, rules, roles, invites, notifications, key/webhook metadata)',
+            'manifest.json + README.txt - contents and counts',
             'Asset credential notes and secrets are never included'
           ]} />
           <p className="m" style={{ fontSize: 12, marginTop: 8 }}>Choose “Everything (.zip)” in the format picker above.</p>
@@ -429,9 +429,9 @@ export function Notifications() {
       <Head title="Notifications" actions={<Btn onClick={() => ctx.markAllRead()}>Mark all read</Btn>} />
       <Grid>
         <Card className="wide">
-          {mine.length === 0 ? <p className="m">Nothing here yet — activity on your projects will appear.</p> :
+          {mine.length === 0 ? <p className="m">Nothing here yet - activity on your projects will appear.</p> :
             <Table cols={['Event', 'Report', 'When', 'Read']}
-              rows={mine.map(n => [n.text, n.reportId ? (ctx.reports.find(r => r.id === n.reportId)?.refId || '—') : '—',
+              rows={mine.map(n => [n.text, n.reportId ? (ctx.reports.find(r => r.id === n.reportId)?.refId || '-') : '-',
                 <TimeAgo key="t" iso={n.at} />, n.read ? 'yes' : 'NEW'])}
               onRow={(x) => {
                 const n = mine[mine.findIndex(m => m.text === x[0])]
@@ -546,7 +546,7 @@ export function Settings() {
         </Card>
         <Card title="System">
           <List items={[
-            'Sign-in: Google, Microsoft or an emailed code — no passwords',
+            'Sign-in: Google, Microsoft or an emailed code - no passwords',
             'Data: Lovable Cloud database, credential notes encrypted with AES-256-GCM',
             'Live updates: chat, status changes and notifications appear at once',
             'All permissions and workflow rules enforced server-side'
@@ -567,15 +567,15 @@ export function Settings() {
         <Modal title="Mitigo REST API" onClose={() => setShowApi(false)}>
           <p className="m" style={{ marginBottom: 10 }}>All endpoints require your signed-in session as an <code>Authorization: Bearer</code> token.</p>
           <List items={[
-            'GET /api/state — everything visible to you',
-            'GET /api/me, PATCH /api/me — profile',
-            'POST /api/projects — create project',
-            'POST /api/projects/:pid/reports — create report (rules enforced)',
+            'GET /api/state - everything visible to you',
+            'GET /api/me, PATCH /api/me - profile',
+            'POST /api/projects - create project',
+            'POST /api/projects/:pid/reports - create report (rules enforced)',
             'POST /api/reports/:ref/fix · closure · revalidation · approve · reject · side',
             'POST /api/reports/:ref/comments · files, GET /api/files/:id',
-            'PATCH /api/projects/:pid/rules — PM rules',
-            'GET /api/audit — full audit log across your projects',
-            'GET/POST/PATCH/DELETE /api/me/connections · POST …/test · POST …/run — backup destinations (VPS/S3/WebDAV)',
+            'PATCH /api/projects/:pid/rules - PM rules',
+            'GET /api/audit - full audit log across your projects',
+            'GET/POST/PATCH/DELETE /api/me/connections · POST …/test · POST …/run - backup destinations (VPS/S3/WebDAV)',
             'API keys (mtg_…) work on the project endpoints above, scoped to their project',
             'Pages: /graph/:id (D3 finding graph) · /timeline/:id (D3 lifecycle timeline)'
           ]} />

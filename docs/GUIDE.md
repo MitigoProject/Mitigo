@@ -179,7 +179,7 @@ Roles and permissions live in one shared list, `src/mitigo/roles.js`, used by bo
 | --- | --- |
 | Owner | Everything, including deleting reports and transferring ownership |
 | Project Manager | Everything except deleting reports |
-| Security Lead | Triage, approvals, rules, settings, audit — no member admin |
+| Security Lead | Triage, approvals, rules, settings, audit - no member admin |
 | Pentester | Report, retest, assign, export |
 | QA / Retester | Verify fixes and record retest evidence |
 | Developer | Comment and move findings to Fixed |
@@ -197,19 +197,19 @@ Project administration (**Project settings**, `/project-settings/:id`, also link
 - SLA days plus an optional early warning (`slaWarnDays`, assignee + managers).
 - Auto-assign: asset owner, Project Manager, or manual; plus a default assignee for new findings.
 - Advanced limits: attachment size/count per finding (enforced on upload), retention guidance (stamped into exports/backups), switches that disable API keys or webhooks for the project.
-- Administration: engagement code, project timezone (validated), and **archive** — archived projects reject finding/asset changes but stay readable, exportable and backable-up; unarchive with one save.
+- Administration: engagement code, project timezone (validated), and **archive** - archived projects reject finding/asset changes but stay readable, exportable and backable-up; unarchive with one save.
 
 Member administration: bulk invites (one email per line), invite revocation, and suspend/reactivate (suspended members keep history but lose access).
 
 User settings (**Settings** page) now cover notification kinds (in-app, mentions, assignments, status changes, SLA; enforced server-side), quiet hours (everything except SLA alerts is held), density (compact/comfortable), date format, landing page, tracker default view, and default severity for new reports.
 
-Developer settings: project API keys (`mtg_…`) now work — they act as their creator with that creator's permissions, but only inside their own project, and never on account endpoints (`/api/state`, `/api/me`). Webhooks fire for real (status change, closure, report created, comment, SLA breach) with per-hook event selection and a Test button. Copyable curl examples and a session summary live in the Developer card. The audit log downloads in full (CSV/JSON) from any project's Audit page or `GET /api/audit`.
+Developer settings: project API keys (`mtg_…`) now work - they act as their creator with that creator's permissions, but only inside their own project, and never on account endpoints (`/api/state`, `/api/me`). Webhooks fire for real (status change, closure, report created, comment, SLA breach) with per-hook event selection and a Test button. Copyable curl examples and a session summary live in the Developer card. The audit log downloads in full (CSV/JSON) from any project's Audit page or `GET /api/audit`.
 
 ## 7. Backups to your own storage, tracker graphs and export everything
 
 ### Backup destinations (Settings → Backup destinations)
 
-Add where backups go — your VPS or anywhere else:
+Add where backups go - your VPS or anywhere else:
 
 | Type | Destination | How it is sent |
 | --- | --- | --- |
@@ -224,7 +224,7 @@ Backups run manually (**Back up now**), automatically after every `Download` if 
 A minimal VPS receiver (any static host with a PUT handler works; this one is Python):
 
 ```python
-# mitigo-receiver.py — pip install nothing; run behind your HTTPS reverse proxy
+# mitigo-receiver.py - pip install nothing; run behind your HTTPS reverse proxy
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import os
 class H(BaseHTTPRequestHandler):
@@ -244,17 +244,17 @@ Point the HTTPS destination at `https://your-vps.example/mitigo-backup` (via you
 
 From any project's Reports page (or the overview):
 
-- **Graph view** (`/graph/:id`) — findings as nodes linked to assets, people (reporter/assignee) and types; node size and colour encode severity. Drag, scroll-zoom, hover to highlight a neighbourhood, click a finding to open it. Filters for severity/status plus people/types/drafts toggles.
-- **Timeline view** (`/timeline/:id`) — Lifecycle: one bar per finding segmented by status over time, with a diamond at the SLA due date (red while overdue) and a today line; or Cumulative: reported vs closed over 180 days. The Analytics page has the cumulative chart too, and each finding page shows its own lifecycle bar.
+- **Graph view** (`/graph/:id`) - findings as nodes linked to assets, people (reporter/assignee) and types; node size and colour encode severity. Drag, scroll-zoom, hover to highlight a neighbourhood, click a finding to open it. Filters for severity/status plus people/types/drafts toggles.
+- **Timeline view** (`/timeline/:id`) - Lifecycle: one bar per finding segmented by status over time, with a diamond at the SLA due date (red while overdue) and a today line; or Cumulative: reported vs closed over 180 days. The Analytics page has the cumulative chart too, and each finding page shows its own lifecycle bar.
 - Data builders are pure functions in `src/mitigo/tracker-data.js` (tested); drawing is in `src/mitigo/tracker-viz.jsx`.
 
 ### Export everything
 
-The “Everything (.zip)” download now contains the report in all eight formats, all attachments, `logs/audit-log.json` + `.csv` (full audit, not just the newest 300), `backup/state.json` (the exporting user's complete loaded state — projects, members, rules, roles, invites, notifications, API-key/webhook metadata), plus `manifest.json` and a `README.txt`. The Excel/CSV/PDF/Word/HTML/Markdown formats gained Project rules, Custom roles, Invites, Notifications, API keys and Webhooks sheets/sections. **Settings → Export everything** downloads all of your exportable projects at once, and the full audit log on its own as CSV or JSON. Credential notes, invite tokens and key secrets are excluded from every format (covered by tests).
+The “Everything (.zip)” download now contains the report in all eight formats, all attachments, `logs/audit-log.json` + `.csv` (full audit, not just the newest 300), `backup/state.json` (the exporting user's complete loaded state - projects, members, rules, roles, invites, notifications, API-key/webhook metadata), plus `manifest.json` and a `README.txt`. The Excel/CSV/PDF/Word/HTML/Markdown formats gained Project rules, Custom roles, Invites, Notifications, API keys and Webhooks sheets/sections. **Settings → Export everything** downloads all of your exportable projects at once, and the full audit log on its own as CSV or JSON. Credential notes, invite tokens and key secrets are excluded from every format (covered by tests).
 
 ## 8. Markdown reports, CVE connectors, deep workflow and public pages
 
-**Markdown writing.** Description, Impact, Business impact, Steps and Remediation are written in Markdown with a Write/Preview toggle and insert helpers (heading, bold, list, code block, link). Rendering happens in `src/mitigo/markdown.js` — raw HTML is escaped, links are restricted to http(s)/mailto, and code fences/tables/lists render safely (tested in `src/test/markdown.test.ts`). Proof of concept stays literal text. Comments also render Markdown.
+**Markdown writing.** Description, Impact, Business impact, Steps and Remediation are written in Markdown with a Write/Preview toggle and insert helpers (heading, bold, list, code block, link). Rendering happens in `src/mitigo/markdown.js` - raw HTML is escaped, links are restricted to http(s)/mailto, and code fences/tables/lists render safely (tested in `src/test/markdown.test.ts`). Proof of concept stays literal text. Comments also render Markdown.
 
 **Detailed sections and custom fields.** The editor gained Affected versions, Business impact, a dedicated CVE & references section (multi-link references with an add-link form), and project-defined custom fields (text/textarea/number/select, optionally required) managed in **Project settings → Custom report fields**. Because the reports table has no generic JSON column, the server packs these into the description column inside a `<!--mitigo-details-->` block (`src/mitigo/details.js`) and `/api/state` hands them back parsed as `details`, so exports, backups and the tracker all see clean text. Custom field definitions and project templates live in `rules.data` (sanitized in `PATCH /rules`) and appear in the editor and in every export format.
 
@@ -262,30 +262,42 @@ The “Everything (.zip)” download now contains the report in all eight format
 
 **Connectors (free APIs, server-side).** `GET /api/connectors/cve/:id` returns the OSV record (summary, details, best CVSS, CWE, affected packages, references) plus a CISA KEV hit when that CVE is known-exploited (catalog cached 6 h in memory). `GET /api/connectors/latest` returns NVD CVEs modified in the last 7 days (no key; NVD rate-limits unauthenticated calls, hence the friendly retry copy). Hosts are fixed, CVE ids are validated (`/^CVE-\d{4}-\d{4,}$/i`), and the pure mappers live in `src/mitigo/connectors.js` with tests. In the editor, **Look up CVE** fills empty CWE/CVSS/description/affected-versions and appends references; in Settings, **Connectors** shows the same lookup plus the latest-CVE feed.
 
-**Deep workflow customisation** (Project settings → Advanced workflow, all server-enforced): business-day SLAs (weekends skipped everywhere — dashboard, tracker, alerts), require-assignee-before-Fixed, prevent self-approval, drafts on/off, comment notifications on/off, stale-Fixed reminders, plus the extended required-fields list (CVE, endpoint, references, CVSS, affected versions, custom fields).
+**Deep workflow customisation** (Project settings → Advanced workflow, all server-enforced): business-day SLAs (weekends skipped everywhere - dashboard, tracker, alerts), require-assignee-before-Fixed, prevent self-approval, drafts on/off, comment notifications on/off, stale-Fixed reminders, plus the extended required-fields list (CVE, endpoint, references, CVSS, affected versions, custom fields).
 
-**Public pages.** `/docs` is the in-app guide (roles matrix is generated from `roles.js`), `/terms` and `/privacy` are templates to replace with your organisation's adopted text — both say so on the page. The landing page now demos the D3 graph and timeline with sample data and links to all three; the app footer carries the same links.
+**Public pages.** `/docs` is the in-app guide (roles matrix is generated from `roles.js`), `/terms` and `/privacy` are templates to replace with your organisation's adopted text - both say so on the page. The landing page now demos the D3 graph and timeline with sample data and links to all three; the app footer carries the same links.
 
 ## 9. GitBook-style guide (/docs)
 
 `/docs` is now a full documentation site rendered by `src/mitigo/DocsGuide.jsx` over the content data in `src/mitigo/docs-content-a.js` … `docs-content-e.js`: **129 topics across 14 sections** (Getting started, Reports & writing, CVSS & scoring, CVE intelligence, Tracker views, Workflow, Roles & permissions, Project administration, Members & invites, Personal settings, Exports & backups, API/webhooks/developers, Troubleshooting & errors, Security & privacy).
 
-- **Layout** — collapsible left sidebar with every topic, centre article rendered through the safe Markdown renderer (`markdown.js`, heading ids injected for anchor links), right-hand "On this page" rail with scroll-spy, and previous/next cards across the flattened topic order. On narrow screens the sidebar becomes a toggleable panel and the rail hides.
-- **Search** — sidebar search (⌘K / Ctrl+K to focus) matches topic titles, section names and body text, ranked title-first, with a context snippet per result.
-- **Deep links** — the active topic lives in the URL hash (`/docs#permission-matrix`); the back button and `hashchange` keep the guide in sync. SSR renders the welcome topic and the mount effect applies the hash, avoiding hydration mismatches.
-- **External references** — the sidebar footer links NVD, OSV, the CISA KEV catalog, FIRST CVSS, OWASP and CVE.org, and the Security section's *External resources & references* topic lists them all in context. Connector topics explain rate limits and fallbacks.
-- **Troubleshooting** — a dedicated section decodes the errors users actually meet ("Sign in required", "Access denied", required fields, file-size limits, archived projects, invite failures, CVE/NVD/webhook failures, live-update lag), and the right rail's "Stuck?" box links straight to them.
-- **Generated content** — the permission-matrix topic is built from `roles.js` at import time (`matrixMd()` in `docs-content-c.js`), so it can never drift from what the server enforces.
-- **Guardrails** — `src/test/docs-content.test.ts` pins the 14 sections, ≥100 topics, unique URL-safe slugs, substantive bodies, the troubleshooting/external-resources/matrix topics, and that every body renders to safe HTML.
+- **Layout** - collapsible left sidebar with every topic, centre article rendered through the safe Markdown renderer (`markdown.js`, heading ids injected for anchor links), right-hand "On this page" rail with scroll-spy, and previous/next cards across the flattened topic order. On narrow screens the sidebar becomes a toggleable panel and the rail hides.
+- **Search** - sidebar search (⌘K / Ctrl+K to focus) matches topic titles, section names and body text, ranked title-first, with a context snippet per result.
+- **Deep links** - the active topic lives in the URL hash (`/docs#permission-matrix`); the back button and `hashchange` keep the guide in sync. SSR renders the welcome topic and the mount effect applies the hash, avoiding hydration mismatches.
+- **External references** - the sidebar footer links NVD, OSV, the CISA KEV catalog, FIRST CVSS, OWASP and CVE.org, and the Security section's *External resources & references* topic lists them all in context. Connector topics explain rate limits and fallbacks.
+- **Troubleshooting** - a dedicated section decodes the errors users actually meet ("Sign in required", "Access denied", required fields, file-size limits, archived projects, invite failures, CVE/NVD/webhook failures, live-update lag), and the right rail's "Stuck?" box links straight to them.
+- **Generated content** - the permission-matrix topic is built from `roles.js` at import time (`matrixMd()` in `docs-content-c.js`), so it can never drift from what the server enforces.
+- **Guardrails** - `src/test/docs-content.test.ts` pins the 14 sections, ≥100 topics, unique URL-safe slugs, substantive bodies, the troubleshooting/external-resources/matrix topics, and that every body renders to safe HTML.
 
-To add a topic: append `{ slug, title, body }` (Markdown, template literal — escape backticks) to the right section in the relevant `docs-content-*.js` file. It appears in the sidebar, search, welcome-topic index and prev/next chain automatically.
+To add a topic: append `{ slug, title, body }` (Markdown, template literal - escape backticks) to the right section in the relevant `docs-content-*.js` file. It appears in the sidebar, search, welcome-topic index and prev/next chain automatically.
 
 ## 10. Dashboard attention queue & clickable public links
 
-**Public navigation is real links now.** The landing hero ("Read the guide", "Create an account", "Sign in", "Open dashboard"), the landing cards, the guide's top bar and the Terms/Privacy "Guide" buttons render as `<a class="btnlink" href="/docs">` anchors (styled `.btnlink` in `styles.css`) instead of JS-driven `<button>`s — so they work before hydration, support right-click/open-in-new-tab, and can never silently do nothing.
+**Public navigation is real links now.** The landing hero ("Read the guide", "Create an account", "Sign in", "Open dashboard"), the landing cards, the guide's top bar and the Terms/Privacy "Guide" buttons render as `<a class="btnlink" href="/docs">` anchors (styled `.btnlink` in `styles.css`) instead of JS-driven `<button>`s - so they work before hydration, support right-click/open-in-new-tab, and can never silently do nothing.
 
-**Needs attention (dashboard, top).** `attentionQueues()` in `metrics.js` builds seven queues from the findings you can see — Overdue SLA, Due soon (inside each project's `slaWarnDays` window), Assigned to me, Unassigned, Awaiting revalidation, Awaiting closure approval, and Fixed-going-stale (past `staleFixedWarnDays`) — worst first, each row linking to its finding. The card headline counts *distinct* findings, and shows "All clear" when every queue is empty. The old "My assigned items and overdue SLA" table was removed as redundant with this.
+**Needs attention (dashboard, top).** `attentionQueues()` in `metrics.js` builds seven queues from the findings you can see - Overdue SLA, Due soon (inside each project's `slaWarnDays` window), Assigned to me, Unassigned, Awaiting revalidation, Awaiting closure approval, and Fixed-going-stale (past `staleFixedWarnDays`) - worst first, each row linking to its finding. The card headline counts *distinct* findings, and shows "All clear" when every queue is empty. The old "My assigned items and overdue SLA" table was removed as redundant with this.
 
 **Project filter & export.** The dashboard header gained a project selector (All projects / one project) that scopes KPIs, trends, charts, the attention queue, recent findings and team activity, plus **Export CSV** for the scoped set. KPI cards (Reported / Open / Overdue / Closed) are now real buttons that open the tracker.
 
 **Getting started.** New accounts see a dismissible three-step checklist (create a project → invite the team → file a finding, with a guide link); dismissal persists in `localStorage`. Empty donut/ageing cards now say so instead of drawing hollow charts, and Recent/Notifications/Audit cards gained "open tracker / view all / audit log" footer links so nothing dead-ends.
+
+## 11. Mobile cleanup, typography, community links and richer landing charts
+
+**No em or en dashes.** A repo-wide sweep replaced every em dash (552 including en dashes) in `src/`, `docs/` and `README.md`: page titles use `| Mitigo`, prose and labels use a spaced hyphen, numeric ranges use a plain hyphen, and empty-value placeholders use `-`. The connector affected-versions join string and its split in the backup UI moved together (`' - '`), so parsing still round-trips. `docs-content.test.ts` now asserts guide copy stays dash-clean.
+
+**Phones and small devices.** Under 640px the app header wraps to a horizontally scrollable nav row (search input hidden, it lives on the Reports page), cards tighten, the KPI grid goes two-up with smaller numerals, tables shrink, toasts span the screen, and the hero title drops to 31px. Under 820px form fields render at 16px so iOS Safari no longer zooms in on focus. The content grid uses `minmax(min(290px, 100%), 1fr)` so nothing overflows a 320px viewport.
+
+**Typography.** Headings carry more weight: global `h2` is 17px/600, card titles 16.5px/600, dashboard section titles 20px in text color. Landing copy uses `<strong>` for the load-bearing phrases and `<em>` for the softer emphasis, with `.land-feat` cards at 17px titles and roomier body text.
+
+**Community.** The landing page gained an **About Mitigo** section and three community cards: **Contribute** (Fork on GitHub, View repository), **Report an issue** (new issue form, browse issues, with a reminder not to paste secrets into public issues), and the guide/troubleshooting. The docs sidebar footer carries the same fork and issue links.
+
+**More landing charts.** The demo row now shows five live visuals from the sample findings: D3 graph, D3 lifecycle timeline, D3 cumulative reported-vs-closed, plus severity donut, SLA-health donut and findings-by-status bars (pure components from `charts.jsx`, computed from `DEMO_REPORTS`).

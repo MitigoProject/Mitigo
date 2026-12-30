@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Members } from "@/mitigo/pages/People.jsx";
 
 export const Route = createFileRoute("/_app/members/{-$id}")({
-  head: () => ({ meta: [{ title: "Members — Mitigo" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({ meta: [{ title: "Members | Mitigo" }, { name: "robots", content: "noindex" }] }),
   component: Page,
 });
 

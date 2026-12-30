@@ -3,7 +3,7 @@ import { Invite } from "@/mitigo/pages/Auth.jsx";
 
 export const Route = createFileRoute("/invite/$token")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Invite — Mitigo" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({ meta: [{ title: "Invite | Mitigo" }, { name: "robots", content: "noindex" }] }),
   component: Page,
 });
 

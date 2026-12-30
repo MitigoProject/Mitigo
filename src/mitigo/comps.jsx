@@ -106,7 +106,7 @@ export const Modal = ({ title, children, onClose }) => (
   </div>
 )
 export const Chart = ({ series, labels, height = 150, width = 300 }) => {
-  // series: [{name, color, values[], dashed?, area?}] — smoothed line chart like the reference
+  // series: [{name, color, values[], dashed?, area?}] - smoothed line chart like the reference
   const W = width, H = height, PAD = 10
   const all = series.flatMap(s => s.values)
   const max = Math.max(1, ...all)

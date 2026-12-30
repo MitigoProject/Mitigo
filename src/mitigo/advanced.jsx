@@ -1,7 +1,7 @@
 // Advanced settings cards, composed into the Settings page (People.jsx):
 // user preferences, backup destinations (VPS / S3 / WebDAV), developer tools
 // and the "export everything" panel. Built from the same comps as the rest
-// of the app — src/components/ui is untouched.
+// of the app - src/components/ui is untouched.
 import React, { useState } from 'react'
 import { useApp, fmtDate, SEVS } from './store.jsx'
 import { Card, Btn, F, TA, Sel, ChkOne, List } from './comps.jsx'
@@ -30,14 +30,14 @@ export function AdvancedUserCard() {
           <ChkOne label="Weekly digest (stored for the mailer you connect later)" checked={!!p.weeklyDigest} onChange={v => set({ weeklyDigest: v })} />
         </div>
         <hr className="sep" />
-        <ChkOne label="Quiet hours — hold everything except SLA alerts" checked={qh.enabled}
+        <ChkOne label="Quiet hours - hold everything except SLA alerts" checked={qh.enabled}
           onChange={v => { const next = { ...qh, enabled: v }; setQh(next); set({ quietHours: next }) }} />
         <div className="row">
           <F label="From" type="time" value={qh.start} onChange={v => setQh(o => ({ ...o, start: v }))} />
           <F label="To" type="time" value={qh.end} onChange={v => setQh(o => ({ ...o, end: v }))} />
           <Btn onClick={() => set({ quietHours: qh })}>Save quiet hours</Btn>
         </div>
-        <p className="m" style={{ fontSize: 12 }}>Notification preferences are enforced by the server — turned-off kinds are never created, quiet hours included.</p>
+        <p className="m" style={{ fontSize: 12 }}>Notification preferences are enforced by the server - turned-off kinds are never created, quiet hours included.</p>
       </Card>
       <Card title="Appearance and defaults">
         <Sel label="Density" value={p.density === 'compact' ? 'compact' : 'comfortable'} onChange={v => set({ density: v })}
@@ -57,9 +57,9 @@ export function AdvancedUserCard() {
 }
 
 const CONN_TYPES = [
-  ['https', 'HTTPS endpoint — your VPS or any server'],
-  ['s3', 'S3-compatible storage — AWS / MinIO / R2 / Backblaze'],
-  ['webdav', 'WebDAV folder — VPS, Nextcloud, rclone']
+  ['https', 'HTTPS endpoint - your VPS or any server'],
+  ['s3', 'S3-compatible storage - AWS / MinIO / R2 / Backblaze'],
+  ['webdav', 'WebDAV folder - VPS, Nextcloud, rclone']
 ]
 const destSummary = (c) => c.type === 's3'
   ? `${c.endpoint || 'AWS S3'} / ${c.bucket}${c.prefix ? ' / ' + c.prefix : ''}`
@@ -96,20 +96,20 @@ export function BackupConnectionsCard() {
   const editing = conns.find(c => c.id === editingId)
 
   return (
-    <Card title="Backup destinations — VPS, S3, WebDAV" className="wide">
+    <Card title="Backup destinations - VPS, S3, WebDAV" className="wide">
       <p className="m" style={{ marginBottom: 12, fontSize: 12.5 }}>
         Send a full backup (every project you can export: findings, comments, history, attachments,
         members, rules, invites, audit log and API-key/webhook metadata) straight to storage you control.
         Secrets are encrypted on the server and never shown again. Asset credential notes are excluded.
         CSV/JSON/XML reports can also be downloaded below under “Export everything”.
       </p>
-      {conns.length === 0 && <p className="m">No backup destinations yet — add your VPS below.</p>}
+      {conns.length === 0 && <p className="m">No backup destinations yet - add your VPS below.</p>}
       {conns.map(c => (
         <div key={c.id} style={{ borderBottom: '1px solid var(--line)', paddingBottom: 10, marginBottom: 10 }}>
-          <p><b>{c.name}</b> <span className="p">{CONN_TYPES.find(([v]) => v === c.type)?.[1].split(' — ')[0] || c.type}</span></p>
+          <p><b>{c.name}</b> <span className="p">{CONN_TYPES.find(([v]) => v === c.type)?.[1].split(' - ')[0] || c.type}</span></p>
           <p className="m" style={{ fontSize: 12.5 }}>{destSummary(c)}</p>
           <p className="m" style={{ fontSize: 12.5 }}>
-            {c.lastRunAt ? `Last backup ${new Date(c.lastRunAt).toLocaleString('en-GB')} — ${c.lastStatus || 'done'}` : 'Never run yet'}
+            {c.lastRunAt ? `Last backup ${new Date(c.lastRunAt).toLocaleString('en-GB')} - ${c.lastStatus || 'done'}` : 'Never run yet'}
             {c.lastError ? ` · ${c.lastError}` : ''}
             {c.autoOnExport ? ' · sends after every download' : ''}
             {c.hasPassphrase ? ' · payload passphrase-encrypted' : ''}
@@ -164,10 +164,10 @@ export function BackupConnectionsCard() {
         {editingId && <Btn onClick={() => { setEditingId(null); setForm(blank) }}>Cancel edit</Btn>}
       </div>
       <p className="m" style={{ fontSize: 12, marginTop: 10 }}>
-        HTTPS: any server that accepts a PUT works — a tiny script on your VPS is enough (see the guide).
+        HTTPS: any server that accepts a PUT works - a tiny script on your VPS is enough (see the guide).
         S3: works with AWS, MinIO on your VPS, Cloudflare R2 and Backblaze B2.
         WebDAV: Nextcloud, rclone serve, Apache/Nginx WebDAV modules.
-        With a payload passphrase the stored file is an encrypted envelope (scrypt + AES-256-GCM) — keep the passphrase with the backup.
+        With a payload passphrase the stored file is an encrypted envelope (scrypt + AES-256-GCM) - keep the passphrase with the backup.
       </p>
     </Card>
   )
@@ -219,7 +219,7 @@ export function ExportEverythingCard() {
   const ctx = useApp()
   const exportable = ctx.projects.filter(p => ctx.can('export', p.id)).map(p => p.id)
   return (
-    <Card title="Export everything — reports, attachments, logs" className="wide">
+    <Card title="Export everything - reports, attachments, logs" className="wide">
       <p className="m" style={{ marginBottom: 12, fontSize: 12.5 }}>
         The ZIP contains the report in every format (PDF, Excel, Word, CSV, JSON, XML, HTML, Markdown),
         all attachments, <b>logs/audit-log.json + .csv</b> (full audit, not just the last 300),
@@ -228,7 +228,7 @@ export function ExportEverythingCard() {
         Asset credential notes and secrets are never included.
       </p>
       {exportable.length === 0
-        ? <p className="m">Your roles do not include Export on any project — ask a Project Manager.</p>
+        ? <p className="m">Your roles do not include Export on any project - ask a Project Manager.</p>
         : <div className="row" style={{ marginBottom: 10 }}><DownloadBar projectIds={exportable} /></div>}
       <div className="row">
         <Btn onClick={() => ctx.exportAuditLog(null, 'csv')}>Full audit log (CSV)</Btn>
@@ -237,7 +237,7 @@ export function ExportEverythingCard() {
       </div>
       <p className="m" style={{ fontSize: 12, marginTop: 10 }}>
         Prefer storage you control? Add a backup destination above (VPS HTTPS endpoint, S3-compatible
-        bucket or WebDAV) and backups land there — manually, or automatically after every download.
+        bucket or WebDAV) and backups land there - manually, or automatically after every download.
       </p>
     </Card>
   )

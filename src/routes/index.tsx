@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { Landing } from "@/mitigo/pages/Auth.jsx";
 
-const title = "Mitigo — Vulnerability Tracker";
+const title = "Mitigo | Vulnerability Tracker";
 const description = "Track every vulnerability from report to closure.";
 
 export const Route = createFileRoute("/")({

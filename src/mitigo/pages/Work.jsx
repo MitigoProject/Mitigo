@@ -31,7 +31,7 @@ export function Projects() {
     <>
       <Head title="Projects" actions={exportable.length > 0 && <><span className="m">All projects:</span><DownloadBar projectIds={exportable} /></>} />
       {ctx.projects.length === 0
-        ? <Empty title="No projects yet" note="Create your first project — you become its Project Manager. Or open an invite link you received." />
+        ? <Empty title="No projects yet" note="Create your first project - you become its Project Manager. Or open an invite link you received." />
         : <Grid>
           {ctx.projects.map(p => {
             const open = ctx.reportsIn(p.id).filter(r => !['Closed', 'Risk Accepted', 'Duplicate', 'False Positive', 'Draft'].includes(r.status)).length
@@ -95,7 +95,7 @@ export function Overview({ param }) {
           <p>{members.length} members, {ctx.assetsIn(pid).length} assets</p>
         </Card>
         <Card title="Latest findings" className="wide">
-          {reports.length === 0 ? <p className="m">No findings yet — file the first report.</p> :
+          {reports.length === 0 ? <p className="m">No findings yet - file the first report.</p> :
             <Table cols={['ID', 'Title', 'Severity', 'Status', 'Assignee', 'SLA']}
               rows={[...reports].sort((a, b) => b.seq - a.seq).slice(0, 8).map(r => [
                 refCell(r), r.title, <SevPill key="s" sev={r.severity} />, <StPill key="st" status={r.status} />,
@@ -162,7 +162,7 @@ function AssetsView({ param }) {
                 ))}
               </React.Fragment>
             ))}
-            {tree.length === 0 && <p className="m">No folders yet — create your first asset folder.</p>}
+            {tree.length === 0 && <p className="m">No folders yet - create your first asset folder.</p>}
           </div>
         </Card>
         <Card title={sel ? 'Asset information: ' + sel.name : selId === 'new' ? 'New asset folder' : 'Asset information'}>
@@ -363,7 +363,7 @@ function EditorView({ param }) {
     const newRefs = (vuln.references || []).slice(0, 5).map(r => r.url).filter(u => u && !next.refs.includes(u))
     if (newRefs.length) { next.refs = [next.refs.trim(), ...newRefs].filter(Boolean).join('\n'); filled.push('references') }
     setF(next)
-    ctx.say(filled.length ? `Filled from ${vuln.id}: ${filled.join(', ')}${kev ? ' — ⚠ known exploited (CISA KEV)' : ''}` : `${vuln.id} looked up — nothing left empty to fill`, !!kev)
+    ctx.say(filled.length ? `Filled from ${vuln.id}: ${filled.join(', ')}${kev ? ' - ⚠ known exploited (CISA KEV)' : ''}` : `${vuln.id} looked up - nothing left empty to fill`, !!kev)
   }
   const addRefLink = () => {
     const url = refUrl.trim()
@@ -377,7 +377,7 @@ function EditorView({ param }) {
     setF(o => ({ ...o, cvss: base, cvssVector: o.cvssVersion === '4.0'
       ? `CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:${o.severity === 'Critical' ? 'H' : 'L'}/VI:${o.severity === 'Critical' ? 'H' : 'L'}/VA:N/SC:N/SI:N/SA:N`
       : `AV:N/AC:L/PR:N/UI:N/S:U/C:${o.severity === 'Critical' ? 'H' : 'L'}/I:${o.severity === 'Critical' ? 'H' : 'L'}/A:N` }))
-    ctx.say('CVSS set from severity — adjust the vector if needed')
+    ctx.say('CVSS set from severity - adjust the vector if needed')
   }
   const onFiles = async (e) => {
     const list = []
@@ -465,7 +465,7 @@ function EditorView({ param }) {
           <TA label="Affected versions / components (one per line is fine)" value={f.details?.affectedVersions || ''} onChange={setDetail('affectedVersions')}
             placeholder={"api 2.3.x (<= 2.3.4)\nweb app < 5.1.0"} />
           {(projRules.customFields || []).length === 0 ? (
-            <p className="m" style={{ fontSize: 12.5 }}>No project-defined fields yet — a Project Manager can add them under Project settings → Advanced workflow.</p>
+            <p className="m" style={{ fontSize: 12.5 }}>No project-defined fields yet - a Project Manager can add them under Project settings → Advanced workflow.</p>
           ) : (projRules.customFields || []).map(cf => {
             const val = f.details?.custom?.[cf.key] || ''
             const label = cf.label + (cf.required ? ' *' : '')
@@ -526,7 +526,7 @@ function ReportView({ param }) {
       <Grid>
         <Card title="Finding">
           <p style={{ marginBottom: 8 }}>
-            <SevPill sev={r.severity} /> <span className="m">CVSS {r.cvss || '—'} ({r.cvssVersion}), {r.cwe || '—'}, {ctx.assetName(r.assetId)}</span>
+            <SevPill sev={r.severity} /> <span className="m">CVSS {r.cvss || '-'} ({r.cvssVersion}), {r.cwe || '-'}, {ctx.assetName(r.assetId)}</span>
           </p>
           {r.endpoint && <p className="m" style={{ fontSize: 12.5 }}>Endpoint: {r.endpoint}</p>}
           {r.type && <p className="m" style={{ fontSize: 12.5 }}>Type: {r.type}{r.owasp ? ' · ' + r.owasp : ''}{r.cve ? ' · ' + r.cve : ''}</p>}
@@ -546,9 +546,9 @@ function ReportView({ param }) {
           {r.refs && <p className="m" style={{ marginTop: 8 }}>Refs: {r.refs}</p>}
           {r.tags && <p className="m" style={{ fontSize: 12 }}>Tags: {r.tags}</p>}
           <p className="m" style={{ fontSize: 12.5, marginTop: 10 }}>
-            Reported by {ctx.userByName(r.reporterId).name} · Assigned {ctx.userByName(r.assigneeId || 'u0').name} · Discovered {r.discoveryDate ? new Date(r.discoveryDate).toLocaleDateString('en-GB') : '—'}
+            Reported by {ctx.userByName(r.reporterId).name} · Assigned {ctx.userByName(r.assigneeId || 'u0').name} · Discovered {r.discoveryDate ? new Date(r.discoveryDate).toLocaleDateString('en-GB') : '-'}
           </p>
-          <p className="m" style={{ fontSize: 12.5 }}>SLA: {sla.sla} days — {sla.overdue ? <span style={{ color: 'var(--red)' }}>overdue</span> : sla.left + ' days left'}</p>
+          <p className="m" style={{ fontSize: 12.5 }}>SLA: {sla.sla} days - {sla.overdue ? <span style={{ color: 'var(--red)' }}>overdue</span> : sla.left + ' days left'}</p>
           {!!r.files?.length && (
             <p className="m" style={{ fontSize: 12.5, marginTop: 6 }}>
               Files: {r.files.map(f => <FileLink key={f.id} file={f} />).reduce((a, b, i) => [a, ' · ', b])}
@@ -562,7 +562,7 @@ function ReportView({ param }) {
           {ctx.can('delete_report', pid) && (
             <div className="row" style={{ marginTop: 10 }}>
               <Btn className="danger" onClick={() => { if (confirm(`Delete ${r.refId} permanently? Its comments, history and files go too.`)) ctx.deleteReport(r).then(() => ctx.nav('reports/' + pid)) }}>Delete report</Btn>
-              <span className="m" style={{ fontSize: 12 }}>Owner role only — this is written to the audit log.</span>
+              <span className="m" style={{ fontSize: 12 }}>Owner role only - this is written to the audit log.</span>
             </div>
           )}
         </Card>
@@ -603,7 +603,7 @@ function ReportView({ param }) {
           <F label="Build or environment" value={reval.build} onChange={v => setReval(o => ({ ...o, build: v }))} placeholder="release 3.1.4 / staging" />
           <Btn kind="pri" disabled={!ctx.can('comment', pid)} onClick={() => ctx.requestRevalidation(r, reval)}>Request revalidation</Btn>
           <p className="m" style={{ marginTop: 8, fontSize: 12 }}>
-            Rules: revalidation by {rules.revalWho}, {rules.revalCooldownDays} day cooldown — enforced by the server.
+            Rules: revalidation by {rules.revalWho}, {rules.revalCooldownDays} day cooldown - enforced by the server.
           </p>
         </Card>
 
@@ -638,11 +638,11 @@ function ReportView({ param }) {
           <div className="timeline">
             {[...r.history].reverse().map((h, i) => (
               <div className="tl" key={i}>
-                <b>{h.status}</b> — {ctx.userByName(h.who).name}, {new Date(h.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                <b>{h.status}</b> - {ctx.userByName(h.who).name}, {new Date(h.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
               </div>
             ))}
-            {r.fix && <div className="tl"><b>Fix</b> — {ctx.userByName(r.fix.by).name}: {r.fix.notes} ({r.fix.commit})</div>}
-            {r.reval && <div className="tl"><b>Revalidation ({r.reval.reason})</b> — {ctx.userByName(r.reval.by).name}: {r.reval.note} [{r.reval.status}]</div>}
+            {r.fix && <div className="tl"><b>Fix</b> - {ctx.userByName(r.fix.by).name}: {r.fix.notes} ({r.fix.commit})</div>}
+            {r.reval && <div className="tl"><b>Revalidation ({r.reval.reason})</b> - {ctx.userByName(r.reval.by).name}: {r.reval.note} [{r.reval.status}]</div>}
           </div>
         </Card>
       </Grid>

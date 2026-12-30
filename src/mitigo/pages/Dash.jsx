@@ -167,7 +167,7 @@ export function Dashboard() {
         <Kpi label="Open now" value={m.open} onClick={() => ctx.nav('reports')} note={`of ${m.total} findings`} />
         <Kpi label="Overdue SLA" value={m.overdue} tone={m.overdue ? 'bad' : ''} onClick={() => ctx.nav('reports')} note={m.overdue ? 'Past the fix deadline' : 'Nothing past deadline'} />
         <Kpi label="Closed" value={m.closed} tone="good" onClick={() => ctx.nav('reports')} note={`${m.closureRate}% closure rate`} />
-        <Kpi label="Average time to fix" value={m.avgFix === null ? '—' : m.avgFix < 1 ? '<1d' : m.avgFix + 'd'} note={m.avgFix === null ? 'No closed findings yet' : 'From report to closure'} />
+        <Kpi label="Average time to fix" value={m.avgFix === null ? '-' : m.avgFix < 1 ? '<1d' : m.avgFix + 'd'} note={m.avgFix === null ? 'No closed findings yet' : 'From report to closure'} />
       </div>
 
       <Section title="Trends">
@@ -212,7 +212,7 @@ export function Dashboard() {
       <Section title="Recent">
         <Card title="Recent vulnerabilities" className="span6">
           {recent.length === 0
-            ? <p className="m">No findings yet{projectFilter !== 'all' ? ' in this project' : ''}{ctx.projects.length === 0 ? ' — create a project, then file your first report.' : '.'}</p>
+            ? <p className="m">No findings yet{projectFilter !== 'all' ? ' in this project' : ''}{ctx.projects.length === 0 ? ' - create a project, then file your first report.' : '.'}</p>
             : (
               <>
                 <Table cols={['ID', 'Title', 'Severity']} rows={recent.map(r => [refCell(r), r.title, <SevPill key="s" sev={r.severity} />])}
@@ -236,7 +236,7 @@ export function Dashboard() {
         <Card title="Reports by day and time" className="span6">
           <Heat matrix={heat.m} rowLabels={heat.rows} colLabels={heat.cols} peak={heat.peak} />
           <div className="key" style={{ justifyContent: 'flex-end', margin: '8px 0 0' }}>
-            Less to more. <span><i />Peak: {heat.peak ? heat.cols[heat.peak[0]] + ' ' + heat.rows[heat.peak[1]] : '—'}</span>
+            Less to more. <span><i />Peak: {heat.peak ? heat.cols[heat.peak[0]] + ' ' + heat.rows[heat.peak[1]] : '-'}</span>
           </div>
         </Card>
         <Card title="Team activity" className="span6">
@@ -254,7 +254,7 @@ export function Analytics() {
   const closed = ctx.reports.filter(r => r.closedAt)
   const ttf = (sev) => {
     const rs = closed.filter(r => r.severity === sev)
-    if (!rs.length) return ['—', ctx.rulesFor(ctx.projects[0]?.id || '').sla[sev] + ' days']
+    if (!rs.length) return ['-', ctx.rulesFor(ctx.projects[0]?.id || '').sla[sev] + ' days']
     const avg = Math.round(rs.reduce((a, r) => a + (new Date(r.closedAt) - new Date(r.createdAt)) / 864e5, 0) / rs.length)
     return [avg + ' days', (ctx.rulesFor(ctx.projects[0]?.id || '').sla[sev] || 30) + ' days']
   }
@@ -295,9 +295,9 @@ export function Analytics() {
             ))}
           </div>
         </Card>
-        <Card title="Cumulative timeline — reported vs closed (D3)" className="wide">
+        <Card title="Cumulative timeline - reported vs closed (D3)" className="wide">
           <CumulativeChart reports={ctx.reports} />
-          <p className="m" style={{ fontSize: 12 }}>Last 180 days across every finding you can see. The widening gap between the lines is the open backlog — open the tracker Timeline for per-finding lifecycles.</p>
+          <p className="m" style={{ fontSize: 12 }}>Last 180 days across every finding you can see. The widening gap between the lines is the open backlog - open the tracker Timeline for per-finding lifecycles.</p>
         </Card>
       </Grid>
     </>

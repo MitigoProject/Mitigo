@@ -1,7 +1,7 @@
 // Public information pages: GitBook-style user guide (/docs, see DocsGuide.jsx),
 // Terms (/terms) and Privacy
 // (/privacy). Reachable signed-out; linked from the landing page and footer.
-// Terms/Privacy are honest templates — replace with your organisation's
+// Terms/Privacy are honest templates - replace with your organisation's
 // adopted text before relying on them.
 import React from 'react'
 import { Card, Grid, Head } from '../comps.jsx'
@@ -18,7 +18,7 @@ const P = ({ children }) => <p className="m" style={{ fontSize: 13, marginBottom
 export function Terms() {
   return (
     <>
-      <Head title="Terms of use" muted="template — have your organisation adopt its own text"
+      <Head title="Terms of use" muted="template - have your organisation adopt its own text"
         actions={<a className="btnlink" href="/docs">Guide</a>} />
       <Grid><Card className="wide">
         <P>These terms govern your use of Mitigo, the vulnerability tracker operated by [INSERT ORGANISATION NAME] (“we”, “our”). By creating an account or using the service you agree to them.</P>
@@ -39,7 +39,7 @@ export function Terms() {
 export function Privacy() {
   return (
     <>
-      <Head title="Privacy" muted="template — have your organisation adopt its own text"
+      <Head title="Privacy" muted="template - have your organisation adopt its own text"
         actions={<a className="btnlink" href="/docs">Guide</a>} />
       <Grid><Card className="wide">
         <P><b style={{ color: 'var(--txt)' }}>Who we are.</b> Mitigo is operated by [INSERT ORGANISATION NAME]. This notice explains what personal data the service processes and why. Contact: [INSERT CONTACT EMAIL].</P>

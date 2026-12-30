@@ -44,6 +44,10 @@ describe("docs guide content", () => {
     for (const topic of TOPICS) {
       expect(topic.title.trim().length).toBeGreaterThan(0);
       expect(topic.body.length).toBeGreaterThan(150);
+      // House style: no em/en dashes anywhere in the guide copy.
+      expect(topic.title).not.toContain("—");
+      expect(topic.body).not.toContain("—");
+      expect(topic.body).not.toContain("–");
     }
   });
 

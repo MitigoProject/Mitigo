@@ -36,7 +36,7 @@ const nodeFill = (n) => n.kind === 'report' ? (SEV_HEX[n.severity] || '#8b8b93')
 function nodeTip(n, reportsById) {
   if (n.kind === 'report') {
     const r = reportsById.get(n.reportId)
-    return `<b>${esc(n.refId)} — ${esc(n.title)}</b><br>${esc(n.severity)} · ${esc(n.status)}${r?.assetId ? '' : ''}<br><span style="color:var(--mut)">Click to open the finding</span>`
+    return `<b>${esc(n.refId)} - ${esc(n.title)}</b><br>${esc(n.severity)} · ${esc(n.status)}${r?.assetId ? '' : ''}<br><span style="color:var(--mut)">Click to open the finding</span>`
   }
   if (n.kind === 'asset') return `<b>${esc(n.label)}</b><br><span style="color:var(--mut)">Asset · ${n.degree} linked finding(s)</span>`
   if (n.kind === 'person') return `<b>${esc(n.label)}</b><br><span style="color:var(--mut)">${esc(n.role)} on ${n.degree} finding(s)</span>`
@@ -140,8 +140,8 @@ export function TimelineChart({ rows, onOpen, rowH = 26 }) {
         grp.append('rect').attr('x', x(seg.from)).attr('y', cy - y.bandwidth() * 0.27)
           .attr('width', w).attr('height', y.bandwidth() * 0.54).attr('rx', 3)
           .attr('fill', STATUS_HEX[seg.status] || '#8b8b93').attr('opacity', 0.9)
-          .on('mouseenter', (e) => tip.show(wrap, `<b>${esc(row.refId)} — ${esc(row.title)}</b><br>${esc(row.severity)} · <b>${esc(seg.status)}</b><br><span style="color:var(--mut)">${fmtDay(seg.from)} → ${fmtDay(seg.to)}<br>SLA due ${fmtDay(row.dueAt)} (${row.slaDays}d)${row.closed ? '<br>Closed' : ''}</span>`, e))
-          .on('mousemove', (e) => tip.show(wrap, `<b>${esc(row.refId)} — ${esc(row.title)}</b><br>${esc(row.severity)} · <b>${esc(seg.status)}</b><br><span style="color:var(--mut)">${fmtDay(seg.from)} → ${fmtDay(seg.to)}<br>SLA due ${fmtDay(row.dueAt)} (${row.slaDays}d)</span>`, e))
+          .on('mouseenter', (e) => tip.show(wrap, `<b>${esc(row.refId)} - ${esc(row.title)}</b><br>${esc(row.severity)} · <b>${esc(seg.status)}</b><br><span style="color:var(--mut)">${fmtDay(seg.from)} → ${fmtDay(seg.to)}<br>SLA due ${fmtDay(row.dueAt)} (${row.slaDays}d)${row.closed ? '<br>Closed' : ''}</span>`, e))
+          .on('mousemove', (e) => tip.show(wrap, `<b>${esc(row.refId)} - ${esc(row.title)}</b><br>${esc(row.severity)} · <b>${esc(seg.status)}</b><br><span style="color:var(--mut)">${fmtDay(seg.from)} → ${fmtDay(seg.to)}<br>SLA due ${fmtDay(row.dueAt)} (${row.slaDays}d)</span>`, e))
           .on('mouseleave', tip.hide)
       }
       // SLA due marker: a diamond on the row.
@@ -280,7 +280,7 @@ export function TrackerGraph({ param }) {
         </div>
         <GraphChart data={data} reportsById={reportsById} onOpen={(id) => ctx.nav('report/' + id)} resetKey={resetKey} />
         <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-          Findings are linked to their asset, reporter, assignee and type — the busiest nodes are your risk hubs.
+          Findings are linked to their asset, reporter, assignee and type - the busiest nodes are your risk hubs.
           Drag nodes to rearrange, scroll to zoom, hover to highlight a neighbourhood, click a finding to open it.
           Showing {rs.length} finding(s).
         </p>
@@ -317,7 +317,7 @@ export function TrackerTimeline({ param }) {
             <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
               One bar per finding, coloured by status over time. The diamond is the SLA due date (red when overdue and still open);
               the dashed line is today. Click a bar to open the finding.
-              {allRows.length > rows.length ? ` Showing the latest ${rows.length} of ${allRows.length} — narrow the filters to see older ones.` : ` Showing ${rows.length} finding(s).`}
+              {allRows.length > rows.length ? ` Showing the latest ${rows.length} of ${allRows.length} - narrow the filters to see older ones.` : ` Showing ${rows.length} finding(s).`}
             </p>
           </>
         ) : (

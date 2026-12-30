@@ -11,7 +11,7 @@ export const Kpi = ({ label, value, note, tone, onClick }) => {
   </>)
   // Clickable KPIs render as real buttons (keyboard accessible); plain
   // ones stay passive cards.
-  if (onClick) return <button type="button" className={cls} onClick={onClick} title={`${label}: ${value} — open`}>{inner}</button>
+  if (onClick) return <button type="button" className={cls} onClick={onClick} title={`${label}: ${value} - open`}>{inner}</button>
   return <div className={cls}>{inner}</div>
 }
 

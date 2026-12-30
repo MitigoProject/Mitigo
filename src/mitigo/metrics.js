@@ -47,9 +47,9 @@ export function dashboardMetrics(reports, rulesFor, period, now = Date.now()) {
       .filter(s => status[s]).map(s => ({ label: s, value: status[s] })),
     byType: Object.entries(types).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([label, value]) => ({ label, value })),
     ageing: [
-      { label: '0–7 days', value: ageDays.filter(d => d <= 7).length },
-      { label: '8–30', value: ageDays.filter(d => d > 7 && d <= 30).length },
-      { label: '31–90', value: ageDays.filter(d => d > 30 && d <= 90).length },
+      { label: '0-7 days', value: ageDays.filter(d => d <= 7).length },
+      { label: '8-30', value: ageDays.filter(d => d > 7 && d <= 30).length },
+      { label: '31-90', value: ageDays.filter(d => d > 30 && d <= 90).length },
       { label: '90+', value: ageDays.filter(d => d > 90).length }
     ]
   }
@@ -57,7 +57,7 @@ export function dashboardMetrics(reports, rulesFor, period, now = Date.now()) {
 
 // The dashboard "Needs attention" queues: actionable groups, worst first.
 // Pure (given rulesFor + the signed-in user's id) so it is unit-testable.
-// `total` counts distinct findings — a finding can sit in several queues
+// `total` counts distinct findings - a finding can sit in several queues
 // (e.g. mine *and* overdue) but should only be counted once in headlines.
 export function attentionQueues(reports, rulesFor, userId) {
   const slaOf = (r) => slaDaysLeft(r, rulesFor(r.projectId))
