@@ -36,7 +36,7 @@ firebase-build: ## Build the Firebase SPA
 	cd firebase-app && npm ci && npm run build
 
 firebase-deploy: firebase-build ## Deploy SPA + Firestore rules to Firebase Hosting
-	firebase deploy --only hosting,firestore:rules
+	firebase deploy --only hosting,firestore:rules,firestore:indexes
 
 clean: ## Remove build outputs
 	rm -rf .output firebase-app/dist

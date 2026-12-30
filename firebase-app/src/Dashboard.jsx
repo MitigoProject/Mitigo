@@ -24,12 +24,30 @@ export function Dashboard({ user, onOpenProject, onOpenReport }) {
     return unsub
   }, [user.uid])
 
-  const projectIds = useMemo(() => (projects || []).map(p => p.id).slice(0, 30), [projects])
+  const projectIds = useMemo(() => (projects || []).map(p => p.id).slice(0, 20), [projects])
+
+  // One equality-constrained listener per project instead of a single `in`
+  // query over all project ids. The security rule resolves membership with
+  // get(projects/<pid>), and Firestore allows at most 10 document-access calls
+  // per query, so batching more than 10 ids into one query is rejected with
+  // permission-denied; each `==` query costs exactly one get().
   useEffect(() => {
     if (!projectIds.length) { setReports([]); return }
-    const q = query(collection(db, 'reports'), where('projectId', 'in', projectIds))
-    const unsub = onSnapshot(q, (snap) => setReports(snap.docs.map(d => ({ id: d.id, ...d.data() }))), () => {})
-    return unsub
+    const perProject = new Map()
+    const emit = () => {
+      const all = []
+      for (const list of perProject.values()) all.push(...list)
+      setReports(all)
+    }
+    const unsubs = projectIds.map((pid) => onSnapshot(
+      query(collection(db, 'reports'), where('projectId', '==', pid)),
+      (snap) => {
+        perProject.set(pid, snap.docs.map(d => ({ id: d.id, ...d.data() })))
+        emit()
+      },
+      () => {},
+    ))
+    return () => { unsubs.forEach(u => u()) }
   }, [projectIds.join(',')])
 
   const open = reports.filter(r => !CLOSED_STATUSES.includes(r.status))
