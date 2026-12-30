@@ -2,7 +2,8 @@
 
 This guide takes you from this repository to a live Mitigo instance on free
 tiers only: **your own Supabase project** for data and auth, **Cloudflare
-Workers** for hosting. No Lovable account, no Lovable API calls, no paid plans.
+Workers** for hosting. (A standalone Firebase build is included too; see
+the Firebase and Docker sections below.) No Lovable account, no Lovable API calls, no paid plans.
 Everything below is free within the published free-tier limits (Supabase free:
 500 MB database, 1 GB file storage equivalent, 50k monthly active users;
 Cloudflare Workers free: 100k requests/day).
@@ -101,6 +102,8 @@ Mitigo reads these variables (see `CODEBASE.md` for the full list):
 | `SUPABASE_PROJECT_ID` | runtime secret | server-side project ref |
 | `SUPABASE_SERVICE_ROLE_KEY` | runtime secret | **required**; DB access for the API |
 | `NVD_API_KEY` | runtime secret (optional) | higher NVD rate limits |
+
+The repo-root `.env.example` is a copy-me template documenting every variable; fill in your own values there and never commit a real `.env`.
 
 Important: `VITE_*` variables are read when the app is **built**, so they must
 be present in the build environment, not just at runtime. The `SUPABASE_*`
@@ -304,3 +307,31 @@ docker run -d --name mitigo-firebase -p 8081:80 --restart unless-stopped mitigo-
 | GitHub | free repo | source + auto-deploy trigger |
 
 Total: $0. Upgrade only if you outgrow the free limits.
+
+## Security considerations
+
+See `SECURITY.md` for the full policy: responsible disclosure, in-scope components, the codebase's built-in controls (server authorization, SSRF guard, encrypted/masked secrets, CSV formula protection, rate limits, security headers, Firestore rules), and a secure deployment checklist.
+
+Quick rules:
+
+- **Never commit `.env`** - it is gitignored; `.env.example` is the committed template with placeholder values only
+- **Keep secrets server-side** - `SUPABASE_SERVICE_ROLE_KEY` must never be exposed to the browser; `VITE_*` / Firebase web config values are public client identifiers by design
+- **HTTPS in front of Docker deployments** - put a reverse proxy with TLS in front of the compose services
+- **Firebase rules are the boundary** - deploy `firestore.rules` together with the SPA so membership checks are enforced server-side by Firestore
+- **Rotate any key that was ever pasted into a chat, screenshot, or public issue**
+
+## 2026-12-30 update: guest mode and public pages removed
+
+Guest login ("Continue as guest" / resume) and the "Explore public projects"
+page were removed: the landing get-started actions now go straight to
+Create account / Sign in, and every workspace needs a real account. The
+guest engine (`src/mitigo/guest.js`) and its tests were deleted. The
+sanitized public API endpoints (`/api/public/projects`, `/api/public/health`,
+`/api/public/stats`, `/api/public/cve/:id`) remain machine-readable
+endpoints.
+
+**Repo hygiene for public release**: added `SECURITY.md` (responsible
+disclosure + checklist), a root `Makefile` and `.nvmrc` (Node 22) plus
+`engines` in `package.json`, a documented `.env.example`, and a refreshed
+`CODEBASE.md`. `.env` stays gitignored; `.env.example` carries placeholders
+only.

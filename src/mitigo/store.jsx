@@ -4,7 +4,6 @@ import { supabase } from '@/integrations/supabase/client'
 import { api, fileToB64 } from './api.js'
 import { PERMS, PERM_LABELS, ROLE_PERMS, BUILTIN_ROLES, ROLE_DESCS } from './roles.js'
 import { addBusinessDays, businessDaysBetween } from './tracker-data.js'
-import { getGuestSession, createGuestSession, resumeGuestSession, clearGuestSession, eraseGuestData } from './guest.js'
 import { DEFAULT_ACCESS } from './access.js'
 
 const C = createContext(null)
@@ -100,12 +99,9 @@ export default function StoreProvider({ children }) {
     setBootError('')
     try {
       const { data: s } = await supabase.auth.getSession()
-      const guest = getGuestSession()
-      if (!s.session && !guest) { clear(); setReady(true); return }
-      
-      
-      if (s.session) clearGuestSession()
-      userIdRef.current = s.session ? s.session.user.id : guest.guestId
+      try { localStorage.removeItem('mitigo-guest-session') } catch {}
+      if (!s.session) { clear(); setReady(true); return }
+      userIdRef.current = s.session.user.id
       const me = await api.get('/api/me')
       const st = await api.get('/api/state')
       setData(st)
@@ -207,52 +203,18 @@ export default function StoreProvider({ children }) {
   
   const actions = {
     signOut() {
-      if (getGuestSession()) {
-        clearGuestSession(); clear(); nav('login')
-        say('Signed out of guest workspace - data kept in this browser under your guest ID')
-        return Promise.resolve()
-      }
       return supabase.auth.signOut().then(({ error }) => {
         if (error) return say(error.message, true)
         clear(); nav('login')
       })
     },
     signOutEverywhere() {
-      if (getGuestSession()) {
-        clearGuestSession(); clear(); nav('login')
-        say('Guest session ended - data kept in this browser')
-        return Promise.resolve()
-      }
       return api.post('/api/auth/signout-everywhere')
         .then(async () => { await supabase.auth.signOut({ scope: 'local' }); clear(); nav('login'); say('Signed out everywhere') })
         .catch(e => say(e.message, true))
     },
     
     
-    guestSignUp(name) {
-      if (user) return Promise.resolve(null)
-      let sess
-      try { sess = createGuestSession(name) } catch (e) { say(e.message, true); return Promise.resolve(null) }
-      userIdRef.current = sess.guestId
-      return boot().then(() => {
-        say(`Guest workspace ready - your guest ID is ${sess.guestId}. Save it to resume in this browser.`)
-        return sess.guestId
-      })
-    },
-    guestResume(id, name) {
-      if (user) return Promise.resolve(null)
-      let sess
-      try { sess = resumeGuestSession(id, name) } catch (e) { say(e.message, true); return Promise.resolve(null) }
-      userIdRef.current = sess.guestId
-      return boot().then(() => {
-        say(sess.resumed ? `Guest workspace resumed (${sess.guestId})` : `Guest workspace created (${sess.guestId}) - it lives in this browser only`)
-        return sess.guestId
-      })
-    },
-    eraseGuestData() {
-      eraseGuestData(); clear(); nav('login')
-      say('Guest data erased from this browser')
-    },
     completeOnboarding(profile) {
       return run(a => a.patch('/api/me', { ...profile, onboarded: true }), 'Profile saved')
         .then(out => { if (out?.user) { setUser(out.user); nav('dashboard') } })

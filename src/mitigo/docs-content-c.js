@@ -506,7 +506,7 @@ Beyond members, every project decides **who else can see it** and **how sensitiv
 
 - **Members only** (default): only people invited to the project. This is the classic behaviour, unchanged.
 - **Any signed-in user**: anyone with a Mitigo account can open a read-only summary. Handy for internal transparency across teams.
-- **Anyone (public)**: listed on the Public projects page. Turn on **Allow guests** to include visitors with no account at all; with it off, only signed-in users see the public listing.
+- **Anyone (public)**: listed in the public API (/api/public/projects) as sanitized summaries. Anonymous visitors can read it read-only via the API; no full project page is published.
 
 ## Confidentiality
 

@@ -53,9 +53,8 @@ export function Landing() {
         <div className="row" style={{ justifyContent: 'center' }}>
           {ctx.user
             ? <a className="btnlink cta" href="/dashboard">Open dashboard</a>
-            : <><a className="btnlink cta" href="/login">Create an account</a><a className="btnlink" href="/login">Sign in</a><a className="btnlink" href="/login">Continue as guest</a></>}
+            : <><a className="btnlink cta" href="/login">Create an account</a><a className="btnlink" href="/login">Sign in</a></>}
           <a className="btnlink" href="/docs">Read the guide</a>
-          <a className="btnlink" href="/public">Explore public projects</a>
         </div>
       </div>
 
@@ -85,7 +84,7 @@ export function Landing() {
         <p className="m" style={{ marginTop: 10 }}>
           <strong style={{ color: 'var(--txt)' }}>Your data stays yours.</strong> Exports never contain credentials,
           and backups stream to storage you control: your VPS, your bucket, your WebDAV folder. Nothing leaves the
-          building unless you send it there. <a href="/docs">Read the 131-topic guide</a> for the full tour.
+          building unless you send it there. <a href="/docs">Read the 130-topic guide</a> for the full tour.
         </p>
       </div>
 

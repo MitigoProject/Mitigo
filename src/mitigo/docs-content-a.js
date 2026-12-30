@@ -164,33 +164,6 @@ Many pages accept an optional project: without one they default to your first pr
 - Enter on a focused table row opens it
 - In Docs, press **/** to focus search, **Esc** to clear
 ` },
-      { slug: 'guest-mode', title: 'Guest mode (no account)', body: `
-Guest mode gives you a full Mitigo workspace **without signing up**: no email, no password, and nothing leaves this browser.
-
-## Continue as guest
-
-On the sign-in page, choose **Continue as guest** (optionally with a display name). Mitigo creates a workspace and shows you a **guest ID** such as GUEST-AB12CD. After a short first-time profile step you land on the dashboard, and everything works as usual: projects, reports, Markdown writing, CVSS, assets, lifecycle actions, exports.
-
-## Where the data lives
-
-Everything is stored in this browser's **local storage** under your guest ID: projects, findings, files, comments, rules, settings and the audit log. Clearing site data, using private browsing, or switching browser or device loses the workspace - a guest ID typed into a different browser starts a fresh, empty workspace there.
-
-## Resume, sign out, erase
-
-- **Resume**: sign-in page, enter your guest ID, **Resume guest workspace**
-- **Sign out of guest** (profile menu): keeps the data in this browser; resume any time with the ID
-- **Erase guest data** (Profile - Guest workspace): permanently deletes the workspace from this browser
-- **Copy guest ID**: on the Profile page, next to your workspace details
-
-## Limits to know
-
-- Backup destinations need a real account: payloads are built and sent server-side
-- Invite links, API keys and webhooks created as a guest exist only in this browser; other people cannot join a guest workspace
-- CVE lookup still works (OSV, KEV and NVD are public APIs)
-- Storage is capped by your browser (roughly 5 MB), so attach large evidence sparingly and export often
-
-Guest mode is ideal for trying Mitigo, demos and offline drafting. Create a real account when you need sync, teammates or backups.
-` },
     ]
   },
   {
