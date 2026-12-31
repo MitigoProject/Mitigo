@@ -189,6 +189,18 @@ export function guestStateForUi(blob, activeUserId) {
   const teammateIds = [...new Set(blob.members.filter(m => m.status === 'active' && m.userId !== me).map(m => m.userId))]
   const pids = blob.members.filter(m => m.userId === me && m.status === 'active').map(m => m.projectId)
   const inScope = (rows) => rows.filter(r => pids.includes(r.projectId))
+  // Mirrors the server's managePids: only a manager/integration role sees the
+  // invite list (tokens), API key metadata, webhooks and join requests. A read-
+  // only Viewer must not be able to read an invite token and self-escalate.
+  const permsForMe = (pid) => {
+    const m = blob.members.find(x => x.projectId === pid && x.userId === me && x.status === 'active')
+    if (!m) return []
+    return m.role === 'custom'
+      ? ((blob.roles[pid] || []).find(r => r.name === m.customRole)?.perms || [])
+      : (ROLE_PERMS[m.role] || [])
+  }
+  const managePids = pids.filter(pid => { const p = permsForMe(pid); return p.includes('manage_members') || p.includes('manage_integrations') })
+  const managed = (rows) => rows.filter(r => managePids.includes(r.projectId))
   const userCard = (u, id) => ({ id, name: u.name || u.email || id, email: u.email || '', jobRole: u.jobRole || '', org: u.org || '', tz: u.tz || '', skills: u.skills || '', hasAvatar: !!u.avatarUrl, avatarUrl: u.avatarUrl || '' })
   const meUser = userOf(blob, me)
   return {
@@ -211,16 +223,19 @@ export function guestStateForUi(blob, activeUserId) {
     }),
     rules: Object.fromEntries(pids.map(pid => [pid, { ...defaultGuestRules(), ...(blob.rules[pid] || {}) }])),
     roles: Object.fromEntries(pids.map(pid => [pid, blob.roles[pid] || []])),
-    invites: inScope(blob.invites).filter(i => i.status === 'pending').map(i => ({ id: i.id, projectId: i.projectId, email: i.email, role: i.role, token: i.token, expiresAt: i.expiresAt, status: i.status, invitedBy: i.invitedBy, kind: i.email ? 'invite' : 'link', forMe: !!meUser && !!i.email && String(i.email).toLowerCase() === String(meUser.email || '').toLowerCase() })),
-    joinRequests: inScope(blob.members).filter(m => m.status === 'requested' && (ROLE_PERMS[blob.members.find(x => x.projectId === m.projectId && x.userId === me && x.status === 'active')?.role] || []).includes('manage_members'))
+    invites: [
+      ...managed(blob.invites).filter(i => i.status === 'pending'),
+      ...blob.invites.filter(i => i.status === 'pending' && meUser && i.email && String(i.email).toLowerCase() === String(meUser.email || '').toLowerCase() && !managePids.includes(i.projectId)),
+    ].map(i => ({ id: i.id, projectId: i.projectId, email: i.email, role: i.role, token: i.token, expiresAt: i.expiresAt, status: i.status, invitedBy: i.invitedBy, kind: i.email ? 'invite' : 'link', forMe: !!meUser && !!i.email && String(i.email).toLowerCase() === String(meUser.email || '').toLowerCase() })),
+    joinRequests: managed(blob.members).filter(m => m.status === 'requested' && permsForMe(m.projectId).includes('manage_members'))
       .map(m => ({ id: m.id, projectId: m.projectId, userId: m.userId, role: m.role, status: 'requested', at: m.invitedAt })),
     // Audit rows are per-project and carry report titles and project names, so
     // they must be scoped like every other project-scoped list. Returning the
     // whole log showed one guest account another's activity on the dashboard.
     audit: inScope(blob.audit).slice().reverse().slice(0, 300).map(a => ({ id: a.id, at: a.at, who: a.who, action: a.action, item: a.item, projectId: a.projectId })),
     notifications: blob.notifications.filter(n => n.userId === me).slice().reverse().slice(0, 100).map(n => ({ id: n.id, userId: n.userId, text: n.text, reportId: n.reportId, kind: n.kind, read: n.read, at: n.at })),
-    apiKeys: inScope(blob.apiKeys).map(k => ({ id: k.id, project_id: k.projectId, name: k.name, prefix: k.prefix, created_at: k.createdAt, last_used_at: k.lastUsedAt || null, expires_at: k.expiresAt || null, scopes: k.scopes || 'full', allowed_ips: k.allowedIps || '' })),
-    webhooks: inScope(blob.webhooks).map(w => ({ id: w.id, url: w.url, events: w.events, projectId: w.projectId, format: w.format || 'generic', hasSigningSecret: !!w.signingSecret })),
+    apiKeys: managed(blob.apiKeys).map(k => ({ id: k.id, project_id: k.projectId, name: k.name, prefix: k.prefix, created_at: k.createdAt, last_used_at: k.lastUsedAt || null, expires_at: k.expiresAt || null, scopes: k.scopes || 'full', allowed_ips: k.allowedIps || '' })),
+    webhooks: managed(blob.webhooks).map(w => ({ id: w.id, url: w.url, events: w.events, projectId: w.projectId, format: w.format || 'generic', hasSigningSecret: !!w.signingSecret })),
     watchedIds: (blob.watchers || []).filter(w => w.userId === me).map(w => w.reportId),
     watchedProjectIds: (blob.projectWatchers || []).filter(w => w.userId === me).map(w => w.projectId),
     organizations: (blob.orgs || []).filter(o => o.createdBy === me || blob.projects.some(pr => pids.includes(pr.id) && pr.orgId === o.id)).map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.createdBy })),
