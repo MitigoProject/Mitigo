@@ -381,7 +381,7 @@ describe("guest watch, reactions and webhook signing", () => {
 describe("guest account quotas", () => {
   it("caps a guest at 3 projects (create and clone) and allows a normal account more", async () => {
     const { GUEST_LIMITS } = await import("@/mitigo/guest.js");
-    expect(GUEST_LIMITS).toEqual({ maxProjects: 3, maxReports: 20 });
+    expect(GUEST_LIMITS).toEqual({ maxProjects: 3, maxReports: 20, maxGuestAccounts: 3, maxStoragePerProjectMb: 25 });
     createGuestSession("Quota Guest");
     for (let i = 0; i < 3; i++) {
       const p = await guestRequest("POST", "/api/projects", { name: `Project ${i + 1}` });
@@ -427,5 +427,35 @@ describe("guest account quotas", () => {
     createGuestSession("Guest Two");
     const p = await guestRequest("POST", "/api/projects", { name: "Two's first" });
     expect(p.id).toBeTruthy();
+  });
+
+  it("caps a browser at 3 guest accounts", async () => {
+    createGuestSession("First");
+    createGuestSession("Second");
+    createGuestSession("Third");
+    expect(() => createGuestSession("Fourth")).toThrow(/3 guest workspaces/);
+    // resuming one of the existing three still works
+    const { listGuestAccounts } = await import("@/mitigo/guest.js");
+    expect(listGuestAccounts()).toHaveLength(3);
+  });
+
+  it("enforces a project storage quota and reports usage in state", async () => {
+    createGuestSession("Storage Guest");
+    const proj = await guestRequest("POST", "/api/projects", { name: "Storage" });
+    // Shrink the quota so the fixture fits inside jsdom's ~5 MB localStorage.
+    await guestRequest("PATCH", `/api/projects/${proj.id}/rules`, { storageQuotaMb: 1 });
+    const rep = await guestRequest("POST", `/api/projects/${proj.id}/reports`, {
+      title: "Big file", severity: "Low",
+      impact: "Impact text", steps: "Steps text", poc: "PoC text", remediation: "Remediation text",
+    });
+    // base64 inflates ~4/3, so 900 KB of base64 is ~675 KB on disk; two of them overrun 1 MB.
+    const chars = (n: number) => "A".repeat(n * 1024);
+    await guestRequest("POST", `/api/reports/${rep.refId}/files`, { name: "a.bin", mime: "application/octet-stream", b64: chars(900) });
+    await expect(
+      guestRequest("POST", `/api/reports/${rep.refId}/files`, { name: "b.bin", mime: "application/octet-stream", b64: chars(900) }),
+    ).rejects.toThrow(/MB of attachments/);
+    const st = await guestRequest("GET", "/api/state");
+    expect(st.storage.byProject[proj.id].quotaMb).toBe(1);
+    expect(st.storage.byProject[proj.id].bytes).toBeGreaterThan(600 * 1024);
   });
 });

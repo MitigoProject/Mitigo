@@ -25,7 +25,7 @@ const defaultRules = {
   retestMandatory: true, commitRequired: true, evidenceRequired: true,
   escalateOverdue: true, notifyStatus: true, approveBy: 'Project Manager',
   revalWho: 'Any member', revalCooldownDays: 2, slaWarn: true, slaWarnDays: 2,
-  maxFileSizeMb: 2, maxFilesPerReport: 10, allowApiKeys: true, allowWebhooks: true,
+  maxFileSizeMb: 25, maxFilesPerReport: 10, storageQuotaMb: 0, allowApiKeys: true, allowWebhooks: true,
   retentionDays: 0,
   businessDaysSla: false, requireAssigneeBeforeFix: false, preventSelfApprove: false,
   allowDrafts: true, notifyOnComment: true, severityFromCvss: false, staleFixedWarnDays: 0,

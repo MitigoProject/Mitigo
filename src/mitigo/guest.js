@@ -35,7 +35,7 @@ const EMAIL_OK = (e) => /^\S+@\S+\.\S+$/.test(e)
 // so these are the limits of what one guest can keep in this browser. They are
 // deliberately low so guests stay a try-it-out path and a real account is the
 // way to do real work. Counted across everything the guest owns.
-export const GUEST_LIMITS = { maxProjects: 3, maxReports: 20 }
+export const GUEST_LIMITS = { maxProjects: 3, maxReports: 20, maxGuestAccounts: 3, maxStoragePerProjectMb: 25 }
 
 const store = () => { try { return globalThis.localStorage } catch { return null } }
 const nowISO = () => new Date().toISOString()
@@ -65,7 +65,7 @@ export const defaultGuestRules = () => ({
   escalateOverdue: true, notifyStatus: true,
   approveBy: 'Project Manager', revalWho: 'Any member', revalCooldownDays: 2,
   slaWarn: true, slaWarnDays: 2,
-  maxFileSizeMb: 2, maxFilesPerReport: 10,
+  maxFileSizeMb: 25, maxFilesPerReport: 10, storageQuotaMb: 0,
   allowApiKeys: true, allowWebhooks: true,
   retentionDays: 0,
   businessDaysSla: false, requireAssigneeBeforeFix: false, preventSelfApprove: false,
@@ -138,7 +138,21 @@ function addGuestUser(guestId, name) {
   saveBlob(blob)
 }
 
+// A single static browser should not be able to mint unlimited guest
+// workspaces: each one is a full set of projects and reports in local
+// storage, which multiplies both the storage footprint and the trial
+// allowance. Three per browser is the cap; the id itself still transfers
+// (resuming an existing id on another device creates it there).
+const guestUserCount = (blob) => {
+  if (!blob) return 0
+  if (blob.users) return Object.keys(blob.users).length
+  return blob.user ? 1 : 0
+}
+
 export function createGuestSession(name) {
+  const blob = loadBlob()
+  if (guestUserCount(blob) >= GUEST_LIMITS.maxGuestAccounts)
+    throw new Error(`This browser already has ${GUEST_LIMITS.maxGuestAccounts} guest workspaces. Sign in with a real account, or erase a guest workspace on the Profile page before creating another.`)
   const guestId = newGuestId()
   addGuestUser(guestId, name)
   setSession(guestId)
@@ -246,6 +260,15 @@ export function guestStateForUi(blob, activeUserId) {
     webhooks: managed(blob.webhooks).map(w => ({ id: w.id, url: w.url, events: w.events, projectId: w.projectId, format: w.format || 'generic', hasSigningSecret: !!w.signingSecret })),
     watchedIds: (blob.watchers || []).filter(w => w.userId === me).map(w => w.reportId),
     watchedProjectIds: (blob.projectWatchers || []).filter(w => w.userId === me).map(w => w.projectId),
+    storage: {
+      byProject: Object.fromEntries(pids.map(pid => {
+        const bytes = (blob.reports || []).filter(r => r.projectId === pid).reduce((n, r) => n + (r.files || []).reduce((m, f) => m + Number(f.size || 0), 0), 0)
+        const pr = { ...defaultGuestRules(), ...(blob.rules[pid] || {}) }
+        const q = Number(pr.storageQuotaMb) > 0 ? Number(pr.storageQuotaMb) : GUEST_LIMITS.maxStoragePerProjectMb
+        return [pid, { bytes, quotaMb: q, maxFileSizeMb: Number(pr.maxFileSizeMb) > 0 ? Number(pr.maxFileSizeMb) : 25 }]
+      })),
+      totalBytes: (blob.reports || []).reduce((n, r) => n + (r.files || []).reduce((m, f) => m + Number(f.size || 0), 0), 0),
+    },
     organizations: (blob.orgs || []).filter(o => o.createdBy === me || blob.projects.some(pr => pids.includes(pr.id) && pr.orgId === o.id)).map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.createdBy })),
     // Same scoping as GET /api/announcements: workspace-wide posts plus the ones
     // for projects this account belongs to.
@@ -718,7 +741,8 @@ export async function guestRequest(method, url, body = {}) {
       if (Array.isArray(b.required)) next.required = b.required.filter(x => typeof x === 'string').slice(0, 20)
       if (b.revalCooldownDays !== undefined) next.revalCooldownDays = num(b.revalCooldownDays, 0, 365, 0)
       if (b.slaWarnDays !== undefined) next.slaWarnDays = num(b.slaWarnDays, 0, 90, 2)
-      if (b.maxFileSizeMb !== undefined) next.maxFileSizeMb = num(b.maxFileSizeMb, 0, 25, 2)
+      if (b.maxFileSizeMb !== undefined) next.maxFileSizeMb = num(b.maxFileSizeMb, 0, 25, 25)
+      if (b.storageQuotaMb !== undefined) next.storageQuotaMb = Math.round(num(b.storageQuotaMb, 0, 10240, 0))
       if (b.maxFilesPerReport !== undefined) next.maxFilesPerReport = Math.round(num(b.maxFilesPerReport, 0, 50, 10))
       if (b.retentionDays !== undefined) next.retentionDays = Math.round(num(b.retentionDays, 0, 3650, 0))
       if (b.staleFixedWarnDays !== undefined) next.staleFixedWarnDays = Math.round(num(b.staleFixedWarnDays, 0, 365, 0))
@@ -1075,12 +1099,15 @@ export async function guestRequest(method, url, body = {}) {
       if (method === 'POST' && action === 'files') {
         const r = needReport(ref, 'comment')
         const rules = rulesOf(r.projectId)
-        const maxMb = Number(rules.maxFileSizeMb) > 0 ? Number(rules.maxFileSizeMb) : 2
+        const maxMb = Number(rules.maxFileSizeMb) > 0 ? Number(rules.maxFileSizeMb) : 25
         const maxFiles = Number(rules.maxFilesPerReport) > 0 ? Number(rules.maxFilesPerReport) : 10
         const clean = String(b.b64 || '').replace(/^data:[^,]*,/, '')
         const size = Math.floor(clean.length * 3 / 4)
         if (!size) fail('Empty file')
         if (size > maxMb * 1024 * 1024) fail(`Files must be under ${maxMb} MB (project setting)`)
+        const quotaMb = Number(rules.storageQuotaMb) > 0 ? Number(rules.storageQuotaMb) : GUEST_LIMITS.maxStoragePerProjectMb
+        const usedBytes = (blob.reports || []).filter(x => x.projectId === r.projectId).reduce((n, x) => n + (x.files || []).reduce((m, f) => m + Number(f.size || 0), 0), 0)
+        if (usedBytes + size > quotaMb * 1024 * 1024) fail(`Guest projects hold ${quotaMb} MB of attachments. Delete a file, or sign in with a real account for larger storage.`)
         if ((r.files || []).length >= maxFiles) fail(`Max ${maxFiles} files per report (project setting)`)
         r.files.push({ id: uid('f'), name: String(b.name || 'file').slice(0, 120), mime: String(b.mime || 'application/octet-stream').slice(0, 100), b64: clean, size, uploadedBy: me, at: nowISO() })
         audit(r.projectId, 'Uploaded file ' + String(b.name || '').slice(0, 40), r.refId)
