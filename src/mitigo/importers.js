@@ -152,20 +152,60 @@ export function parseFindingsCsv(text) {
 // "<script>", not a tag that the later regexes would strip. Script and style
 // bodies are removed before other tags, and a stray closing tag with
 // whitespace or attributes (<\/script >) is matched too.
+// Single-pass entity decode: one regex over the original text, so the result
+// of one replacement is never re-scanned by another. Then tags are removed with
+// a linear scanner (indexOf), which needs no regex at all: script and style
+// bodies go first (an unterminated one is dropped to end of input), then every
+// remaining tag is replaced by a space.
+const ENTITY_MAP = {
+  "&nbsp;": " ",
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&#39;": "'",
+};
 const stripTags = (s) => {
-  const decoded = String(s || "")
-    .replace(/&nbsp;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/g, "'");
-  return decoded
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, " ")
-    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const decoded = String(s || "").replace(
+    /&(?:nbsp|amp|lt|gt|quot|#39);/gi,
+    (entity) => ENTITY_MAP[entity.toLowerCase()] ?? entity,
+  );
+  const withoutRawBodies = (text, open, close) => {
+    let out = "";
+    let i = 0;
+    for (;;) {
+      const a = text.indexOf(open, i);
+      if (a === -1) {
+        out += text.slice(i);
+        break;
+      }
+      out += text.slice(i, a) + " ";
+      const end = text.indexOf(close, a + open.length);
+      if (end === -1) break;
+      i = end + close.length;
+    }
+    return out;
+  };
+  let text = withoutRawBodies(decoded, "<script", "</script");
+  text = withoutRawBodies(text, "<style", "</style");
+  const out = [];
+  let i = 0;
+  while (i < text.length) {
+    const lt = text.indexOf("<", i);
+    if (lt === -1) {
+      out.push(text.slice(i));
+      break;
+    }
+    out.push(text.slice(i, lt));
+    const gt = text.indexOf(">", lt + 1);
+    if (gt === -1) {
+      out.push(text.slice(lt));
+      break;
+    }
+    out.push(" ");
+    i = gt + 1;
+  }
+  return out.join("").replace(/\s+/g, " ").trim();
 };
 
 const pickTag = (block, tag) => {

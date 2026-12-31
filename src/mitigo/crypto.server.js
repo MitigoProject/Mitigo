@@ -18,12 +18,14 @@ function deriveKeyV2(passphrase, salt) {
   return cachedOrDerive(passphrase, salt);
 }
 
-// Legacy (pre-v2) ciphertexts were sealed with this plain SHA-256 derivation.
-// It exists ONLY to decrypt rows written by older versions; every new value is
-// sealed with scrypt (deriveKeyV2). Do not use this for new key material.
+// Legacy (pre-v2) ciphertexts were sealed with a bare SHA-256 of the
+// passphrase. It exists ONLY to decrypt rows written by older versions; every
+// new value is sealed with scrypt (deriveKeyV2). This is a compatibility
+// path, not key derivation for new data - do not reuse it.
 function legacyKey(passphrase) {
+  const pass = String(passphrase);
   const h = crypto.createHash("sha256");
-  h.update(String(passphrase));
+  h.update(pass);
   return h.digest();
 }
 
