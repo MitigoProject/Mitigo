@@ -5,6 +5,7 @@ import { useApp } from '../store.jsx'
 import { Card, Btn, F, Sel, Head, Avatar, List } from '../comps.jsx'
 import { buildGraphData } from '../tracker-data.js'
 import { RecentVulnsCard } from '../connectors.jsx'
+import { api } from '../api.js'
 
 const REPO_URL = 'https://github.com/alham-rizvi/Mitigo'
 const FORK_URL = REPO_URL + '/fork'
@@ -181,7 +182,7 @@ export function Landing() {
           <footer className="lp2-stats" ref={statsRef} aria-label="Mitigo at a glance">
             <div className="lp2-stat lp2-anim" style={{ '--d': '.5s' }}>
               <div className="lp2-ico" aria-hidden="true">{'</>'}</div>
-              <div className="lp2-val" data-t="163" data-d="0" data-s="">163</div>
+              <div className="lp2-val" data-t="164" data-d="0" data-s="">164</div>
               <div className="lp2-lbl">Guide topics</div>
             </div>
             <div className="lp2-stat lp2-anim" style={{ '--d': '.58s' }}>
@@ -230,38 +231,101 @@ export function Landing() {
 export function Invite({ param }) {
   const ctx = useApp()
   const router = useRouter()
-  const inv = (ctx.data?.invites || []).find(i => i.token === param) || (ctx.data?.invites || []).find(i => i.forMe && i.status === 'pending')
-  const proj = inv && ctx.projectOf(inv.projectId)
-  if (!ctx.ready) return <Skeleton />
-  if (!ctx.user) {
-    return (
-      <div style={{ maxWidth: 520, margin: '8vh auto 0' }}>
-        <Head title="You are invited" />
-        <Card>
-          <p className="m">Sign in with the invited email to join.</p>
-          <br />
-          <button className="pri" onClick={() => router.navigate({ to: '/login', search: { next: `/invite/${param}` } })}>Sign in</button>
-        </Card>
-      </div>
-    )
+  const [info, setInfo] = useState(null)
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+  // The link is opened by someone who is not a member yet, so it cannot come
+  // from their own state: look it up by token on the public endpoint.
+  useEffect(() => {
+    let live = true
+    setInfo(null); setErr('')
+    api.get(`/api/public/invite/${encodeURIComponent(param || '')}`)
+      .then(body => { if (live) setInfo(body) })
+      .catch(e => { if (live) setErr(e.message || 'Could not check this invite link') })
+    return () => { live = false }
+  }, [param])
+
+  const [guests, setGuests] = useState([])
+  useEffect(() => {
+    if (!ctx.ready || ctx.user) return
+    setGuests(ctx.guestAccounts())
+  }, [ctx.ready, ctx.user, ctx.guestId])
+
+  const accept = async () => {
+    setBusy(true)
+    const out = await ctx.acceptInvite(param)
+    setBusy(false)
+    if (!out) return
   }
+  const switchGuest = async (id) => {
+    setBusy(true)
+    await ctx.guestSwitch(id)
+    setBusy(false)
+  }
+  const go = () => router.navigate({ to: '/login', search: { next: `/invite/${param}` } })
+
+  if (!ctx.ready) return <Skeleton />
+  const projName = info?.project?.name || 'a Mitigo project'
+  const role = info?.role || ''
+
   return (
     <div style={{ maxWidth: 520, margin: '8vh auto 0' }}>
       <Head title="You are invited" />
-      <Card title={proj ? proj.name : 'Pending invite'}>
-        {inv ? (
+      <Card title={info?.project?.name || 'Project invite'}>
+        {err && <p role="alert" style={{ color: 'var(--red)', fontSize: 13 }}>{err}</p>}
+        {!info && !err && <p className="m">Checking this invite link…</p>}
+        {info && !ctx.user && (
           <>
-            <p className="m">
-              {inv.email === ctx.user.email ? 'This invite is for your email.' : 'Invite token'} - join as <b style={{ color: 'var(--txt)' }}>{inv.role}</b>.
-              Expires {new Date(inv.expiresAt).toLocaleDateString('en-GB')}.
+            <p style={{ fontSize: 13.5, marginBottom: 8 }}>
+              <b>{projName}</b> invited you to join{role ? <> as <b>{role}</b></> : null}.
             </p>
-            <br />
+            <p className="m" style={{ fontSize: 12.5, marginBottom: 12 }}>
+              {info.kind === 'link'
+                ? 'Anyone signed in can join with this link. Sign in or create an account and come back to this page.'
+                : `Sign in with ${info.email || 'the invited email'} to accept. The link expires ${new Date(info.expiresAt).toLocaleDateString('en-GB')}.`}
+            </p>
             <div className="row">
-              <Btn kind="pri" onClick={() => ctx.acceptInvite(inv.token)}>Accept invite</Btn>
-              <Btn onClick={() => ctx.declineInvite(inv.id)}>Decline</Btn>
+              <button className="pri" onClick={go}>Sign in to continue</button>
+            </div>
+            {!!guests.length && (
+              <div style={{ borderTop: '1px solid var(--line)', marginTop: 16, paddingTop: 14 }}>
+                <p className="m" style={{ fontSize: 12.5, marginBottom: 8 }}>
+                  <b style={{ color: 'var(--txt)' }}>Guest accounts in this browser</b> - switch to one and use this link without an email account.
+                </p>
+                {guests.map(g => (
+                  <div key={g.id} className="row" style={{ justifyContent: 'space-between', marginBottom: 6 }}>
+                    <span style={{ fontSize: 13 }}>{g.name || 'Guest'} <span className="m" style={{ fontSize: 12 }}>{g.id}</span></span>
+                    <Btn disabled={busy} onClick={() => switchGuest(g.id)}>Switch to this guest</Btn>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+        {info && ctx.user && (
+          <>
+            <p style={{ fontSize: 13.5, marginBottom: 8 }}>
+              <b>{projName}</b> - join as <b>{role}</b>.
+              <span className="m"> Expires {new Date(info.expiresAt).toLocaleDateString('en-GB')}.</span>
+            </p>
+            {info.kind === 'invite' && (
+              <p className="m" style={{ fontSize: 12.5, marginBottom: 10 }}>
+                {info.email
+                  ? <>You signed in as <b>{ctx.user.email || ctx.user.name}</b>. The invite was sent to <b>{info.email}</b>.</>
+                  : null}
+              </p>
+            )}
+            {info.kind === 'link' && (
+              <p className="m" style={{ fontSize: 12.5, marginBottom: 10 }}>
+                This is a join link: anyone signed in can join as {role}.
+              </p>
+            )}
+            <div className="row">
+              <Btn kind="pri" disabled={busy} onClick={accept}>{busy ? 'Joining…' : 'Accept invite'}</Btn>
+              <Btn onClick={() => router.navigate({ to: '/dashboard' })}>Not now</Btn>
             </div>
           </>
-        ) : <p className="m">No pending invite found for this link - it may have been used or expired.</p>}
+        )}
       </Card>
     </div>
   )

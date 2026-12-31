@@ -4,7 +4,7 @@ import { supabase } from '@/integrations/supabase/client'
 import { api, fileToB64 } from './api.js'
 import { PERMS, PERM_LABELS, ROLE_PERMS, BUILTIN_ROLES, ROLE_DESCS } from './roles.js'
 import { addBusinessDays, businessDaysBetween } from './tracker-data.js'
-import { getGuestSession, createGuestSession, resumeGuestSession, clearGuestSession, eraseGuestData } from './guest.js'
+import { getGuestSession, createGuestSession, resumeGuestSession, clearGuestSession, eraseGuestData, listGuestAccounts, normalizeGuestId } from './guest.js'
 import { DEFAULT_ACCESS } from './access.js'
 import { applyAppearance, readStoredAppearance, storeAppearance, normalizeAppearance, DEFAULT_APPEARANCE } from './appearance.js'
 
@@ -94,6 +94,9 @@ export default function StoreProvider({ children }) {
   const [period, setPeriod] = useState('Month')
   const [theme, setThemeState] = useState('Dark')
   const [themeResolved, setThemeResolved] = useState('dark')
+  // Which guest workspace id is active. Guest workspaces live in this browser
+  // under their own storage key, so two accounts can be exercised in one tab.
+  const [guestId, setGuestId] = useState(() => { try { return getGuestSession()?.guestId || '' } catch { return '' } })
   const [systemDark, setSystemDark] = useState(true)
   const [toast, setToast] = useState(null)
   const toastTimer = useRef(null)
@@ -120,6 +123,7 @@ export default function StoreProvider({ children }) {
       if (!s.session && !guest) { clear(); setReady(true); return }
       if (s.session) clearGuestSession()
       userIdRef.current = s.session ? s.session.user.id : guest.guestId
+      setGuestId(s.session ? '' : guest.guestId)
       const me = await api.get('/api/me')
       const st = await api.get('/api/state')
       setData(st)
@@ -137,6 +141,7 @@ export default function StoreProvider({ children }) {
       if (me.user.theme && !lsGet('mitigo-theme')) { setThemeState(me.user.theme); lsSet('mitigo-theme', me.user.theme) }
     } catch (e) {
       clear()
+      setGuestId(getGuestSession()?.guestId || '')
       setBootError(e.message || 'Could not load your account')
     }
     setReady(true)
@@ -247,7 +252,7 @@ export default function StoreProvider({ children }) {
   const actions = {
     signOut() {
       if (getGuestSession()) {
-        clearGuestSession(); clear(); nav('login')
+        clearGuestSession(); clear(); setGuestId(''); nav('login')
         say('Signed out of guest workspace - data kept in this browser under your guest ID')
         return Promise.resolve()
       }
@@ -266,11 +271,23 @@ export default function StoreProvider({ children }) {
         .then(async () => { await supabase.auth.signOut({ scope: 'local' }); clear(); nav('login'); say('Signed out everywhere') })
         .catch(e => say(e.message, true))
     },
+    guestAccounts() { try { return listGuestAccounts() } catch { return [] } },
+    guestSwitch(id) {
+      if (user) return Promise.resolve(null)
+      const want = normalizeGuestId(id)
+      if (!want) { say('Pick a guest account first', true); return Promise.resolve(null) }
+      let sess
+      try { sess = resumeGuestSession(want) } catch (e) { say(e.message, true); return Promise.resolve(null) }
+      userIdRef.current = sess.guestId
+      setGuestId(sess.guestId)
+      return boot().then(() => { say(`Switched to ${sess.guestId}`); return sess.guestId })
+    },
     guestSignUp(name) {
       if (user) return Promise.resolve(null)
       let sess
       try { sess = createGuestSession(name) } catch (e) { say(e.message, true); return Promise.resolve(null) }
       userIdRef.current = sess.guestId
+      setGuestId(sess.guestId)
       return boot().then(() => {
         say(`Guest workspace ready - your guest ID is ${sess.guestId}. Save it to resume in this browser.`)
         return sess.guestId
@@ -281,13 +298,14 @@ export default function StoreProvider({ children }) {
       let sess
       try { sess = resumeGuestSession(id, name) } catch (e) { say(e.message, true); return Promise.resolve(null) }
       userIdRef.current = sess.guestId
+      setGuestId(sess.guestId)
       return boot().then(() => {
         say(sess.resumed ? `Guest workspace resumed (${sess.guestId})` : `Guest workspace created (${sess.guestId}) - it lives in this browser only`)
         return sess.guestId
       })
     },
     eraseGuestData() {
-      eraseGuestData(); clear(); nav('login')
+      eraseGuestData(); clear(); setGuestId(''); nav('login')
       say('Guest data erased from this browser')
     },
     completeOnboarding(profile) {
@@ -324,6 +342,7 @@ export default function StoreProvider({ children }) {
     openProject(pid) { nav('overview/' + pid) },
 
     inviteMember(pid, email, role) { return run(a => a.post(`/api/projects/${pid}/invite`, { email, role }), 'Invite created - copy the link or the invitee can sign in with that email') },
+    createJoinLink(pid, role) { return run(a => a.post(`/api/projects/${pid}/invite`, { role, openLink: true }), 'Join link created - anyone signed in can use it') },
     inviteLinkFor(token) { return `${location.origin}/invite/${token}` },
     copyInviteLink(pid, email) {
       const inv = (data?.invites || []).find(i => i.projectId === pid && i.email === email && i.status === 'pending')
@@ -334,6 +353,12 @@ export default function StoreProvider({ children }) {
       return run(a => a.post('/api/invites/accept', { token }), 'Invite accepted - welcome aboard')
         .then(out => { if (out?.projectId) nav('overview/' + out.projectId) })
     },
+    requestJoin(pid) {
+      return run(a => a.post(`/api/projects/${pid}/join`, {}), 'Join request sent - a project manager will approve it')
+        .then(out => { if (out?.status === 'member') say('You are now a member'); return out })
+    },
+    approveJoinRequest(id) { return run(a => a.post(`/api/invites/${id}/approve`, {}), 'Join request approved') },
+    rejectJoinRequest(id) { return run(a => a.post(`/api/invites/${id}/reject`, {}), 'Join request rejected') },
     declineInvite(id) { return run(a => a.post(`/api/invites/${id}/decline`), 'Invite declined').then(() => nav('landing')) },
     changeRole(pid, memberId, role, customRole) { return run(a => a.patch(`/api/members/${memberId}`, { role, customRole }), 'Role updated') },
     removeMember(pid, memberId) { return run(a => a.del(`/api/members/${memberId}`), 'Member removed - past activity kept') },
@@ -515,19 +540,19 @@ export default function StoreProvider({ children }) {
   }
 
   const value = useMemo(() => ({
-    user, data, ready, bootError, retry: () => { setReady(false); boot() }, route, period, theme, themeResolved, toast,
+    user, data, ready, bootError, retry: () => { setReady(false); boot() }, route, period, theme, themeResolved, guestId, toast,
     nav, say, setPeriod: changePeriod, refetch,
     get searchQ() { return searchRef.current },
     set searchQ(v) { searchRef.current = v },
     projects: data?.projects || [], reports: data?.reports || [], assets: data?.assets || [],
-    members: data?.members || [], invites: data?.invites || [], audit: data?.audit || [], roles: data?.roles || {},
+    members: data?.members || [], invites: data?.invites || [], joinRequests: data?.joinRequests || [], audit: data?.audit || [], roles: data?.roles || {},
     notifications: data?.notifications || [], watchedIds: data?.watchedIds || [], apiKeys: (data?.apiKeys || []).map(k => ({ ...k, createdAt: k.created_at, lastUsedAt: k.last_used_at, expiresAt: k.expires_at, allowedIps: k.allowed_ips })),
     webhooks: data?.webhooks || [], backupConnections,
     organizations: data?.organizations || [], announcements: data?.announcements || [], watchedProjectIds: data?.watchedProjectIds || [],
     users, userByName, projectOf, memberOf, rolePermsFor, can,
     reportsIn, reportByRef, assetsIn, rulesFor, unread, assetName, projectMembers,
     ...actions
-  }), [user, data, ready, bootError, route, period, theme, themeResolved, toast])
+  }), [user, data, ready, bootError, route, period, theme, themeResolved, guestId, toast])
 
   return <C.Provider value={value}>{children}</C.Provider>
 }

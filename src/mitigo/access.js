@@ -15,11 +15,23 @@
 
 
 export const ACCESS_VISIBILITIES = ["private", "signed_in", "public"];
+export const JOIN_POLICIES = ["invite", "link", "request"];
 export const CONFIDENTIALITIES = ["public", "internal", "confidential"];
 export const DEFAULT_ACCESS = {
   visibility: "private",
   guestAccess: false,
   confidentiality: "internal",
+  // How a non-member can become a member:
+  //   invite  - only with an email-bound invite sent by a manager (default)
+  //   link    - invite link (or open join link) grants access to anyone holding it
+  //   request - anyone can ask to join; a manager approves the request
+  joinPolicy: "invite",
+};
+
+export const JOIN_POLICY_LABELS = {
+  invite: "Invite only",
+  link: "Anyone with the link can join",
+  request: "People can request to join",
 };
 
 export const VISIBILITY_LABELS = {
@@ -48,7 +60,8 @@ export function normalizeAccess(input, cur) {
   if (confidentiality === "confidential") visibility = "private";
   else if (confidentiality === "internal" && visibility === "public") visibility = "signed_in";
   const guestAccess = visibility === "public" ? !!src.guestAccess : false;
-  return { visibility, guestAccess, confidentiality };
+  const joinPolicy = JOIN_POLICIES.includes(src.joinPolicy) ? src.joinPolicy : "invite";
+  return { visibility, guestAccess, confidentiality, joinPolicy };
 }
 
 export const accessOf = (rules) => normalizeAccess(rules?.access);
@@ -70,10 +83,18 @@ export const sameAccess = (a, b) => {
   return (
     x.visibility === y.visibility &&
     x.guestAccess === y.guestAccess &&
-    x.confidentiality === y.confidentiality
+    x.confidentiality === y.confidentiality &&
+    x.joinPolicy === y.joinPolicy
   );
 };
 
+
+export function joinSummary(access) {
+  const a = normalizeAccess(access);
+  if (a.joinPolicy === "link") return "Anyone with the join link can join as a member";
+  if (a.joinPolicy === "request") return "Signed-in users can request to join; a manager approves";
+  return "Invite only - a manager sends an invite link bound to an email";
+}
 
 export function accessSummary(access) {
   const a = normalizeAccess(access);
