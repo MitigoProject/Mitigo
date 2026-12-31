@@ -74,7 +74,7 @@ export const OPENAPI_SPEC = {
     op('/api/public/cve/:id', 'get', 'Public CVE lookup'),
     op('/api/public/share/:token', 'get', 'Shared report/project summary via share link token'),
     op('/api/openapi.json', 'get', 'This OpenAPI document'),
-    op('/api/auth/providers', 'get', 'Which sign-in methods the Supabase project has enabled (email, google, microsoft, passkeys). Public; the login page reads it so it never offers a provider the project rejects.'),
+    op('/api/auth/providers', 'get', 'Which sign-in methods the Supabase project has enabled (email, oauth[], passkeys, codeFlow). Public; the login page reads it so it never offers a provider the project rejects.'),
   ),
   components: {
     securitySchemes: {

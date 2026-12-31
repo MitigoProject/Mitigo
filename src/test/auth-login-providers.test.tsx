@@ -85,4 +85,24 @@ describe('login page only offers sign-in methods the project enables', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /Continue with Google/ })).toBeTruthy())
     expect(screen.getByRole('button', { name: /Continue with Microsoft/ })).toBeTruthy()
   })
+
+  it('renders any provider the project enables, from the oauth list', async () => {
+    stubProviders({ email: true, oauth: ['google', 'github', 'gitlab', 'apple', 'linkedin'], passkeys: false, codeFlow: true })
+    renderLogin()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Continue with GitHub/ })).toBeTruthy())
+    expect(screen.getByRole('button', { name: /Continue with GitLab/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Continue with Apple/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Continue with LinkedIn/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /Continue with Google/ })).toBeTruthy()
+    // providers the project did not enable stay hidden
+    expect(screen.queryByRole('button', { name: /Continue with Microsoft/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Continue with Discord/ })).toBeNull()
+  })
+
+  it('falls back to the per-provider booleans when oauth is absent', async () => {
+    stubProviders({ email: true, google: true, github: true, passkeys: false })
+    renderLogin()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Continue with GitHub/ })).toBeTruthy())
+    expect(screen.getByRole('button', { name: /Continue with Google/ })).toBeTruthy()
+  })
 })

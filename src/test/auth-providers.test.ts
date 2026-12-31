@@ -121,6 +121,18 @@ describe("sign-in providers advertised to the login page", () => {
     expect(status).toBe(401);
   });
 
+  it("reports the full ordered oauth list the project enables, mapping azure to microsoft", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => settings({ google: true, github: true, azure: true, linkedin_oidc: true })));
+    const { json } = await get("/api/auth/providers");
+    expect(json["oauth"]).toEqual(["google", "microsoft", "github", "linkedin"]);
+  });
+
+  it("reports an empty oauth list when no provider is enabled", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => settings()));
+    const { json } = await get("/api/auth/providers");
+    expect(json["oauth"]).toEqual([]);
+  });
+
   it("reports codeFlow false by default (email code needs SMTP + {{ .Token }})", async () => {
     delete process.env["MITIGO_AUTH_CODE_FLOW"];
     vi.stubGlobal("fetch", vi.fn(async () => settings()));
