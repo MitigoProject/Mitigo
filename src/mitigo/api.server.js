@@ -412,13 +412,26 @@ on('GET', '/api/projects/:pid/webhooks/:id/deliveries', async ({ user, params: {
   return { ok: true, deliveries: rows || [] }
 })
 
+// Org listing used to return every organisation and every project name in the
+// database to any signed-in account - a cross-tenant directory leak. Scope it
+// to the orgs this account can reach: the ones it created, or the ones a
+// project it is an active member of belongs to; and only that account's
+// projects inside each.
 on('GET', '/api/orgs', async ({ user }) => {
   const rows = await q(T('organizations').select('*')).catch(() => [])
-  const mine = rows || []
-  const projects = await q(T('projects').select('id,name,org_id').is('deleted_at', null)).catch(() => q(T('projects').select('id,name,org_id')))
+  const mineMembers = await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active')).catch(() => [])
+  const pids = [...new Set((mineMembers || []).map(m => m.project_id))]
+  const myProjects = pids.length
+    ? (await q(T('projects').select('id,name,org_id').in('id', pids)).catch(() => [])) || []
+    : []
+  const reachableOrgIds = new Set(myProjects.map(p => p.org_id).filter(Boolean))
   const byOrg = {}
-  for (const pr of projects || []) if (pr.org_id) (byOrg[pr.org_id] = byOrg[pr.org_id] || []).push(pr)
-  return { ok: true, orgs: mine.map(o => ({ ...o, projects: byOrg[o.id] || [] })) }
+  for (const pr of myProjects) {
+    if (!pr.org_id) continue
+    (byOrg[pr.org_id] = byOrg[pr.org_id] || []).push({ id: pr.id, name: pr.name })
+  }
+  const orgs = (rows || []).filter(o => o.created_by === user.id || reachableOrgIds.has(o.id))
+  return { ok: true, orgs: orgs.map(o => ({ ...o, projects: byOrg[o.id] || [] })) }
 })
 
 on('POST', '/api/orgs', async ({ user, body }) => {
@@ -2486,7 +2499,9 @@ on('GET', '/api/state', async ({ user, profile }) => {
     notifications: notifications.map(n => ({ id: n.id, userId: n.user_id, text: n.text, reportId: n.report_id, kind: n.kind, read: n.read, at: n.created_at })),
     watchedIds: (watchedRows || []).map(w => w.report_id),
     watchedProjectIds: (watchedProjRows || []).map(w => w.project_id),
-    organizations: (orgRows || []).map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.created_by })),
+    organizations: (orgRows || [])
+      .filter(o => o.created_by === user.id || pids.some(pid => (projects || []).some(p => p.id === pid && p.org_id === o.id)))
+      .map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.created_by })),
     announcements: (announcementRows || []).filter(a => !a.expires_at || new Date(a.expires_at).getTime() > Date.now()).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.project_id || '', createdBy: a.created_by, at: a.created_at })),
     apiKeys,
     

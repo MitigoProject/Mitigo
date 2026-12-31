@@ -544,3 +544,49 @@ describe("account activity log", () => {
     }
   });
 });
+
+describe("cross-tenant directory leaks", () => {
+  it("GET /api/orgs never lists another account's organisation or project names", async () => {
+    // Alice creates an organisation and a project inside it.
+    const org = await call("POST", "/api/orgs", tokenA, { name: "Alice Org" });
+    expect(org.status).toBe(200);
+    const pid = await createProject(tokenA, "Alice Secret Project");
+    await call("PATCH", `/api/projects/${pid}`, tokenA, { orgId: org.json.id });
+
+    // Bob is a signed-in stranger with no membership of anything of Alice's.
+    const bobs = await call("GET", "/api/orgs", tokenB);
+    expect(bobs.status).toBe(200);
+    expect(bobs.json.orgs.some((o: any) => o.id === org.json.id)).toBe(false);
+    expect(JSON.stringify(bobs.json)).not.toContain("Alice Secret Project");
+
+    // Alice still sees her own.
+    const alices = await call("GET", "/api/orgs", tokenA);
+    const row = alices.json.orgs.find((o: any) => o.id === org.json.id);
+    expect(row).toBeTruthy();
+    expect(row.projects.some((p: any) => p.id === pid)).toBe(true);
+  });
+
+  it("/api/state does not hand every organisation to a stranger", async () => {
+    const org = await call("POST", "/api/orgs", tokenA, { name: "Alice Org State" });
+    const bobs = await call("GET", "/api/state", tokenB);
+    expect(bobs.json.organizations.some((o: any) => o.id === org.json.id)).toBe(false);
+    const alices = await call("GET", "/api/state", tokenA);
+    expect(alices.json.organizations.some((o: any) => o.id === org.json.id)).toBe(true);
+  });
+
+  it("a webhook's deliveries are only readable through its own project", async () => {
+    const pidA = await createProject(tokenA, "Hook A");
+    const created = await call("POST", "/api/webhooks", tokenA, {
+      projectId: pidA,
+      url: "https://example.com/hook",
+      events: ["status change"],
+    });
+    expect(created.status).toBe(200);
+    const hookId = created.json.id;
+
+    // Bob's own project, but Alice's webhook id in the path
+    const pidB = await createProject(tokenB, "Hook B");
+    const cross = await call("GET", `/api/projects/${pidB}/webhooks/${hookId}/deliveries`, tokenB);
+    expect(cross.status).toBe(404);
+  });
+});
