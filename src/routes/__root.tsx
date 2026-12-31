@@ -76,11 +76,37 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   errorComponent: ErrorComponent,
 });
 
+// Runs in <head> before first paint. Mirrors src/mitigo/appearance.js so a
+// returning visitor never sees the default accent flash; React re-applies the
+// same values from the account once it boots.
+const APPEARANCE_BOOTSTRAP =
+  "(function(){try{" +
+  "var a=JSON.parse(localStorage.getItem('mitigo-appearance')||'null')||{};" +
+  "var A={violet:'#7c3aed',blue:'#2563eb',cyan:'#0891b2',teal:'#0d9488',lime:'#65a30d',amber:'#d97706',rose:'#e11d48',pink:'#db2777'};" +
+  "var h=a.custom||A[a.accent]||'#7c3aed';" +
+  "var F={nohemi:\"'Nohemi',system-ui,sans-serif\",inter:\"'Inter Variable',Inter,ui-sans-serif,system-ui,sans-serif\",system:'system-ui,-apple-system,sans-serif',serif:\"Georgia,serif\",mono:'ui-monospace,Menlo,Consolas,monospace'};" +
+  "var S={small:'13px',default:'14px',large:'16px'};" +
+  "var r=document.documentElement.style;r.setProperty('--pur',h);r.setProperty('--lil',h);" +
+  "if(F[a.font])r.setProperty('--app-font',F[a.font]);" +
+  "if(S[a.size])r.setProperty('--app-font-size',S[a.size]);" +
+  "var t=a.theme;if(!t){try{t=localStorage.getItem('mitigo-theme')}catch(e){}}" +
+  "var d=t==='Light'?'light':t==='System'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):'dark';" +
+  "var apply=function(){var b=document.body;if(!b)return;b.dataset.theme=d;if(a.font)b.dataset.font=a.font;if(a.size)b.dataset.fontSize=a.size};" +
+  "apply();document.addEventListener('DOMContentLoaded',apply);" +
+  "}catch(e){}})();";
+
 function RootShell({ children }: { children: ReactNode }) {
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
+        {/* Applies the saved accent, font and text size before first paint. Reads
+            only this device's localStorage; no account data and no cookies. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html: APPEARANCE_BOOTSTRAP,
+          }}
+        />
       </head>
       <body suppressHydrationWarning>
         {children}

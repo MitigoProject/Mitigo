@@ -6,6 +6,7 @@ import { PERMS, PERM_LABELS, ROLE_PERMS, BUILTIN_ROLES, ROLE_DESCS } from './rol
 import { addBusinessDays, businessDaysBetween } from './tracker-data.js'
 import { getGuestSession, createGuestSession, resumeGuestSession, clearGuestSession, eraseGuestData } from './guest.js'
 import { DEFAULT_ACCESS } from './access.js'
+import { applyAppearance, readStoredAppearance, storeAppearance, normalizeAppearance, DEFAULT_APPEARANCE } from './appearance.js'
 
 const C = createContext(null)
 const lsGet = (k) => { try { return localStorage.getItem(k) } catch { return null } }
@@ -37,6 +38,15 @@ const applyPrefsEffects = (prefs) => {
   if (typeof document === 'undefined') return
   document.body.dataset.density = prefs?.density === 'compact' ? 'compact' : ''
   try { if (prefs?.dateFormat) localStorage.setItem('mitigo-date-format', prefs.dateFormat) } catch {}
+  if (prefs?.appearance) applyAppearance(prefs.appearance)
+}
+
+// Apply the appearance saved on this device before the account loads, so the
+// page does not flash the default accent / font on every navigation.
+export const applyStoredAppearance = () => {
+  const stored = readStoredAppearance()
+  if (stored) applyAppearance(stored)
+  return stored
 }
 export const fmtAgo = (iso) => {
   const diff = Date.now() - new Date(iso).getTime()
@@ -83,6 +93,8 @@ export default function StoreProvider({ children }) {
   const [bootError, setBootError] = useState('')
   const [period, setPeriod] = useState('Month')
   const [theme, setThemeState] = useState('Dark')
+  const [themeResolved, setThemeResolved] = useState('dark')
+  const [systemDark, setSystemDark] = useState(true)
   const [toast, setToast] = useState(null)
   const toastTimer = useRef(null)
   const userIdRef = useRef(null)
@@ -113,8 +125,16 @@ export default function StoreProvider({ children }) {
       setData(st)
       setUser(me.user)
       applyPrefsEffects(me.user.prefs)
+      if (me.user.prefs?.appearance) {
+        storeAppearance(me.user.prefs.appearance)
+        // Mirror the account look into this browser's preference cookie so the
+        // next page load paints in the right colours before the account loads.
+        try {
+          document.cookie = `mitigo_appearance=${encodeURIComponent(JSON.stringify(me.user.prefs.appearance))}; Max-Age=31536000; Path=/; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`
+        } catch {}
+      }
       refreshConnections()
-      if (me.user.theme && !lsGet('mitigo-theme')) setThemeState(me.user.theme)
+      if (me.user.theme && !lsGet('mitigo-theme')) { setThemeState(me.user.theme); lsSet('mitigo-theme', me.user.theme) }
     } catch (e) {
       clear()
       setBootError(e.message || 'Could not load your account')
@@ -125,7 +145,15 @@ export default function StoreProvider({ children }) {
   useEffect(() => {
     setPeriod(lsGet('mitigo-period') || 'Month')
     setThemeState(lsGet('mitigo-theme') || 'Dark')
+    applyStoredAppearance()
     boot()
+    let mq = null
+    const onScheme = (e) => setSystemDark(e.matches)
+    try {
+      mq = window.matchMedia('(prefers-color-scheme: dark)')
+      setSystemDark(mq.matches)
+      if (mq.addEventListener) mq.addEventListener('change', onScheme)
+    } catch {}
     let sub = { subscription: { unsubscribe() {} } }
     try { sub = supabase.auth.onAuthStateChange((event, session) => {
       if (event === 'SIGNED_OUT') { clear(); return }
@@ -136,8 +164,16 @@ export default function StoreProvider({ children }) {
         setTimeout(boot, 0)
       }
     }).data } catch {}
-    return () => { try { sub.subscription.unsubscribe() } catch {} }
+    return () => {
+      try { sub.subscription.unsubscribe() } catch {}
+      try { if (mq && mq.removeEventListener) mq.removeEventListener('change', onScheme) } catch {}
+    }
   }, [])
+
+  // Resolve Dark / Light / System to the theme CSS reads.
+  useEffect(() => {
+    setThemeResolved(theme === 'Light' ? 'light' : theme === 'System' ? (systemDark ? 'dark' : 'light') : 'dark')
+  }, [theme, systemDark])
 
   
   useEffect(() => {
@@ -271,6 +307,15 @@ export default function StoreProvider({ children }) {
       return run(a => a.patch('/api/me', { prefs: { ...user.prefs, ...patch } }), 'Preferences saved')
         .then(out => { if (out?.user) { setUser(out.user); applyPrefsEffects(out.user.prefs) } })
     },
+    // Appearance is applied immediately on this device, then saved to the
+    // profile so it follows the account to other browsers.
+    setAppearance(patch) {
+      const next = normalizeAppearance({ ...(user.prefs?.appearance || DEFAULT_APPEARANCE), ...patch })
+      applyAppearance(next)
+      storeAppearance(next)
+      return this.setPrefs({ appearance: next })
+    },
+    resetAppearance() { return this.setAppearance({ ...DEFAULT_APPEARANCE }) },
 
     createProject({ name, description, orgId }) {
       return run(a => a.post('/api/projects', { name, description, orgId: orgId || '' }), 'Project created - you are its Project Manager')
@@ -279,6 +324,7 @@ export default function StoreProvider({ children }) {
     openProject(pid) { nav('overview/' + pid) },
 
     inviteMember(pid, email, role) { return run(a => a.post(`/api/projects/${pid}/invite`, { email, role }), 'Invite created - copy the link or the invitee can sign in with that email') },
+    inviteLinkFor(token) { return `${location.origin}/invite/${token}` },
     copyInviteLink(pid, email) {
       const inv = (data?.invites || []).find(i => i.projectId === pid && i.email === email && i.status === 'pending')
       const link = `${location.origin}/invite/${inv ? inv.token : 'invalid'}`
@@ -459,11 +505,17 @@ export default function StoreProvider({ children }) {
     latestCves() {
       return api.get('/api/connectors/latest?n=20')
         .catch(e => { say(e.message || 'Latest-CVE feed failed', true); return null })
+    },
+    recentCves({ n = 15, days = 7, q = '' } = {}) {
+      const qs = new URLSearchParams({ n: String(n), days: String(days) })
+      if (q) qs.set('q', q)
+      return api.get('/api/connectors/recent?' + qs.toString())
+        .catch(e => { say(e.message || 'Recent-CVE feed failed', true); return null })
     }
   }
 
   const value = useMemo(() => ({
-    user, data, ready, bootError, retry: () => { setReady(false); boot() }, route, period, theme, toast,
+    user, data, ready, bootError, retry: () => { setReady(false); boot() }, route, period, theme, themeResolved, toast,
     nav, say, setPeriod: changePeriod, refetch,
     get searchQ() { return searchRef.current },
     set searchQ(v) { searchRef.current = v },
@@ -475,7 +527,7 @@ export default function StoreProvider({ children }) {
     users, userByName, projectOf, memberOf, rolePermsFor, can,
     reportsIn, reportByRef, assetsIn, rulesFor, unread, assetName, projectMembers,
     ...actions
-  }), [user, data, ready, bootError, route, period, theme, toast])
+  }), [user, data, ready, bootError, route, period, theme, themeResolved, toast])
 
   return <C.Provider value={value}>{children}</C.Provider>
 }

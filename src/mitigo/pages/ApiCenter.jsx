@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useApp } from '../store.jsx'
 import { api } from '../api.js'
 import { Card, Grid, Btn, F, Sel, Head, Table, TimeAgo } from '../comps.jsx'
+import { RecentVulnsCard, CveLookup } from '../connectors.jsx'
 
 const SERVICE_LABELS = { database: 'Database', osv: 'OSV CVE lookup', nvd: 'NVD feed' }
 const SERVICE_ORDER = ['database', 'osv', 'nvd']
@@ -73,6 +74,7 @@ export function ApiCenter() {
     ['/api/public/projects', 'Projects shared publicly, with finding counts per project.', `curl ${origin}/api/public/projects`],
     ['/api/public/projects/:id', 'One public project with sanitized findings, member roles and assets.', `curl ${origin}/api/public/projects/PROJECT_ID`],
     ['/api/public/cve/:id', 'CVE lookup: OSV details, CVSS, CWE and the CISA KEV flag.', `curl ${origin}/api/public/cve/CVE-2024-3094`],
+    ['/api/connectors/recent', 'Recent vulnerabilities: newly published CVEs from NVD, searchable with ?q= and ?days=.', `curl ${origin}/api/connectors/recent?q=apache&days=7`],
   ]
   const authSnippet = [
     '# Full state for your session (browser sign-in token)',
@@ -125,6 +127,10 @@ export function ApiCenter() {
             </>
           ) : <p className="m">Probing services…</p>}
         </Card>
+      </Grid>
+
+      <Grid>
+        <RecentVulnsCard />
       </Grid>
 
       <Grid>

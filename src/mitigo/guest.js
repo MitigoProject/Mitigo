@@ -274,6 +274,27 @@ async function guestConnector(method, path, params) {
     } catch { }
     return { vuln, kev, epss }
   }
+  if (method === 'GET' && path === '/api/connectors/recent') {
+    const limit = Math.min(30, Math.max(1, Number(params.get('n')) || 15))
+    const days = Math.min(30, Math.max(1, Number(params.get('days')) || 7))
+    const keyword = String(params.get('q') || '').trim().slice(0, 120)
+    const end = new Date()
+    const start = new Date(end.getTime() - days * 864e5)
+    const qs = new URLSearchParams({ pubStartDate: start.toISOString(), pubEndDate: end.toISOString(), resultsPerPage: String(limit), startIndex: '0' })
+    if (keyword) qs.set('keywordSearch', keyword)
+    let data
+    try {
+      const r = await fetch('https://services.nvd.nist.gov/rest/json/cves/2.0?' + qs.toString())
+      if (!r.ok) throw new Error(`NVD answered HTTP ${r.status}`)
+      data = await r.json()
+    } catch (e) { throw new Error('NVD is unavailable right now (rate-limited - try again in a minute): ' + e.message) }
+    const items = (data.vulnerabilities || []).map(v => mapNvdCve(v.cve)).filter(Boolean)
+      .sort((a, b) => new Date(b.published || b.modified) - new Date(a.published || a.modified))
+    return {
+      items, total: data.totalResults ?? items.length, source: 'NVD', keyword, days,
+      note: keyword ? `CVEs matching "${keyword}" published in the last ${days} day(s).` : `CVEs published in the last ${days} day(s).`,
+    }
+  }
   if (method === 'GET' && path === '/api/connectors/latest') {
     const n = Math.min(30, Math.max(1, Number(params.get('n')) || 20))
     const start = new Date(Date.now() - 7 * 864e5).toISOString()

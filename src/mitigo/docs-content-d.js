@@ -184,7 +184,7 @@ After the window, new notifications arrive normally (held ones are not back-deli
 Server-side, using the server clock - toggle state is evaluated when notifications are created, so behaviour is identical across devices and API flows.
 ` },
       { slug: 'appearance', title: 'Density & date formats', body: `
-Two display preferences that follow you across devices:
+Two display preferences that follow you across devices (for accent colour, font family and text size, see the Appearance, cookies & legal section):
 
 ## Density
 
