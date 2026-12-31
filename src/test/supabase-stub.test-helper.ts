@@ -194,17 +194,38 @@ export function makeSupabaseStub(seed: Record<string, Row[]> = {}) {
   const db: Record<string, Row[]> = {};
   for (const [k, v] of Object.entries(seed)) db[k] = v.map((r) => ({ ...r }));
 
-  const users = new Map<string, { id: string; email: string; user_metadata?: any }>();
+  // token -> user. A token can be given an expiry or revoked so tests can
+  // exercise "the session is no longer valid" the way Supabase Auth reports it
+  // (getUser returns an error and no user).
+  const users = new Map<string, { id: string; email: string; user_metadata?: any; expiresAt?: number }>();
+  const revoked = new Set<string>();
 
   const client = {
     from: (table: string) => new Query(db, table),
     auth: {
       getUser: async (token: string) => {
         const u = users.get(token);
-        return u ? { data: { user: u }, error: null } : { data: { user: null }, error: { message: "invalid token" } };
+        if (!u) return { data: { user: null }, error: { message: "invalid token" } };
+        const expired = typeof u.expiresAt === "number" && u.expiresAt < Date.now();
+        if (expired || revoked.has(token)) {
+          return { data: { user: null }, error: { message: "token expired or revoked" } };
+        }
+        return { data: { user: u }, error: null };
       },
       admin: {
-        signOut: async () => ({ error: null }),
+        signOut: async (token?: string, scope?: string) => {
+          // Mirror Supabase "sign out everywhere" (scope 'global'): every one of
+          // that user's tokens stops resolving, not just the current one.
+          if (token && users.has(token)) {
+            if (scope === "global") {
+              const uid = users.get(token)!.id;
+              for (const [t, u] of users) if (u.id === uid) revoked.add(t);
+            } else {
+              revoked.add(token);
+            }
+          }
+          return { error: null };
+        },
       },
     },
   };
@@ -213,8 +234,22 @@ export function makeSupabaseStub(seed: Record<string, Row[]> = {}) {
     client,
     db,
     addUser(id: string, email: string, meta: any = {}) {
+      revoked.delete(`token-${id}`);
       users.set(`token-${id}`, { id, email, user_metadata: meta });
       return `token-${id}`;
+    },
+    /** Register a token bound to an existing user, with an expiry/revoked state. */
+    addToken(token: string, id: string, email: string, meta: any = {}) {
+      revoked.delete(token);
+      users.set(token, { id, email, user_metadata: meta });
+      return token;
+    },
+    expireToken(token: string, at: number) {
+      const u = users.get(token);
+      if (u) u.expiresAt = at;
+    },
+    revokeToken(token: string) {
+      revoked.add(token);
     },
     all(table: string) {
       return db[table] || [];
