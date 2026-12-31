@@ -22,6 +22,7 @@ import { Route as AppApiCenterRouteImport } from './routes/_app.api-center'
 import { Route as AppDashboardRouteImport } from './routes/_app.dashboard'
 import { Route as AppDeniedRouteImport } from './routes/_app.denied'
 import { Route as AppEmptyRouteImport } from './routes/_app.empty'
+import { Route as AppExploreRouteImport } from './routes/_app.explore'
 import { Route as AppNotificationsRouteImport } from './routes/_app.notifications'
 import { Route as AppOnboardingRouteImport } from './routes/_app.onboarding'
 import { Route as AppProfileRouteImport } from './routes/_app.profile'
@@ -110,6 +111,11 @@ const AppDeniedRoute = AppDeniedRouteImport.update({
 const AppEmptyRoute = AppEmptyRouteImport.update({
   id: '/empty',
   path: '/empty',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppExploreRoute = AppExploreRouteImport.update({
+  id: '/explore',
+  path: '/explore',
   getParentRoute: () => AppRoute,
 } as any)
 const AppNotificationsRoute = AppNotificationsRouteImport.update({
@@ -264,6 +270,7 @@ export interface FileRoutesByFullPath {
   '/dashboard': typeof AppDashboardRoute
   '/denied': typeof AppDeniedRoute
   '/empty': typeof AppEmptyRoute
+  '/explore': typeof AppExploreRoute
   '/notifications': typeof AppNotificationsRoute
   '/onboarding': typeof AppOnboardingRoute
   '/profile': typeof AppProfileRoute
@@ -303,6 +310,7 @@ export interface FileRoutesByTo {
   '/dashboard': typeof AppDashboardRoute
   '/denied': typeof AppDeniedRoute
   '/empty': typeof AppEmptyRoute
+  '/explore': typeof AppExploreRoute
   '/notifications': typeof AppNotificationsRoute
   '/onboarding': typeof AppOnboardingRoute
   '/profile': typeof AppProfileRoute
@@ -344,6 +352,7 @@ export interface FileRoutesById {
   '/_app/dashboard': typeof AppDashboardRoute
   '/_app/denied': typeof AppDeniedRoute
   '/_app/empty': typeof AppEmptyRoute
+  '/_app/explore': typeof AppExploreRoute
   '/_app/notifications': typeof AppNotificationsRoute
   '/_app/onboarding': typeof AppOnboardingRoute
   '/_app/profile': typeof AppProfileRoute
@@ -385,6 +394,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/denied'
     | '/empty'
+    | '/explore'
     | '/notifications'
     | '/onboarding'
     | '/profile'
@@ -424,6 +434,7 @@ export interface FileRouteTypes {
     | '/dashboard'
     | '/denied'
     | '/empty'
+    | '/explore'
     | '/notifications'
     | '/onboarding'
     | '/profile'
@@ -464,6 +475,7 @@ export interface FileRouteTypes {
     | '/_app/dashboard'
     | '/_app/denied'
     | '/_app/empty'
+    | '/_app/explore'
     | '/_app/notifications'
     | '/_app/onboarding'
     | '/_app/profile'
@@ -597,6 +609,13 @@ declare module '@tanstack/react-router' {
       path: '/empty'
       fullPath: '/empty'
       preLoaderRoute: typeof AppEmptyRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/explore': {
+      id: '/_app/explore'
+      path: '/explore'
+      fullPath: '/explore'
+      preLoaderRoute: typeof AppExploreRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/notifications': {
@@ -783,6 +802,7 @@ interface AppRouteChildren {
   AppDashboardRoute: typeof AppDashboardRoute
   AppDeniedRoute: typeof AppDeniedRoute
   AppEmptyRoute: typeof AppEmptyRoute
+  AppExploreRoute: typeof AppExploreRoute
   AppNotificationsRoute: typeof AppNotificationsRoute
   AppOnboardingRoute: typeof AppOnboardingRoute
   AppProfileRoute: typeof AppProfileRoute
@@ -811,6 +831,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppDashboardRoute: AppDashboardRoute,
   AppDeniedRoute: AppDeniedRoute,
   AppEmptyRoute: AppEmptyRoute,
+  AppExploreRoute: AppExploreRoute,
   AppNotificationsRoute: AppNotificationsRoute,
   AppOnboardingRoute: AppOnboardingRoute,
   AppProfileRoute: AppProfileRoute,

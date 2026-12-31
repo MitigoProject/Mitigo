@@ -119,6 +119,7 @@ function Header() {
         <p className="menu-h">Account</p>
         <Btn go="settings" kind={on('settings')}>Settings</Btn>
         <Btn go="profile" kind={on('profile')}>Profile</Btn>
+        <Btn go="explore" kind={on('explore')}>Explore</Btn>
         <Btn go="api-center" kind={on('api-center')}>API &amp; health</Btn>
         <div className="sep" />
         <Btn go="docs" kind={on('docs')}>Guide</Btn>
