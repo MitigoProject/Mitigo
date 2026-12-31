@@ -18,6 +18,12 @@ a real account is listed here as manual steps.
    with all of them applied.
 2. **Environment**: `.env` filled from `.env.example`, including a long
    `MITIGO_ENCRYPTION_KEY` (`openssl rand -hex 32`) backed up offline.
+   Optional blocks worth setting before go-live:
+   - **Mail** (`MITIGO_SMTP_HOST`/`_PORT`/`_USER`/`_PASS`/`_SECURE`, or
+     `MITIGO_RESEND_API_KEY`, plus `MITIGO_MAIL_FROM`). Without it, invites
+     and digests stay in-app only and are never emailed.
+   - **Passkeys** (`MITIGO_PASSKEYS=true`): enable WebAuthn in Supabase Auth
+     first (Dashboard → Authentication → Sign In / Providers).
    Restart the service after any env change (`docker compose restart`,
    or redeploy your platform).
 3. **Supabase Auth** (Dashboard → Authentication):
