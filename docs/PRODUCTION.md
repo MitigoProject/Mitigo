@@ -32,12 +32,21 @@ Open your Supabase project **jskzfuypxjoxidxigdjq** →
 [`supabase/schema.sql`](../supabase/schema.sql) (it is every
 `drizzle/migrations/*.sql` file, in order) and click **Run**.
 
-It creates 26 tables, 65 indexes and the RLS policies. It is safe to run once
-on a brand-new project. To regenerate the file after a migration change:
+It creates 26 tables, 65 indexes and the RLS policies, and creates the private
+`attachments` Storage bucket (`0013_file_storage.sql`). It is safe to run once
+on a brand-new project, and safe to re-run after pulling new migrations (every
+statement is `if not exists` / idempotent). To regenerate the file after a
+migration change:
 
 ```bash
 node scripts/build-schema-sql.mjs
 ```
+
+If you only want the newest migration on an existing project, run
+`drizzle/migrations/0013_file_storage.sql` on its own in the SQL editor. Without
+it, uploads above roughly 2 MB still work through the inline path but cannot
+exceed the API request ceiling; with it, attachments up to 25 MB go straight
+from the browser to Storage.
 
 ### 3. Supabase: authentication
 
