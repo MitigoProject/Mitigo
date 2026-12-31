@@ -346,7 +346,7 @@ export function Rules({ param }) {
         </Card>
         <Card title="Advanced - limits and integrations">
           <F label="Max attachment size in MB (0 = default 25, hard cap 25)" type="number" value={rules.maxFileSizeMb ?? 25} onChange={v => setRules(o => ({ ...o, maxFileSizeMb: Math.min(25, Number(v) || 0) }))} />
-          <F label="Storage quota for this project in MB (0 = no quota, per-file limit only, cap 10240)" type="number" value={rules.storageQuotaMb ?? 0} onChange={v => setRules(o => ({ ...o, storageQuotaMb: Math.max(0, Number(v) || 0) }))} />
+          <F label="Storage quota for this project in MB (0 = no quota. Server limits still apply and cannot be raised here)" type="number" value={rules.storageQuotaMb ?? 0} onChange={v => setRules(o => ({ ...o, storageQuotaMb: Math.max(0, Number(v) || 0) }))} />
           <F label="Max attachments per finding (0 = 10)" type="number" value={rules.maxFilesPerReport ?? 10} onChange={v => setRules(o => ({ ...o, maxFilesPerReport: Number(v) || 0 }))} />
           <F label="Retention guidance in days (0 = keep everything)" type="number" value={rules.retentionDays ?? 0} onChange={v => setRules(o => ({ ...o, retentionDays: Number(v) || 0 }))} />
           <F label="Warn about drafts untouched for this many days (0 = off)" type="number" value={rules.staleDraftDays ?? 0} onChange={v => setRules(o => ({ ...o, staleDraftDays: Number(v) || 0 }))} />

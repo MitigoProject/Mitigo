@@ -31,6 +31,19 @@ here as manual steps.
      and digests stay in-app only and are never emailed.
    - **Passkeys** (`MITIGO_PASSKEYS=true`): enable WebAuthn in Supabase Auth
      first (Dashboard → Authentication → Sign In / Providers).
+   - **Storage limits** (`MITIGO_STORAGE_PROJECT_MB`, `MITIGO_STORAGE_OWNER_MB`,
+     `MITIGO_STORAGE_TOTAL_MB`): optional overrides of the server ceilings,
+     default 50 MB per project / 100 MB per owner / 900 MB per deployment.
+     They are enforced by the API and cannot be raised from project settings;
+     nothing is deleted for being over a ceiling.
+   - **Backblaze B2 attachments** (optional): set `MITIGO_STORAGE_DRIVER=b2`
+     together with `B2_KEY_ID`, `B2_APP_KEY`, `B2_BUCKET`, `B2_ENDPOINT` and
+     `B2_REGION`, using a bucket-scoped application key (never a master key).
+     Only new uploads go to B2; attachments already in Supabase Storage stay
+     readable where they are. Before switching the driver on, add a bucket
+     CORS rule allowing `s3_put,s3_get,s3_head,s3_delete` from the app origin
+     (the exact `b2 bucket update --cors-rules ...` command is in the pull
+     request that added this), and confirm one test upload works.
    Restart the dev server after any env change.
 3. **Supabase Auth** (Dashboard → Authentication):
    - Site URL = `http://localhost:5173`; redirect URLs include
