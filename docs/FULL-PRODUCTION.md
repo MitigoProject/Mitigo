@@ -43,8 +43,12 @@ and 3 becomes automated on my side.
 
 ### 1b. `SUPABASE_SERVICE_ROLE_KEY`
 
-Only the Supabase dashboard shows it: **Project Settings → API → `service_role`
-secret**. Set it as an environment variable in your hosting panel (Vercel
+Only the Supabase dashboard shows it: **Project Settings → API keys**. Newer
+projects label it the **secret key** and show `sb_secret_…`; older ones label it
+`service_role` and show a JWT starting `eyJ`. Both work - the server reads
+`SUPABASE_SERVICE_ROLE_KEY` and falls back to `SUPABASE_SECRET_KEY`, and it
+sends the new opaque `sb_secret_` keys as the `apikey` header only (never as a
+bearer token). Set it as an environment variable in your hosting panel (Vercel
 Project → Settings → Environment Variables, or Firebase App Hosting secrets -
 see section 4). It must never be committed, pasted in a ticket or put in a
 client-side variable.
@@ -139,7 +143,7 @@ set):
 | --- | --- | --- |
 | `SUPABASE_URL` | no | `https://jskzfuypxjoxidxigdjq.supabase.co` |
 | `SUPABASE_PUBLISHABLE_KEY` | no | `sb_publishable_…` |
-| `SUPABASE_SERVICE_ROLE_KEY` | **yes** | from Supabase dashboard |
+| `SUPABASE_SERVICE_ROLE_KEY` | **yes** | from Supabase dashboard; the server also accepts `SUPABASE_SECRET_KEY` (the newer `sb_secret_…` name) |
 | `MITIGO_ENCRYPTION_KEY` | **yes** | 64 hex chars, `openssl rand -hex 32` |
 | `VITE_SUPABASE_URL` | build-time | same URL |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | build-time | same publishable key |

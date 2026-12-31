@@ -2267,9 +2267,13 @@ on('GET', '/api/health', async ({ url }) => {
   return { ...healthView(), ...misconfigNote() }
 })
 // Which server-only settings the API needs. Only names are reported - never values.
-const missingServerEnv = () => ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SERVICE_ROLE_KEY']
-  .concat(process.env['MITIGO_ENCRYPTION_KEY'] ? [] : ['MITIGO_ENCRYPTION_KEY'])
-  .filter(k => !String(process.env[k] || '').trim())
+// The server key has two accepted names: the legacy SUPABASE_SERVICE_ROLE_KEY and
+// the newer SUPABASE_SECRET_KEY that the Supabase dashboard hands out.
+const presentEnv = (...names) => names.some(n => String(process.env[n] || '').trim())
+const missingServerEnv = () => ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY']
+  .filter(k => !presentEnv(k))
+  .concat(presentEnv('SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY') ? [] : ['SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEY'])
+  .concat(presentEnv('MITIGO_ENCRYPTION_KEY') ? [] : ['MITIGO_ENCRYPTION_KEY'])
 const misconfigNote = () => {
   const missing = missingServerEnv()
   return missing.length

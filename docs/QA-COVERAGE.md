@@ -8,7 +8,7 @@ when the behaviour regresses.
 ## Run everything
 
 ```bash
-npm test            # vitest: 40 files, 266 assertions
+npm test            # vitest: 41 files, 273 assertions
 npm run qa:guest    # 51 checks - single guest account flows
 npm run qa:collab   # 57 checks - two accounts, invitations, roles
 npm run qa:security # 12 checks - two-account isolation, invites, sessions

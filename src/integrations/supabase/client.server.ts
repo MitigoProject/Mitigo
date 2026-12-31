@@ -30,14 +30,31 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
   };
 }
 
+// Supabase renamed the server-only key: the dashboard now labels the secret key
+// "secret" (sb_secret_...) while older projects and docs call it the
+// service_role key. Accept either name so whichever one the host provides wins.
+const SERVER_KEY_ENV_NAMES: Record<'SUPABASE_SERVICE_ROLE_KEY' | 'SUPABASE_PUBLISHABLE_KEY', string[]> = {
+  SUPABASE_SERVICE_ROLE_KEY: ['SUPABASE_SERVICE_ROLE_KEY', 'SUPABASE_SECRET_KEY'],
+  SUPABASE_PUBLISHABLE_KEY: ['SUPABASE_PUBLISHABLE_KEY'],
+};
+
+function resolveServerKey(keyName: 'SUPABASE_SERVICE_ROLE_KEY' | 'SUPABASE_PUBLISHABLE_KEY'): string | undefined {
+  for (const name of SERVER_KEY_ENV_NAMES[keyName]) {
+    const value = process.env[name]?.trim();
+    if (value) return value;
+  }
+  return undefined;
+}
+
 function createSupabaseServerClient(keyName: 'SUPABASE_SERVICE_ROLE_KEY' | 'SUPABASE_PUBLISHABLE_KEY') {
-  const SUPABASE_URL = process.env['SUPABASE_URL'];
-  const supabaseKey = process.env[keyName];
+  const SUPABASE_URL = process.env['SUPABASE_URL']?.trim();
+  const supabaseKey = resolveServerKey(keyName);
 
   if (!SUPABASE_URL || !supabaseKey) {
+    const names = SERVER_KEY_ENV_NAMES[keyName];
     const missing = [
       ...(!SUPABASE_URL ? ['SUPABASE_URL'] : []),
-      ...(!supabaseKey ? [keyName] : []),
+      ...(!supabaseKey ? [names.join(' or ')] : []),
     ];
     const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Set them in your .env file (see .env.example).`;
     console.error(`[Supabase] ${message}`);
