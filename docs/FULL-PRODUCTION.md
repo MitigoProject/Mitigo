@@ -119,8 +119,13 @@ Dashboard → **Authentication**:
      - `https://yourdomain/**`
      - your Vercel/Firebase preview URL(s), e.g. `https://mitigo-seven.vercel.app/**`
      - `http://localhost:3000/**` for local development
-3. **Email templates**: check the confirmation/OTP template; sender should be
-   your domain once mail is configured.
+3. **Email templates and the code flow**: magic links work out of the box. The
+   6-digit code only arrives if the **Magic link or OTP** and **Confirm sign
+   up** templates contain `{{ .Token }}`, and on the Free plan (projects
+   created on or after 2026-06-03) those templates can only be edited once
+   **custom SMTP** is set up. Until then the login page hides the code option
+   (`codeFlow: false` on `/api/auth/providers`) and sends a magic link. After
+   SMTP plus the template edit, set `MITIGO_AUTH_CODE_FLOW=true` and redeploy.
 4. **Security**: refresh-token rotation on (the app tolerates either).
 5. **Google / Microsoft** (optional): enable the provider and paste your own
    OAuth client IDs. Redirect URI is
@@ -186,7 +191,11 @@ Without mail configured, invites and digests are in-app only and never emailed.
   (`true` for 465, `false` for 587/STARTTLS) and `MITIGO_MAIL_FROM`.
 - In Supabase Auth, set **custom SMTP** to your provider too, so the OTP and
   magic-link mails come from your domain (otherwise they come from Supabase's
-  default sender and often land in spam).
+  default sender and often land in spam). The built-in Supabase sender allows
+  only 2 auth emails per hour project-wide, so real sign-ups need custom SMTP.
+- Email one-time-code sign-in stays off until the templates contain
+  `{{ .Token }}` (see section 3, step 3). Once custom SMTP is live, edit both
+  templates and set `MITIGO_AUTH_CODE_FLOW=true`.
 
 ---
 

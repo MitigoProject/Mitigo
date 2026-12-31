@@ -70,7 +70,7 @@ const describe = (msg = '') => {
   if (m.includes('cancel') || m.includes('access_denied') || m.includes('denied')) return 'Sign-in was cancelled. You can try again.'
   if (m.includes('popup')) return 'Your browser blocked the sign-in window. Allow pop-ups for this site and try again.'
   if (m.includes('already') && (m.includes('registered') || m.includes('exists')))
-    return 'This email is already registered with another sign-in method. Use that method, or "Email me a code", then connect the provider in Settings.'
+    return 'This email is already registered with another sign-in method. Use that method, or the email sign-in option, then connect the provider in Settings.'
   if (m.includes('not enabled')) return 'This sign-in provider is not configured yet. In Supabase Dashboard > Authentication > Providers, enable it and add the provider client ID and secret (see deployment.md).'
   if (m.includes('cookie') || m.includes('storage')) return 'Your browser is blocking cookies or site storage. Allow them for this site and try again.'
   return msg || 'Sign-in failed. Please try again.'
