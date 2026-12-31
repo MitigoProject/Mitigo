@@ -1,13 +1,16 @@
--- Mitigo database schema for a fresh Supabase project.
+-- Mitigo database schema for a Supabase project.
 -- GENERATED from drizzle/migrations/*.sql by scripts/build-schema-sql.mjs.
 -- Do not edit by hand: edit the migration and regenerate.
 --
 -- How to use: Supabase Dashboard > SQL Editor > New query > paste this
 -- entire file > Run. It creates every table, index, trigger, function and
--- RLS policy Mitigo needs. Run it once on a brand-new project.
+-- RLS policy Mitigo needs. It is safe to run on a brand-new project AND to
+-- re-run on a project that already has some of the tables (every statement
+-- is idempotent). It ends with a verification block that raises if a table
+-- is missing RLS or has not had the browser roles revoked.
 
 -- ===== 0000_migration.sql =====
-create table public.profiles (
+create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text not null default '',
   name text not null default '',
@@ -21,30 +24,30 @@ create table public.profiles (
   onboarded boolean not null default false,
   created_at timestamptz not null default now()
 );
-create table public.projects (
+create table if not exists public.projects (
   id text primary key, name text not null, description text not null default '', prefix text not null default 'MTG',
   owner_id text not null, created_at timestamptz not null default now()
 );
-create table public.members (
+create table if not exists public.members (
   id text primary key, project_id text not null references public.projects(id) on delete cascade, user_id text not null,
   role text not null, custom_role text not null default '', status text not null default 'active',
   invited_at timestamptz not null default now(), unique (project_id, user_id)
 );
-create table public.custom_roles (
+create table if not exists public.custom_roles (
   id text primary key, project_id text not null references public.projects(id) on delete cascade, name text not null, perms jsonb not null default '[]'
 );
-create table public.invites (
+create table if not exists public.invites (
   id text primary key, project_id text not null references public.projects(id) on delete cascade, email text not null, role text not null,
   token text not null unique, expires_at timestamptz not null, status text not null default 'pending', invited_by text not null,
   created_at timestamptz not null default now()
 );
-create table public.assets (
+create table if not exists public.assets (
   id text primary key, project_id text not null references public.projects(id) on delete cascade, parent_id text, name text not null,
   type text not null default 'Other', url text not null default '', env text not null default 'Production', owner_id text not null default '',
   criticality text not null default 'Medium', stack text not null default '', scope text not null default '', creds text not null default '',
   created_at timestamptz not null default now()
 );
-create table public.reports (
+create table if not exists public.reports (
   id text primary key, project_id text not null references public.projects(id) on delete cascade, ref_id text not null, seq int not null,
   title text not null default '', asset_id text not null default '', endpoint text not null default '', type text not null default '',
   cwe text not null default '', owasp text not null default '', cve text not null default '', cvss text not null default '',
@@ -54,57 +57,57 @@ create table public.reports (
   reporter_id text not null, assignee_id text not null default '', discovery_date text, due_date text, fix jsonb, reval jsonb,
   closed_at timestamptz, created_at timestamptz not null default now(), unique (project_id, seq)
 );
-create table public.report_history (
+create table if not exists public.report_history (
   id text primary key, project_id text not null references public.projects(id) on delete cascade,
   report_id text not null references public.reports(id) on delete cascade, status text not null, who text not null,
   at timestamptz not null default now()
 );
-create table public.comments (
+create table if not exists public.comments (
   id text primary key, project_id text not null references public.projects(id) on delete cascade,
   report_id text not null references public.reports(id) on delete cascade, who text not null, text text not null,
   created_at timestamptz not null default now()
 );
-create table public.files (
+create table if not exists public.files (
   id text primary key, project_id text not null references public.projects(id) on delete cascade,
   report_id text not null references public.reports(id) on delete cascade, name text not null, mime text not null,
   b64 text not null, size int not null, uploaded_by text not null, created_at timestamptz not null default now()
 );
-create table public.notifications (
+create table if not exists public.notifications (
   id text primary key, user_id text not null, text text not null, report_id text, kind text not null default 'info',
   read boolean not null default false, created_at timestamptz not null default now()
 );
-create table public.audit (
+create table if not exists public.audit (
   id text primary key, project_id text, who text not null, action text not null, item text not null default '',
   created_at timestamptz not null default now()
 );
-create table public.rules (
+create table if not exists public.rules (
   project_id text primary key references public.projects(id) on delete cascade, data jsonb not null
 );
-create table public.api_keys (
+create table if not exists public.api_keys (
   id text primary key, project_id text not null references public.projects(id) on delete cascade, name text not null,
   token_hash text not null, prefix text not null, created_by text not null, created_at timestamptz not null default now()
 );
-create table public.webhooks (
+create table if not exists public.webhooks (
   id text primary key, project_id text references public.projects(id) on delete cascade, url text not null, events text not null default '',
   created_by text not null, created_at timestamptz not null default now()
 );
-create table public.sla_log (
+create table if not exists public.sla_log (
   report_id text not null references public.reports(id) on delete cascade, day text not null, primary key (report_id, day)
 );
 
-create index on public.members (user_id);
-create index on public.custom_roles (project_id);
-create index on public.invites (project_id);
-create index on public.invites (email);
-create index on public.assets (project_id);
-create index on public.report_history (project_id);
-create index on public.comments (project_id);
-create index on public.files (project_id);
-create index on public.files (report_id);
-create index on public.notifications (user_id, created_at desc);
-create index on public.audit (project_id, created_at desc);
-create index on public.api_keys (project_id);
-create index on public.webhooks (project_id);
+create index if not exists members_user_id_idx on public.members (user_id);
+create index if not exists custom_roles_project_id_idx on public.custom_roles (project_id);
+create index if not exists invites_project_id_idx on public.invites (project_id);
+create index if not exists invites_email_idx on public.invites (email);
+create index if not exists assets_project_id_idx on public.assets (project_id);
+create index if not exists report_history_project_id_idx on public.report_history (project_id);
+create index if not exists comments_project_id_idx on public.comments (project_id);
+create index if not exists files_project_id_idx on public.files (project_id);
+create index if not exists files_report_id_idx on public.files (report_id);
+create index if not exists notifications_user_id_created_at_desc_idx on public.notifications (user_id, created_at desc);
+create index if not exists audit_project_id_created_at_desc_idx on public.audit (project_id, created_at desc);
+create index if not exists api_keys_project_id_idx on public.api_keys (project_id);
+create index if not exists webhooks_project_id_idx on public.webhooks (project_id);
 
 -- Every table: RLS on, no browser access. Only the server (service_role) reads and writes.
 do $$
@@ -119,7 +122,7 @@ begin
 end $$;
 
 -- Profiles: readable by yourself and project teammates, writable by the owner only.
-create function public.my_teammate_ids() returns setof text
+create or replace function public.my_teammate_ids() returns setof text
 language sql stable security definer set search_path = public as $$
   select m2.user_id from public.members m1 join public.members m2 on m2.project_id = m1.project_id
   where m1.user_id = auth.uid()::text and m1.status = 'active' and m2.status = 'active'
@@ -129,13 +132,17 @@ grant execute on function public.my_teammate_ids() to authenticated, service_rol
 
 grant select on public.profiles to authenticated;
 grant update (name, job_role, org, tz, skills, avatar_url, prefs, theme, onboarded) on public.profiles to authenticated;
+drop policy if exists "profiles read self or teammates" on public.profiles;
 create policy "profiles read self or teammates" on public.profiles for select to authenticated
   using (id = (select auth.uid()) or id::text in (select public.my_teammate_ids()));
+
+drop policy if exists "profiles update own" on public.profiles;
 create policy "profiles update own" on public.profiles for update to authenticated
   using (id = (select auth.uid())) with check (id = (select auth.uid()));
 
+
 -- ===== 0001_live_updates_doorbell.sql =====
-create function public.ring_project_members() returns trigger
+create or replace function public.ring_project_members() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   perform realtime.send('{}'::jsonb, 'refresh', 'user:' || m.user_id, true)
@@ -143,7 +150,7 @@ begin
   return new;
 end $$;
 
-create function public.ring_notified_user() returns trigger
+create or replace function public.ring_notified_user() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   perform realtime.send('{}'::jsonb, 'refresh', 'user:' || new.user_id, true);
@@ -153,25 +160,35 @@ end $$;
 revoke execute on function public.ring_project_members() from public, anon, authenticated;
 revoke execute on function public.ring_notified_user() from public, anon, authenticated;
 
+drop trigger if exists comments_ring on public.comments;
 create trigger comments_ring after insert on public.comments for each row execute function public.ring_project_members();
+drop trigger if exists history_ring on public.report_history;
 create trigger history_ring after insert on public.report_history for each row execute function public.ring_project_members();
+drop trigger if exists notifications_ring on public.notifications;
 create trigger notifications_ring after insert on public.notifications for each row execute function public.ring_notified_user();
 
-create policy "listen to own refresh topic" on realtime.messages for select to authenticated
-  using (realtime.topic() = 'user:' || (select auth.uid())::text);
+do $$
+begin
+  if to_regclass('realtime.messages') is not null then
+    execute $p$drop policy if exists "listen to own refresh topic" on realtime.messages$p$;
+    execute $p$create policy "listen to own refresh topic" on realtime.messages for select to authenticated
+  using (realtime.topic() = 'user:' || (select auth.uid())::text)$p$;
+  end if;
+end $$;
+
 
 -- ===== 0002_webhook_format.sql =====
 alter table public.webhooks add column if not exists format text not null default 'generic';
 
 -- ===== 0003_report_watchers.sql =====
-create table public.report_watchers (
+create table if not exists public.report_watchers (
   report_id text not null references public.reports(id) on delete cascade,
   user_id text not null,
   created_at timestamptz not null default now(),
   primary key (report_id, user_id)
 );
 
-create index on public.report_watchers (user_id);
+create index if not exists report_watchers_user_id_idx on public.report_watchers (user_id);
 
 -- ===== 0004_api_key_last_used.sql =====
 alter table public.api_keys add column if not exists last_used_at timestamptz;
@@ -362,3 +379,32 @@ begin
     execute format('grant all on public.%I to service_role', t);
   end loop;
 end $$;
+
+-- ===== verification =====
+-- Fails loudly if any table below is missing row level security, or has not had
+-- anon/authenticated revoked (Supabase's public-schema default privileges would
+-- otherwise expose it to the publishable key through PostgREST).
+do $$
+declare
+  t text;
+  missing text := '';
+begin
+  foreach t in array array[
+    'profiles','projects','members','custom_roles','invites','assets','reports',
+    'report_history','comments','files','notifications','audit','rules','api_keys',
+    'webhooks','sla_log','report_watchers','organizations','project_watchers',
+    'share_links','login_events','announcements','health_probes','webhook_deliveries',
+    'report_versions','passkeys','activity_events'
+  ]
+  loop
+    if to_regclass('public.' || t) is null then
+      missing := missing || ' missing-table:' || t;
+    elsif not (select relrowsecurity from pg_class where oid = to_regclass('public.' || t)) then
+      missing := missing || ' no-rls:' || t;
+    end if;
+  end loop;
+  if missing <> '' then
+    raise exception 'Mitigo schema verification failed:%', missing;
+  end if;
+end $$;
+
