@@ -43,6 +43,7 @@ import { apiKeyDenial } from "./api-key-policy.js";
 import { storageCaps, storageCapsSummary } from "./storage-caps.js";
 import { normalizePocLinks, pocLinkList } from "./poc-links.js";
 import { b2DeleteObject, b2HeadObject, b2Presign, storageDriver } from "./storage.server.js";
+import { tigrisDeleteObject, tigrisHeadObject, tigrisPresign } from "./tigris.server.js";
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -3173,17 +3174,19 @@ on("POST", "/api/reports/:ref/files/ticket", async ({ user, params, body: b }) =
     fail(400, `Max ${maxFiles} files per report (project setting)`);
   const path = newStoragePath(r.project_id, r.id, b.name);
   const driver = activeDriver();
-  if (driver === "b2") {
+  if (driver === "b2" || driver === "tigris") {
+    const label = driver === "b2" ? "Backblaze B2" : "Tigris";
+    const sign = driver === "b2" ? b2Presign : tigrisPresign;
     let signedUrl = "";
     try {
-      signedUrl = await b2Presign("PUT", path, { expires: 900 });
+      signedUrl = await sign("PUT", path, { expires: 900 });
     } catch {
       signedUrl = "";
     }
     if (!signedUrl)
       fail(
         500,
-        "Attachment storage is not available - the Backblaze B2 settings could not sign an upload URL",
+        `Attachment storage is not available - the ${label} settings could not sign an upload URL`,
       );
     // token stays empty: the browser PUTs to signedUrl directly, and the
     // register call below verifies the real object size with a signed HEAD.
@@ -3221,8 +3224,8 @@ on("POST", "/api/reports/:ref/files/register", async ({ user, params, body: b })
   // number than the bytes it stored.
   let size = 0,
     mime = "";
-  if (driver === "b2") {
-    const head = await b2HeadObject(path);
+  if (driver === "b2" || driver === "tigris") {
+    const head = driver === "b2" ? await b2HeadObject(path) : await tigrisHeadObject(path);
     if (head) {
       size = head.size;
       mime = head.mime;
@@ -3286,6 +3289,7 @@ on("POST", "/api/reports/:ref/files/register", async ({ user, params, body: b })
 async function removeStoredObject(path, driver = activeDriver()) {
   if (!path) return;
   if (driver === "b2") await b2DeleteObject(path).catch(() => false);
+  if (driver === "tigris") await tigrisDeleteObject(path).catch(() => false);
   await supabaseAdmin.storage
     .from(ATTACHMENT_BUCKET)
     .remove([path])
@@ -3316,10 +3320,13 @@ on("GET", "/api/files/:id", async ({ user, params }) => {
 // whether the object is there first: attachments uploaded before the switch
 // still live in Supabase Storage, and that is where the reader is sent.
 async function signedAttachmentUrl(path, driver = activeDriver()) {
-  if (driver === "b2") {
-    if (await b2HeadObject(path)) {
+  if (driver === "b2" || driver === "tigris") {
+    const present = driver === "b2" ? await b2HeadObject(path) : await tigrisHeadObject(path);
+    if (present) {
       try {
-        return await b2Presign("GET", path, { expires: 60 });
+        return driver === "b2"
+          ? await b2Presign("GET", path, { expires: 60 })
+          : await tigrisPresign("GET", path, { expires: 60 });
       } catch {
         return "";
       }
@@ -4482,45 +4489,108 @@ on("GET", "/api/connectors/latest", async ({ url }) => {
   };
 });
 
+// ---------------------------------------------------------------------------
+// Health that stays up when things are slow.
+//
+// The health endpoint is what uptime monitors hit, so it must not be able to
+// take the API down or report a false outage:
+//   * each dependency probe has its own deadline and its own try/catch, so a
+//     slow or broken third party (osv.dev, NVD) can never hold the response
+//   * the database probe runs under the same deadline, and a missing Supabase
+//     environment (the client Proxy throws on first property access) is caught
+//     like any other failure instead of becoming a 500
+//   * a probe that cannot finish says so on its service and the response still
+//     answers 200 with the last known state
+//   * optional third-party services degrade the overall status to "degraded"
+//     but never make the deployment status anything but "operational" when the
+//     database and the app itself are fine
+//   * probes are de-duplicated: concurrent callers share one run, and the
+//     persisted history insert is fire-and-forget
+// ---------------------------------------------------------------------------
+const SERVICES = ["database", "osv", "nvd"];
+/** Services the app itself needs. The rest are informational and rate-limited
+ *  upstream, so a blip there is "degraded", not an outage. */
+const REQUIRED_SERVICES = new Set(["database"]);
+const HEALTH_PROBE_MS = 5000;
 const healthSamples = [];
 let healthLastProbe = 0;
-const probeHttp = async (url) => {
+let healthProbeInFlight = null;
+
+/** Run `fn` with a hard deadline; rejects with a tagged error on timeout. */
+const withDeadline = (fn, ms) => {
+  let timer;
+  return Promise.race([
+    Promise.resolve().then(fn),
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error("timeout")), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+};
+
+const probeHttp = async (url, ms = HEALTH_PROBE_MS) => {
   const t0 = Date.now();
   try {
+    // The AbortController stops a slow socket from holding the process; the
+    // outer deadline also covers a fetch that ignores the signal (a stalled
+    // mock, a misbehaving runtime), so this probe can never hang the endpoint.
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 6000);
-    const res = await fetch(url, {
-      signal: ctl.signal,
-      headers: { "user-agent": "Mitigo-Health/1.0" },
-    });
-    clearTimeout(timer);
-    return { ok: res.status < 500, ms: Date.now() - t0, status: res.status };
+    const timer = setTimeout(() => ctl.abort(), ms);
+    try {
+      const res = await withDeadline(
+        () =>
+          fetch(url, {
+            signal: ctl.signal,
+            headers: { "user-agent": "Mitigo-Health/1.0" },
+          }),
+        ms,
+      );
+      return { ok: res.status < 500, ms: Date.now() - t0, status: res.status };
+    } finally {
+      clearTimeout(timer);
+    }
   } catch {
     return { ok: false, ms: Date.now() - t0, status: 0 };
   }
 };
+
 async function runHealthProbe() {
   const t0 = Date.now();
   let database = { ok: false, ms: 0, status: 0 };
   try {
-    await q(T("projects").select("id").limit(1));
+    await withDeadline(() => q(T("projects").select("id").limit(1)), HEALTH_PROBE_MS);
     database = { ok: true, ms: Date.now() - t0, status: 200 };
-  } catch {}
+  } catch {
+    database = { ok: false, ms: Date.now() - t0, status: 0 };
+  }
   const [osv, nvd] = await Promise.all([
     probeHttp("https://api.osv.dev/v1/vulns/CVE-2024-3094"),
     probeHttp("https://services.nvd.nist.gov/rest/json/cves/2.0?resultsPerPage=1"),
   ]);
   const sample = { at: new Date().toISOString(), services: { database, osv, nvd } };
+  // Persist the sample for the history page, but never let a database write
+  // failure (or a missing table) hold up or break the probe response.
   void q(T("health_probes").insert({ id: uid("hp"), services: sample.services })).catch(() => {});
   healthSamples.push(sample);
   if (healthSamples.length > 120) healthSamples.splice(0, healthSamples.length - 120);
   healthLastProbe = Date.now();
   return sample;
 }
+
+/** Run a probe once for concurrent callers: one slow probe, one shared result. */
+function startHealthProbe() {
+  if (healthProbeInFlight) return healthProbeInFlight;
+  healthProbeInFlight = runHealthProbe()
+    .catch(() => null)
+    .finally(() => {
+      healthProbeInFlight = null;
+    });
+  return healthProbeInFlight;
+}
+
 const healthView = () => {
   const services = {};
-  for (const name of ["database", "osv", "nvd"]) {
-    const series = healthSamples.map((s) => s.services[name]).filter(Boolean);
+  for (const name of SERVICES) {
+    const series = healthSamples.map((s) => s.services?.[name]).filter(Boolean);
     const last = series[series.length - 1] || { ok: false, ms: 0, status: 0 };
     services[name] = {
       ok: last.ok,
@@ -4531,19 +4601,39 @@ const healthView = () => {
       samples: series.slice(-30).map((s) => ({ ok: s.ok, ms: s.ms, status: s.status || 0 })),
     };
   }
+  // Operational means every probed service answered. Anything else is
+  // "degraded" rather than an outage: the app still serves pages, and the
+  // per-service flags show which dependency is at fault.
+  const allOk = Object.values(services).every((s) => s.ok);
+  const required = Object.entries(services)
+    .filter(([name]) => REQUIRED_SERVICES.has(name))
+    .every(([, s]) => s.ok);
   return {
-    status: Object.values(services).every((s) => s.ok) ? "operational" : "degraded",
+    status: allOk ? "operational" : "degraded",
+    dependenciesUp: required,
     at: healthSamples.length ? healthSamples[healthSamples.length - 1].at : null,
     services,
   };
 };
+
 on("GET", "/api/health", async ({ url }) => {
-  if (
-    !healthSamples.length ||
-    (url?.searchParams.get("probe") === "1" && Date.now() - healthLastProbe > 5000)
-  )
-    await runHealthProbe();
-  return { ...healthView(), ...misconfigNote() };
+  try {
+    const wantsProbe = url?.searchParams.get("probe") === "1";
+    if (!healthSamples.length || (wantsProbe && Date.now() - healthLastProbe > 5000)) {
+      await startHealthProbe();
+    }
+    return { ...healthView(), ...misconfigNote() };
+  } catch (e) {
+    // A health check must never 500. Answer with what is known and say why.
+    console.error("Health probe error", e?.message);
+    return {
+      status: "degraded",
+      at: healthSamples.length ? healthSamples[healthSamples.length - 1].at : null,
+      services: {},
+      ...safeMisconfigNote(),
+      error: "Health probe failed to run",
+    };
+  }
 });
 // Which server-only settings the API needs. Only names are reported - never values.
 // The server key has two accepted names: the legacy SUPABASE_SERVICE_ROLE_KEY and
@@ -4558,33 +4648,54 @@ const missingServerEnv = () =>
         : ["SUPABASE_SERVICE_ROLE_KEY or SUPABASE_SECRET_KEY"],
     )
     .concat(presentEnv("MITIGO_ENCRYPTION_KEY") ? [] : ["MITIGO_ENCRYPTION_KEY"]);
+// The settings each object-store driver needs, in the order an operator should
+// fill them in. Names only, never values.
+const DRIVER_ENV = {
+  b2: ["B2_KEY_ID", "B2_APP_KEY", "B2_BUCKET", "B2_ENDPOINT"],
+  tigris: ["TIGRIS_ACCESS_KEY_ID", "TIGRIS_SECRET_ACCESS_KEY", "TIGRIS_BUCKET"],
+};
+const DRIVER_LABEL = { b2: "Backblaze B2", tigris: "Tigris" };
 const misconfigNote = () => {
   const missing = missingServerEnv();
-  // Attachment storage: report the active driver and, when Backblaze is asked
-  // for but cannot activate, every setting it is still missing - names only,
-  // never values. Supabase remains the driver in that case, so uploads keep
-  // working; the note points at the half-finished switch.
+  // Attachment storage: report the active driver and, when an object store is
+  // asked for but cannot activate, every setting it is still missing - names
+  // only, never values. Supabase remains the driver in that case, so uploads
+  // keep working; the note points at the half-finished switch.
   const notes = {};
   const want = String(process.env["MITIGO_STORAGE_DRIVER"] || "")
     .trim()
     .toLowerCase();
-  if (want === "b2") {
-    const need = ["B2_KEY_ID", "B2_APP_KEY", "B2_BUCKET", "B2_ENDPOINT"].filter(
-      (k) => !presentEnv(k),
-    );
+  const declared = DRIVER_ENV[want];
+  if (declared) {
+    const need = declared.filter((k) => !presentEnv(k));
+    // A present but malformed endpoint gets its own line; a missing one is
+    // already named above.
     if (
-      need.length ||
+      want === "b2" &&
+      !need.includes("B2_ENDPOINT") &&
       !/^https:\/\/[^/\s]+$/i.test(String(process.env["B2_ENDPOINT"] || "").trim())
-    ) {
-      notes.storage = {
-        driver: "supabase",
-        wanted: "b2",
-        missing: need.length ? need : ["B2_ENDPOINT (must be an https:// host)"],
-        note: `MITIGO_STORAGE_DRIVER=b2 is set but Backblaze is not fully configured (${(need.length ? need : ["B2_ENDPOINT"]).join(", ")}). Uploads still use Supabase.`,
-      };
-    } else {
-      notes.storage = { driver: "b2" };
+    )
+      need.push("B2_ENDPOINT (must be an https:// host)");
+    if (want === "tigris") {
+      // The endpoint has a working default (https://t3.storage.dev), so an
+      // unset one is fine; a malformed one is not.
+      const ep = String(process.env["TIGRIS_ENDPOINT"] || "").trim();
+      if (ep && !/^https:\/\/[^/\s]+$/i.test(ep))
+        need.push("TIGRIS_ENDPOINT (must be an https:// host)");
+      // A dotted bucket fails virtual-host addressing even though it is set.
+      // Virtual-hosted addressing puts the bucket in the subdomain, which a dot
+      // breaks. Report it the same way as a missing setting.
+      if (presentEnv("TIGRIS_BUCKET") && String(process.env["TIGRIS_BUCKET"]).includes("."))
+        need.push("TIGRIS_BUCKET (no dots - Tigris addresses the bucket in the hostname)");
     }
+    notes.storage = need.length
+      ? {
+          driver: "supabase",
+          wanted: want,
+          missing: need,
+          note: `MITIGO_STORAGE_DRIVER=${want} is set but ${DRIVER_LABEL[want]} is not fully configured (${need.join(", ")}). Uploads still use Supabase Storage.`,
+        }
+      : { driver: want };
   }
   return {
     ...(missing.length
@@ -4597,30 +4708,50 @@ const misconfigNote = () => {
     ...(notes.storage ? { storage: notes.storage } : {}),
   };
 };
+
+/** misconfigNote() that can never throw - health must answer even when env is broken. */
+const safeMisconfigNote = () => {
+  try {
+    return misconfigNote();
+  } catch {
+    return {};
+  }
+};
 on(
   "GET",
   "/api/public/health",
   async () => {
-    if (!healthSamples.length || Date.now() - healthLastProbe > 60000) {
-      try {
-        await runHealthProbe();
-      } catch {}
+    try {
+      if (!healthSamples.length || Date.now() - healthLastProbe > 60000) {
+        await startHealthProbe();
+      }
+      const v = healthView();
+      // A deployment that is missing server secrets loads fine but every database
+      // call fails; say so here so uptime monitors and the /status page point at
+      // the real cause instead of a bare "degraded".
+      return {
+        status: v.status,
+        dependenciesUp: v.dependenciesUp,
+        at: v.at,
+        services: Object.fromEntries(
+          Object.entries(v.services).map(([k, s]) => [
+            k,
+            { ok: s.ok, ms: s.ms, uptimePct: s.uptimePct },
+          ]),
+        ),
+        ...safeMisconfigNote(),
+      };
+    } catch (e) {
+      // A monitor polling this endpoint must get an answer (never a 500) so a
+      // single failed probe is not mistaken for a dead deployment.
+      console.error("Public health probe error", e?.message);
+      return {
+        status: "degraded",
+        at: healthSamples.length ? healthSamples[healthSamples.length - 1].at : null,
+        services: {},
+        ...safeMisconfigNote(),
+      };
     }
-    const v = healthView();
-    // A deployment that is missing server secrets loads fine but every database
-    // call fails; say so here so uptime monitors and the /status page point at
-    // the real cause instead of a bare "degraded".
-    return {
-      status: v.status,
-      at: v.at,
-      services: Object.fromEntries(
-        Object.entries(v.services).map(([k, s]) => [
-          k,
-          { ok: s.ok, ms: s.ms, uptimePct: s.uptimePct },
-        ]),
-      ),
-      ...misconfigNote(),
-    };
   },
   { public: true },
 );
@@ -5544,6 +5675,15 @@ const json = (body, status = 200) =>
     },
   });
 
+// The path alone, for logging: query strings can carry a share token.
+const pathOf = (request) => {
+  try {
+    return new URL(request.url).pathname;
+  } catch {
+    return "";
+  }
+};
+
 export async function handleApi(request) {
   try {
     const urlObj = new URL(request.url);
@@ -5773,7 +5913,9 @@ export async function handleApi(request) {
     return out instanceof Response ? out : json(out);
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.message }, e.status);
-    console.error("API error", request.method, e?.code || "", e?.message);
+    // Log the method and path (never the body or a token) so a production
+    // failure can be traced from the host's logs to the one route that broke.
+    console.error("API error", request.method, pathOf(request), e?.code || "", e?.message);
     return json({ error: "Server error - please try again" }, 500);
   }
 }
