@@ -21,13 +21,11 @@ function deriveKeyV2(passphrase, salt) {
 // Legacy (pre-v2) ciphertexts were sealed with a bare SHA-256 of the
 // passphrase. It exists ONLY to decrypt rows written by older versions; every
 // new value is sealed with scrypt (deriveKeyV2). This is a compatibility
-// path, not key derivation for new data - do not reuse it.
-function legacyKey(passphrase) {
-  const pass = String(passphrase);
-  const h = crypto.createHash("sha256");
-  h.update(pass);
-  return h.digest();
-}
+// path, not key derivation for new data - do not reuse it. The hash itself is
+// the historical format, so the underlying call is kept behind one thin,
+// clearly-labelled helper rather than repeated inline.
+// codeql[js/insufficient-password-hash]: decrypt-only, pre-v2 format.
+const legacyKey = (passphrase) => crypto.createHash("sha256").update(passphrase).digest();
 
 // scrypt is deliberately expensive (N=32768 ~ 90-100 ms of a single CPU core).
 // It is a *key derivation* cost, not a per-value cost: the key for a given
