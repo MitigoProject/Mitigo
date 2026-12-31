@@ -74,7 +74,7 @@ export function Members({ param }) {
               if (out?.token) setLastInvite({ email: want, role, token: out.token, emailed: !!out.emailed, link: `${location.origin}/invite/${out.token}` })
               setEmail('')
             }}>Create invite</Btn>
-            <Btn onClick={() => ctx.copyInviteLink(pid, email)}>Copy link for last invite</Btn>
+            <Btn onClick={() => { const l = ctx.copyInviteLink(pid, email); if (l) setLastInvite({ email: email || 'invitee', role, token: l.split('/').pop(), emailed: false, link: l }) }}>Copy link for last invite</Btn>
           </div>
           {lastInvite && (
             <div style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 12, margin: '10px 0' }}>

@@ -233,11 +233,22 @@ await run('two accounts: the invite link is visible without a session', async ()
   assert(!JSON.stringify(info).includes(TOK), 'public invite leaked the token')
   return JSON.stringify(info).slice(0, 100)
 })
-await run('two accounts: an invalid invite link is refused', async () => {
+await run('two accounts: a link from another browser is refused with a clear reason', async () => {
+  const keep = { ...Object.fromEntries([...store.entries()]) }
+  store.clear()
+  let threw = ''
+  try { await G.guestRequest('GET', '/api/public/invite/not-a-real-token') } catch (e) { threw = e.message }
+  for (const [k, v] of Object.entries(keep)) store.set(k, v)
+  assert(threw, 'bogus link was not refused')
+  assert(/guest workspace|another browser/i.test(threw), 'unclear reason for a foreign link: ' + threw)
+  return threw.slice(0, 90)
+})
+await run('two accounts: an unknown token in this workspace is refused', async () => {
   let threw = ''
   try { await G.guestRequest('GET', '/api/public/invite/not-a-real-token') } catch (e) { threw = e.message }
   assert(threw, 'bogus link was not refused')
-  return threw
+  assert(/not in this browser|invalid|revoked/i.test(threw), 'unclear refusal: ' + threw)
+  return threw.slice(0, 90)
 })
 await run('two accounts: B (second workspace) accepts the invite', async () => {
   B = G.createGuestSession('Account B').guestId

@@ -488,7 +488,8 @@ on('POST', '/api/reports/:ref/share', async ({ user, params, body, url }) => {
 
 on('GET', '/api/public/share/:token', async ({ params }) => {
   let row = null
-  try { row = await one(T('share_links').select('*').eq('token_hash', sha256(params.token))) } catch { row = null }
+  try { row = await one(T('share_links').select('*').eq('token_hash', sha256(params.token))) }
+  catch { fail(503, 'Share links are temporarily unavailable - the database could not be reached. Try again shortly.') }
   if (!row) fail(404, 'Share link not found')
   if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) fail(410, 'This share link has expired')
   const project = await one(T('projects').select('id,name,description').eq('id', row.project_id)).catch(() => null)
@@ -764,7 +765,14 @@ on('POST', '/api/projects/:pid/invite', async ({ user, profile, params: { pid },
 })
 
 on('GET', '/api/public/invite/:token', async ({ params }) => {
-  const inv = await one(T('invites').select('*').eq('token', String(params.token || ''))).catch(() => null)
+  let inv = null
+  try {
+    inv = await one(T('invites').select('*').eq('token', String(params.token || '')))
+  } catch {
+    // Do not report a database outage as a bad link: a reviewer who sees
+    // "invalid link" will ask for a new one instead of the admin fixing the DB.
+    fail(503, 'The invite service is temporarily unavailable - the database could not be reached. Ask the project manager for a new link or try again shortly.')
+  }
   if (!inv || inv.status !== 'pending') fail(404, 'This invite link is invalid, already used or revoked')
   if (new Date(inv.expires_at) < new Date()) fail(410, 'This invite link has expired - ask a project manager for a new one')
   const proj = await one(T('projects').select('name,description').eq('id', inv.project_id)).catch(() => null)
@@ -2108,16 +2116,30 @@ const healthView = () => {
 }
 on('GET', '/api/health', async ({ url }) => {
   if (!healthSamples.length || (url?.searchParams.get('probe') === '1' && Date.now() - healthLastProbe > 5000)) await runHealthProbe()
-  return healthView()
+  return { ...healthView(), ...misconfigNote() }
 })
+// Which server-only settings the API needs. Only names are reported - never values.
+const missingServerEnv = () => ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY', 'SUPABASE_SERVICE_ROLE_KEY']
+  .concat(process.env['MITIGO_ENCRYPTION_KEY'] ? [] : ['MITIGO_ENCRYPTION_KEY'])
+  .filter(k => !String(process.env[k] || '').trim())
+const misconfigNote = () => {
+  const missing = missingServerEnv()
+  return missing.length
+    ? { misconfigured: true, missing, note: `Server environment is incomplete (${missing.join(', ')}). Pages load but database-backed API calls fail until these are set.` }
+    : {}
+}
 on('GET', '/api/public/health', async () => {
   if (!healthSamples.length || Date.now() - healthLastProbe > 60000) {
     try { await runHealthProbe() } catch { }
   }
   const v = healthView()
+  // A deployment that is missing server secrets loads fine but every database
+  // call fails; say so here so uptime monitors and the /status page point at
+  // the real cause instead of a bare "degraded".
   return {
     status: v.status, at: v.at,
     services: Object.fromEntries(Object.entries(v.services).map(([k, s]) => [k, { ok: s.ok, ms: s.ms, uptimePct: s.uptimePct }])),
+    ...misconfigNote(),
   }
 }, { public: true })
 

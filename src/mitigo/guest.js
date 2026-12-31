@@ -374,7 +374,16 @@ export async function guestRequest(method, url, body = {}) {
     const invPub = /^\/api\/public\/invite\/([^/]+)$/.exec(path)
     if (method === 'GET' && invPub) {
       const found = guestInviteByToken(decodeURIComponent(invPub[1]))
-      if (!found || found.inv.status !== 'pending') throw new Error('This invite link is invalid, already used or revoked')
+      if (!found || found.inv.status !== 'pending') {
+        // Guest workspaces live in this browser's localStorage, so a link created
+        // on a real account (Supabase) or in another browser is not here at all.
+        // Say that plainly instead of calling a perfectly good link invalid.
+        const anyWorkspace = !!loadBlob() || (listGuestAccounts().length > 0)
+        throw new Error((anyWorkspace
+          ? 'This invite link is not in this browser\'s guest workspace - it may have been created on a real account, in another browser, or already used or revoked. '
+          : 'This browser has no guest workspace yet, so it cannot open a guest invite link. ') +
+          'Links made while signed in to a real account work on any device. Or ask the project manager to add you by email.')
+      }
       if (new Date(found.inv.expiresAt) < new Date()) throw new Error('This invite link has expired - ask a project manager for a new one')
       return {
         ok: true, kind: found.inv.email ? 'invite' : 'link',

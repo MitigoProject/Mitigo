@@ -104,6 +104,50 @@ Still required for a fully working backend: `SUPABASE_SERVICE_ROLE_KEY`
   `/api/public/projects` 200 `{"projects":[]}`, `/api/public/health` 200
   `degraded` (`database ok:false` — expected until
   `SUPABASE_SERVICE_ROLE_KEY` is added).
-- Git auto-deploy is **off** for this project (`createDeployments: disabled`),
-  so new pushes to `main` do not deploy by themselves — trigger a deployment
-  explicitly (Vercel UI → Redeploy, or the Vercel API).
+- Later the same day the Git link deployed on push (`createDeployments` was
+  later enabled): `main` @ `4b7034d` (PR #53) produced production deployment
+  `dpl_5aqYsSbm9Y4NHqXG8AScH1L8ftrW`, READY, aliased to
+  https://mitigo-seven.vercel.app — and a branch push produced a preview
+  deployment. If a future push does not deploy, check the project's Git
+  settings and trigger a redeploy (Vercel UI → Redeploy, the Vercel API, or
+  the `Refresh live deployments` workflow below).
+
+### The backend is still dead without `SUPABASE_SERVICE_ROLE_KEY` (2026-12-31)
+
+`GET /api/public/health` on the live site answered
+`{"status":"degraded","services":{"database":{"ok":false}}}`, `/api/public/projects`
+answered `{"projects":[]}` and `/api/public/stats` returned zeroes — the Vercel
+project had `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, the `VITE_*` build vars
+and an **empty** `MITIGO_ENCRYPTION_KEY`, but no `SUPABASE_SERVICE_ROLE_KEY`.
+`src/integrations/supabase/client.server.ts` throws
+`Missing Supabase environment variable(s): SUPABASE_SERVICE_ROLE_KEY` for every
+`supabaseAdmin` call, so the server half of the app cannot read or write the
+database at all: `/api/public/invite/:token` returned 404 for every token (it
+uses the same client), which is what made working invite links look invalid.
+
+Fix (project → Settings → Environment Variables, Production + Preview, then
+redeploy so the function picks them up):
+
+1. `SUPABASE_SERVICE_ROLE_KEY` — Supabase dashboard → Project Settings → API
+   keys → `service_role`. Server-only secret; never referenced with a `VITE_`
+   prefix.
+2. `MITIGO_ENCRYPTION_KEY` — the empty var must be replaced with a real key
+   (`openssl rand -hex 32`), or `/status` keeps reporting it missing.
+3. Redeploy (`Refresh live deployments` workflow, or Vercel UI → Redeploy).
+
+`GET /api/public/health` now also reports `misconfigured: true` and
+`missing: [...]` with the names of any absent server variables, so the
+deployment says what is wrong instead of a bare `degraded`. The `/status`
+page shows the same list.
+
+### Keeping the deployments fresh
+
+Two scheduled workflows do this (see `deployment.md`):
+
+- `keep-uat-awake.yml` - pings the Render UAT health endpoint once a minute
+  for five minutes, scheduled every 5 minutes (`*/5`; GitHub Actions does not
+  honour `* * * * *`).
+- `refresh-live.yml` - every 5 minutes, checks once a minute whether the
+  Vercel production deployment is on the current `main` commit and redeploys
+  it if not (needs `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` repo
+  secrets), and dispatches `keep-uat-awake` when Render is asleep.

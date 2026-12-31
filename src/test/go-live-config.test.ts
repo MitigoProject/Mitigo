@@ -201,3 +201,29 @@ describe("Vercel deploy config", () => {
     expect(doc).toContain("VITE_SUPABASE_URL");
   });
 });
+
+// The live deployments are kept fresh by two scheduled workflows. GitHub
+// Actions does not honour an every-minute cron, so both use the tightest cron
+// it supports and do the minute-by-minute work inside the job.
+describe("live deployment refresh workflows", () => {
+  it("keep-uat-awake pings the UAT health endpoint on the tightest cron, once a minute inside the job", async () => {
+    const yaml = await readFile(resolve(ROOT, ".github", "workflows", "keep-uat-awake.yml"), "utf8");
+    expect(yaml).toContain('cron: "*/5 * * * *"');
+    expect(yaml).toContain("/api/public/health");
+    expect(yaml).toContain("for minute in 1 2 3 4 5");
+    expect(yaml).not.toContain("*/10");
+  });
+
+  it("refresh-live checks and redeploys every deployment once a minute", async () => {
+    const wf = await readFile(resolve(ROOT, ".github", "workflows", "refresh-live.yml"), "utf8");
+    expect(wf).toContain('cron: "*/5 * * * *"');
+    expect(wf).toContain("refresh-live.sh");
+    expect(wf).toContain("VERCEL_TOKEN");
+    const sh = await readFile(resolve(ROOT, ".github", "scripts", "refresh-live.sh"), "utf8");
+    expect(sh).toContain("api.vercel.com/v13/deployments");
+    expect(sh).toContain("api/public/health");
+    expect(sh).toContain("gh workflow run keep-uat-awake.yml");
+    // redeploys once per run, never once per minute
+    expect(sh).toContain('if [ "$pass" -eq 1 ]; then vercel_redeploy');
+  });
+});
