@@ -815,7 +815,18 @@ export async function guestRequest(method, url, body = {}) {
       const p = blob.projects.find(x => x.id === pJoin[0])
       if (!p) fail('Project not found')
       const mineRow = blob.members.find(m => m.projectId === p.id && m.userId === me)
-      return { ok: true, project: { id: p.id, name: p.name, description: p.description || '' }, joinPolicy: accessOf(rulesOf(p.id)).joinPolicy, status: mineRow?.status || 'none' }
+      const access = accessOf(rulesOf(p.id))
+      // Mirror the server: a non-member only learns an invite-only project's
+      // name if the access rules already expose the project or it is open to
+      // join requests.
+      const canSee = !!mineRow || canViewNonMember(access, { signedIn: true }) || access.joinPolicy !== 'invite'
+      return {
+        ok: true,
+        project: canSee ? { id: p.id, name: p.name, description: p.description || '' } : { id: p.id, name: '', description: '' },
+        joinPolicy: access.joinPolicy,
+        status: mineRow?.status || 'none',
+        ...(canSee ? {} : { hidden: true }),
+      }
     }
     if (method === 'POST' && pJoin) {
       const pid = pJoin[0]
@@ -1332,7 +1343,18 @@ export async function guestRequest(method, url, body = {}) {
       saveBlob(blob)
       return { ok: true, archived: o.archived }
     }
-    if (method === 'GET' && path === '/api/announcements') return { ok: true, announcements: blob.announcements.slice().reverse().slice(0, 20) }
+    if (method === 'GET' && path === '/api/announcements') {
+      // Mirror the server's scoping: workspace-wide posts plus the ones for
+      // projects this account is an active member of.
+      const myPids = new Set(blob.members.filter(m => m.userId === me && m.status === 'active').map(m => m.projectId))
+      return {
+        ok: true,
+        announcements: blob.announcements
+          .filter(a => !a.projectId || myPids.has(a.projectId))
+          .reverse()
+          .slice(0, 20),
+      }
+    }
     if (method === 'POST' && path === '/api/announcements') {
       const text = String(b.text || '').trim().slice(0, 500)
       if (!text) fail('Announcement text required')

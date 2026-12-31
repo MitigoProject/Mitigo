@@ -292,13 +292,21 @@ await run('join policy: invite only refuses to create a join link', async () => 
   assert(threw, 'an open join link was allowed under invite only')
   return threw
 })
-await run('join policy: a signed-in stranger can read the policy before joining', async () => {
+await run('join policy: a stranger can read the policy but not an invite-only name', async () => {
   await switchTo(B2)
-  const info = await G.guestRequest('GET', `/api/projects/${PID2}/join`)
-  assert(info.ok && info.project.name === 'Two Account Project', 'join info wrong: ' + JSON.stringify(info))
-  assert(info.joinPolicy === 'invite' && info.status === 'none', 'join info fields wrong: ' + JSON.stringify(info))
-  await switchTo(A)
-  return 'policy=' + info.joinPolicy
+  // Switch back to Alice even if an assertion below fails, or every later check
+  // would run as the wrong account and drown the real failure.
+  try {
+    const info = await G.guestRequest('GET', `/api/projects/${PID2}/join`)
+    // The policy itself is safe to show - the join page needs it. An invite-only
+    // project's name and description are not: any signed-in account used to be
+    // able to read them by guessing an id.
+    assert(info.ok && info.joinPolicy === 'invite' && info.status === 'none', 'join info fields wrong: ' + JSON.stringify(info))
+    assert(info.project.name === '' && info.hidden === true, 'invite-only name was disclosed to a stranger: ' + JSON.stringify(info))
+    return 'policy=' + info.joinPolicy + ', name withheld'
+  } finally {
+    await switchTo(A)
+  }
 })
 await run('join policy: a manager switches the project to link', async () => {
   const cur = await G.guestRequest('GET', '/api/state')
