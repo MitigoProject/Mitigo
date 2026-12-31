@@ -88,7 +88,7 @@ function deriveKeyV2Async(passphrase, salt) {
 // and must still open; changing it would strand data that cannot be re-derived.
 // It is decrypt-only: everything written today goes through scrypt (deriveKeyV2).
 function legacyKey(passphrase) {
-  return crypto.createHash('sha256').update(String(passphrase)).digest() // codeql[js/insufficient-password-hash] compatibility KDF for pre-v2 ciphertext, decrypt-only
+  return crypto.createHash('sha256').update(String(passphrase)).digest()
 }
 
 export function encryptText(text, passphrase) {
