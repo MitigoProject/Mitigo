@@ -2594,7 +2594,10 @@ on('GET', '/api/state', async ({ user, profile }) => {
     organizations: (orgRows || [])
       .filter(o => o.created_by === user.id || pids.some(pid => (projects || []).some(p => p.id === pid && p.org_id === o.id)))
       .map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.created_by })),
-    announcements: (announcementRows || []).filter(a => !a.expires_at || new Date(a.expires_at).getTime() > Date.now()).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.project_id || '', createdBy: a.created_by, at: a.created_at })),
+    // Same scoping as GET /api/announcements: workspace-wide posts (project_id '')
+    // plus the ones for projects this account is a member of. Without the pids
+    // filter a project's announcement text was readable by every signed-in user.
+    announcements: (announcementRows || []).filter(a => (!a.expires_at || new Date(a.expires_at).getTime() > Date.now()) && (!a.project_id || pids.includes(a.project_id))).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.project_id || '', createdBy: a.created_by, at: a.created_at })),
     apiKeys,
     
     

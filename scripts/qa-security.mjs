@@ -225,6 +225,23 @@ await run('Alice organisation is not in Bob workspace state', async () => {
   return 'not in state'
 })
 
+await run('a project-scoped announcement never appears in the other account state', async () => {
+  as(A)
+  const st = await state()
+  const pid = st.projects.find(p => p.id === PA)?.id
+  assert(pid, 'Alice project missing')
+  await req('POST', '/api/announcements', { text: 'Alice-only notice ANNOUNCE_SECRET', projectId: pid })
+  as(B)
+  const bobState = await state()
+  assert(!JSON.stringify(bobState).includes('ANNOUNCE_SECRET'), 'project announcement leaked into Bob state')
+  const bobList = await req('GET', '/api/announcements')
+  assert(!JSON.stringify(bobList).includes('ANNOUNCE_SECRET'), 'project announcement leaked into Bob announcements route')
+  as(A)
+  const aliceState = await state()
+  assert(JSON.stringify(aliceState).includes('ANNOUNCE_SECRET'), 'Alice lost her own announcement')
+  return 'scoped in state and route'
+})
+
 const failed = results.filter(r => !r.ok)
 console.log(`\n=== SECURITY QA: ${results.length - failed.length}/${results.length} passed, ${failed.length} failed ===`)
 for (const f of failed) console.log('FAIL:', f.name, '->', f.error)

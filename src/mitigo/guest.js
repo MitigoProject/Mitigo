@@ -224,7 +224,9 @@ export function guestStateForUi(blob, activeUserId) {
     watchedIds: (blob.watchers || []).filter(w => w.userId === me).map(w => w.reportId),
     watchedProjectIds: (blob.projectWatchers || []).filter(w => w.userId === me).map(w => w.projectId),
     organizations: (blob.orgs || []).filter(o => o.createdBy === me || blob.projects.some(pr => pids.includes(pr.id) && pr.orgId === o.id)).map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.createdBy })),
-    announcements: (blob.announcements || []).slice().reverse().slice(0, 20).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.projectId || '', createdBy: a.createdBy, at: a.at }))
+    // Same scoping as GET /api/announcements: workspace-wide posts plus the ones
+    // for projects this account belongs to.
+    announcements: (blob.announcements || []).filter(a => !a.projectId || pids.includes(a.projectId)).slice().reverse().slice(0, 20).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.projectId || '', createdBy: a.createdBy, at: a.at }))
   }
 }
 

@@ -460,6 +460,15 @@ describe("confidentiality regressions found by the sweep", () => {
     // Alice does see her own announcement.
     const alices = await call("GET", "/api/announcements", tokenA);
     expect(alices.json.announcements.some((x: any) => String(x.text).includes(SECRET))).toBe(true);
+
+    // The dashboard state endpoint must apply the same scoping: /api/state used
+    // to return every announcement row, so the project notice text leaked to a
+    // second tenant through the state payload even though /api/announcements
+    // had been fixed.
+    const bobState = await call("GET", "/api/state", tokenB);
+    expect(JSON.stringify(bobState.json)).not.toContain(SECRET);
+    const aliceState = await call("GET", "/api/state", tokenA);
+    expect(JSON.stringify(aliceState.json)).toContain(SECRET);
     void a;
   });
 
