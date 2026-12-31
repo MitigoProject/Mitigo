@@ -8,7 +8,7 @@ import { isCveId, normCveId, mapOsvVuln, mapNvdCve, findKev, parseEpss } from '.
 import { buildWebhookPayload, normalizeWebhookFormat } from './webhook-format.js'
 import { severityOf } from './cvss.js'
 import { addBusinessDays } from './tracker-data.js'
-import { DEFAULT_ACCESS, VISIBILITY_LABELS, accessOf, canViewNonMember, normalizeAccess, publicReportSummary, sameAccess } from './access.js'
+import { DEFAULT_ACCESS, JOIN_POLICIES, JOIN_POLICY_LABELS, VISIBILITY_LABELS, accessOf, canViewNonMember, normalizeAccess, publicReportSummary, sameAccess } from './access.js'
 import { outboundUrlProblem, ipIsBlocked, isIpLiteral } from './netguard.js'
 import { encryptText, decryptText, passphraseStrength, hmacSha256Hex } from './crypto.server.js'
 import { toggleReaction, normalizeReactions, isAllowedReaction } from './reactions.js'
@@ -168,6 +168,9 @@ const managersOf = async (pid) => {
   return out
 }
 const memberOf = (pid, userId) => one(T('members').select('*').eq('project_id', pid).eq('user_id', userId).eq('status', 'active'))
+// A join request is stored as a member row with status 'requested': it is not a
+// membership until a manager approves it, so permissions and listings ignore it.
+const isMemberRow = (m) => !!m && m.status === 'active'
 const permsOf = async (pid, userId) => {
   const m = await memberOf(pid, userId)
   if (!m) return []
@@ -696,20 +699,32 @@ on('POST', '/api/projects/:pid/transfer', async ({ user, params: { pid }, body }
 
 on('POST', '/api/projects/:pid/invite', async ({ user, profile, params: { pid }, body, url }) => {
   await need('manage_members', pid, user.id, 'Your role cannot manage members')
-  const email = String(body.email || '').toLowerCase().trim()
+  const access = accessOf(await rulesFor(pid))
   const role = String(body.role || 'Developer')
-  
-  
   if (role === 'Owner' && (await memberOf(pid, user.id))?.role !== 'Owner')
     fail(403, 'Only the project Owner can invite someone as Owner - invite as another role, then transfer ownership')
-  if (!EMAIL_OK(email)) fail(400, 'Enter a valid email')
   if (!(await roleExists(pid, role))) fail(400, 'Unknown role')
+
+  // A join link is not tied to an email: anyone signed in who opens it joins as
+  // the chosen role. Only offered when the project manager picked the link policy.
+  if (body.openLink === true) {
+    if (access.joinPolicy !== 'link')
+      fail(403, 'This project is set to ' + JOIN_POLICY_LABELS[access.joinPolicy] + '. Change "How people join" in Project settings to allow join links.')
+    const token = crypto.randomBytes(12).toString('base64url')
+    await q(T('invites').insert({ id: uid('iv'), project_id: pid, email: '', role, token, expires_at: new Date(Date.now() + 30 * 864e5).toISOString(), invited_by: user.id }))
+    await audit(pid, user.id, `Created a join link (${role})`, 'Members')
+    return { ok: true, token, link: `/invite/${token}`, kind: 'join-link', joinPolicy: access.joinPolicy }
+  }
+
+  const email = String(body.email || '').toLowerCase().trim()
+  if (!EMAIL_OK(email)) fail(400, 'Enter a valid email')
   const token = crypto.randomBytes(12).toString('base64url')
+  // An invite is bound to the token, not to an arbitrary email: the link holder
+  // proves they control the mailbox by signing in with it. The email on the
+  // invite is a label (and the recipient of the mail if a mailer is configured).
   await q(T('invites').insert({ id: uid('iv'), project_id: pid, email, role, token, expires_at: new Date(Date.now() + 7 * 864e5).toISOString(), invited_by: user.id }))
   await audit(pid, user.id, `Invited ${email} as ${role}`, 'Members')
 
-  // Optionally mail the invite link. Without a configured mailer this is a
-  // no-op and the caller still gets the link back to share by hand.
   const proj = await one(T('projects').select('name').eq('id', pid))
   const base = baseUrlOf(url)
   const link = `${base}/invite/${token}`
@@ -730,12 +745,60 @@ on('POST', '/api/projects/:pid/invite', async ({ user, profile, params: { pid },
   return { ok: true, token, link: `/invite/${token}`, emailed, mailerConfigured: mailConfigured() }
 })
 
+on('GET', '/api/public/invite/:token', async ({ params }) => {
+  const inv = await one(T('invites').select('*').eq('token', String(params.token || ''))).catch(() => null)
+  if (!inv || inv.status !== 'pending') fail(404, 'This invite link is invalid, already used or revoked')
+  if (new Date(inv.expires_at) < new Date()) fail(410, 'This invite link has expired - ask a project manager for a new one')
+  const proj = await one(T('projects').select('name,description').eq('id', inv.project_id)).catch(() => null)
+  return {
+    ok: true, kind: inv.email ? 'invite' : 'link',
+    project: proj ? { name: proj.name, description: proj.description || '' } : null,
+    role: inv.role, email: inv.email || '', expiresAt: inv.expires_at,
+  }
+}, { public: true })
+
+on('POST', '/api/invites/:id/approve', async ({ user, params }) => {
+  const m = await one(T('members').select('*').eq('id', params.id))
+  if (!m) fail(404, 'Join request not found')
+  await need('manage_members', m.project_id, user.id, 'Your role cannot manage members')
+  if (m.status !== 'requested') fail(400, 'That is not a pending join request')
+  await q(T('members').update({ status: 'active' }).eq('id', m.id))
+  const proj = await one(T('projects').select('name').eq('id', m.project_id))
+  await notify(m.user_id, `Your request to join ${proj?.name || 'the project'} was approved`, null, 'invite')
+  await audit(m.project_id, user.id, 'Approved a join request', 'Members')
+  return { ok: true }
+})
+
+on('POST', '/api/invites/:id/reject', async ({ user, params }) => {
+  const m = await one(T('members').select('*').eq('id', params.id))
+  if (!m) fail(404, 'Join request not found')
+  await need('manage_members', m.project_id, user.id, 'Your role cannot manage members')
+  if (m.status !== 'requested') fail(400, 'That is not a pending join request')
+  await q(T('members').update({ status: 'rejected' }).eq('id', m.id))
+  await audit(m.project_id, user.id, 'Rejected a join request', 'Members')
+  return { ok: true }
+})
+
 on('POST', '/api/invites/accept', async ({ user, profile, body }) => {
-  const inv = await one(T('invites').select('*').eq('token', String(body.token || '')).eq('status', 'pending'))
+  const token = String(body.token || '')
+  const inv = token ? await one(T('invites').select('*').eq('token', token).eq('status', 'pending')) : null
   if (!inv) fail(400, 'This invite is invalid or already used')
   if (new Date(inv.expires_at) < new Date()) fail(400, 'This invite has expired')
-  if (String(inv.email).toLowerCase() !== String(user.email || '').toLowerCase())
-    fail(403, 'This invite was sent to a different email address - sign in with the invited email to accept it')
+
+  // Who may use the link:
+  //   * an invite sent to an email - that same email (proves they own the mailbox)
+  //   * a join link (no email on it) - anyone signed in, when the project manager
+  //     has set the project to "Anyone with the link can join"
+  const signedInEmail = String(user.email || '').toLowerCase()
+  if (inv.email) {
+    if (String(inv.email).toLowerCase() !== signedInEmail)
+      fail(403, `This invite was sent to ${inv.email}. Sign in with that address to accept it.`)
+  } else {
+    const access = accessOf(await rulesFor(inv.project_id))
+    if (access.joinPolicy !== 'link')
+      fail(403, `This project is set to ${JOIN_POLICY_LABELS[access.joinPolicy]}. Ask a project manager for an invite or to change the join setting.`)
+  }
+
   if (!(await memberOf(inv.project_id, user.id)))
     await q(T('members').upsert({ id: uid('m'), project_id: inv.project_id, user_id: user.id, role: inv.role, status: 'active' }, { onConflict: 'project_id,user_id' }))
   await q(T('invites').update({ status: 'accepted' }).eq('id', inv.id))
@@ -744,11 +807,51 @@ on('POST', '/api/invites/accept', async ({ user, profile, body }) => {
   await audit(inv.project_id, user.id, 'Accepted invite', 'Members')
   return { ok: true, projectId: inv.project_id }
 })
+
+on('GET', '/api/projects/:pid/join', async ({ user, profile, params: { pid } }) => {
+  const proj = await one(T('projects').select('name,description').eq('id', pid)).catch(() => null)
+  if (!proj) fail(404, 'Project not found')
+  const access = accessOf(await rulesFor(pid))
+  const mine = await one(T('members').select('*').eq('project_id', pid).eq('user_id', user.id)).catch(() => null)
+  return {
+    ok: true, project: { id: pid, name: proj.name, description: proj.description || '' },
+    joinPolicy: access.joinPolicy, status: mine?.status || 'none',
+  }
+})
+
+on('POST', '/api/projects/:pid/join', async ({ user, profile, params: { pid } }) => {
+  const access = accessOf(await rulesFor(pid))
+  const proj = await one(T('projects').select('name').eq('id', pid)).catch(() => null)
+  if (!proj) fail(404, 'Project not found')
+  if (await memberOf(pid, user.id)) return { ok: true, status: 'member', projectId: pid }
+
+  if (access.joinPolicy === 'invite')
+    fail(403, 'This project is invite only - ask a project manager to send you an invite link.')
+
+  if (access.joinPolicy === 'link') {
+    await q(T('members').upsert({ id: uid('m'), project_id: pid, user_id: user.id, role: 'Developer', status: 'active' }, { onConflict: 'project_id,user_id' }))
+    await notifyMany((await managersOf(pid)).map(userId => ({ userId, text: `${profile.name} joined ${proj.name} with the join link`, kind: 'invite' })))
+    await audit(pid, user.id, 'Joined with the join link', 'Members')
+    return { ok: true, status: 'member', projectId: pid }
+  }
+
+  // request: queue a row a manager approves or rejects; it grants nothing yet.
+  const pendingRow = await one(T('members').select('*').eq('project_id', pid).eq('user_id', user.id))
+  if (pendingRow?.status === 'requested') return { ok: true, status: 'requested', projectId: pid }
+  if (pendingRow) await q(T('members').update({ status: 'requested', role: 'Developer' }).eq('id', pendingRow.id))
+  else await q(T('members').insert({ id: uid('m'), project_id: pid, user_id: user.id, role: 'Developer', status: 'requested' }))
+  await notifyMany((await managersOf(pid)).map(userId => ({ userId, text: `${profile.name} asked to join ${proj.name}`, kind: 'invite' })))
+  await audit(pid, user.id, 'Requested to join', 'Members')
+  return { ok: true, status: 'requested', projectId: pid }
+})
+
 on('POST', '/api/invites/:id/decline', async ({ user, params }) => {
   const inv = await one(T('invites').select('*').eq('id', params.id))
   if (!inv) fail(404, 'Invite not found')
-  if (inv.email !== user.email && !(await can('manage_members', inv.project_id, user.id))) fail(403, 'This invite is not yours')
+  const sameEmail = inv.email && String(inv.email).toLowerCase() === String(user.email || '').toLowerCase()
+  if (!sameEmail && !(await can('manage_members', inv.project_id, user.id))) fail(403, 'This invite is not yours')
   await q(T('invites').update({ status: 'declined' }).eq('id', inv.id))
+  await audit(inv.project_id, user.id, 'Declined an invite', 'Members')
   return { ok: true }
 })
 on('DELETE', '/api/invites/:id', async ({ user, params }) => {
@@ -756,7 +859,7 @@ on('DELETE', '/api/invites/:id', async ({ user, params }) => {
   if (!inv) fail(404, 'Invite not found')
   await need('manage_members', inv.project_id, user.id, 'Your role cannot manage members')
   await q(T('invites').update({ status: 'revoked' }).eq('id', inv.id))
-  await audit(inv.project_id, user.id, 'Revoked invite for ' + inv.email, 'Members')
+  await audit(inv.project_id, user.id, inv.email ? 'Revoked invite for ' + inv.email : 'Revoked a join link', 'Members')
   return { ok: true }
 })
 
@@ -766,6 +869,7 @@ const memberForManager = async (id, userId) => {
   await need('manage_members', m.project_id, userId, 'Your role cannot manage members')
   
   
+  if (m.status === 'requested') fail(400, 'That row is a pending join request - use Approve or Reject instead')
   const caller = await memberOf(m.project_id, userId)
   if (m.role === 'Owner' && caller?.role !== 'Owner')
     fail(403, 'Only the project Owner can change an Owner member - use Transfer ownership instead')
@@ -1402,7 +1506,11 @@ on('PATCH', '/api/projects/:pid/rules', async ({ user, params: { pid }, body: b 
   await q(T('rules').upsert({ project_id: pid, data: next }, { onConflict: 'project_id' }))
   rulesCache.delete(pid)
   await audit(pid, user.id, 'Changed project rules', 'Rules')
-  if (accessChanged) await audit(pid, user.id, `Changed project access to ${VISIBILITY_LABELS[next.access.visibility]}`, 'Access')
+  if (accessChanged) {
+    await audit(pid, user.id, `Changed project access to ${VISIBILITY_LABELS[next.access.visibility]}`, 'Access')
+    if ((cur.access?.joinPolicy || 'invite') !== (next.access.joinPolicy || 'invite'))
+      await audit(pid, user.id, `Changed how people join: ${JOIN_POLICY_LABELS[next.access.joinPolicy || 'invite']}`, 'Access')
+  }
   return { ok: true }
 })
 const WEBHOOK_EVENTS = ['status change', 'closure', 'report created', 'comment', 'sla breach', 'audit']
@@ -2006,6 +2114,7 @@ on('GET', '/api/public/projects', async ({ user }) => {
     projects: visible.map(({ p, access }) => ({
       id: p.id, name: p.name, description: p.description, prefix: p.prefix,
       visibility: access.visibility, confidentiality: access.confidentiality, guestAccess: access.guestAccess,
+      joinPolicy: access.joinPolicy, canAskToJoin: access.joinPolicy !== 'invite' && !!user,
       createdAt: p.created_at, counts: counts[p.id] || { total: 0, open: 0, closed: 0, bySeverity: {} },
     })),
   }
@@ -2196,20 +2305,21 @@ on('GET', '/api/state', async ({ user, profile }) => {
   const rules = Object.fromEntries(pids.map(pid => [pid, { ...defaultRules(), ...(ruleRows.find(r => r.project_id === pid)?.data || {}) }]))
   await escalate(reports, rules, members)
 
-  const userIds = [...new Set(members.map(m => m.user_id).concat(user.id))]
-  
-  
-  
   const permsByPid = {}
   for (const m of mine) permsByPid[m.project_id] = m.role === 'custom'
     ? customRoles.find(c => c.project_id === m.project_id && c.name === m.custom_role)?.perms || []
     : ROLE_PERMS[m.role] || []
   const managePids = mine.filter(m => permsByPid[m.project_id].includes('manage_members') || permsByPid[m.project_id].includes('manage_integrations')).map(m => m.project_id)
 
+  const myEmail = String(profile?.email || user.email || '').toLowerCase()
+  const requests = managePids.length
+    ? await q(T('members').select('*').in('project_id', managePids).eq('status', 'requested'))
+    : []
+  const userIds = [...new Set(members.map(m => m.user_id).concat(requests.map(r => r.user_id), [user.id]))]
   const [profiles, invites, myInvites, auditRows, notifications, apiKeys, watchedRows, watchedProjRows, orgRows, announcementRows] = await Promise.all([
     q(T('profiles').select('*').in('id', userIds)),
     managePids.length ? q(T('invites').select('*').in('project_id', managePids).eq('status', 'pending')) : [],
-    q(T('invites').select('*').eq('email', user.email || '').eq('status', 'pending')),
+    myEmail ? q(T('invites').select('*').eq('email', myEmail).eq('status', 'pending')) : [],
     pids.length ? q(T('audit').select('*').in('project_id', pids).order('created_at', { ascending: false }).limit(300)) : [],
     q(T('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(100)),
     managePids.length ? q(T('api_keys').select('id,project_id,name,prefix,created_at,last_used_at,expires_at,scopes,allowed_ips').in('project_id', managePids)) : [],
@@ -2247,6 +2357,7 @@ on('GET', '/api/state', async ({ user, profile }) => {
     rules,
     roles: Object.fromEntries(pids.map(pid => [pid, customRoles.filter(c => c.project_id === pid).map(c => ({ id: c.id, name: c.name, perms: c.perms }))])),
     invites: invites.map(invite).concat(myInvites.map(i => ({ ...invite(i), forMe: true }))),
+    joinRequests: requests.map(m => ({ id: m.id, projectId: m.project_id, userId: m.user_id, role: m.role, status: 'requested', at: m.invited_at })),
     
     
     audit: auditRows.filter(a => permsByPid[a.project_id]?.includes('view_audit') || permsByPid[a.project_id]?.includes('export')).map(a => ({ id: a.id, at: a.created_at, who: a.who, action: a.action, item: a.item, projectId: a.project_id })),
@@ -2345,6 +2456,7 @@ export async function handleApi(request) {
     const who = authUser?.id ? 'u:' + authUser.id : 'ip:' + ip
     const limited =
       (path === '/api/invites/accept' && rateHit('invite:' + ip, 10)) ||
+      (path.endsWith('/join') && rateHit('join:' + ip, 30)) ||
       (request.method === 'POST' && (path.endsWith('/test') || path.endsWith('/run')) && rateHit('test:' + who, 20)) ||
       (path.startsWith('/api/connectors/') && rateHit('cve:' + ip, 120)) ||
       (path === '/api/health' && rateHit('health:' + who, 30)) ||

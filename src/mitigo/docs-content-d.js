@@ -55,6 +55,10 @@ Seven days from creation. Expired links fail with a clear message; just create a
 ## Sharing safely
 
 Anyone holding the link still must sign in with the invited email, so leakage risk is bounded - but treat links as credentials anyway and share narrowly.
+
+## Join links
+
+When **How people join** is set to **Anyone with the join link**, a manager can create a link that is not tied to an email. Opening it while signed in joins the project immediately with the role the link was made for. Each join link works once and expires after 30 days; revoke it from the pending table like any other invite.
 ` },
       { slug: 'accepting-invite', title: 'Accepting an invite', body: `
 Invited to a project? Here is your two-minute path in.
@@ -75,6 +79,26 @@ Invited to a project? Here is your two-minute path in.
 ## After joining
 
 Set your profile (name, role label, skills) so assignees and mentions work well, then check your Settings for notification preferences.
+` },
+
+      { slug: 'join-policy', title: 'How people join a project', body: `
+A project manager decides how new people get in. The setting lives in **Project settings** under **Access & confidentiality**, on the **How people join** dropdown, and it is stored per project.
+
+## The three choices
+
+**Invite only** (the default) - a manager sends an email invite. Nobody can add themselves to the project. Email invites still work under every policy.
+
+**Anyone with the join link** - a manager creates a join link from the Members page. Anyone signed in who opens it joins at once, with the role the link was made for. Each link works once and expires after 30 days.
+
+**Request to join** - signed-in people can ask to join from the project page. The request lands in **Join requests** on the Members page and grants nothing until a manager with the members permission approves it. Rejected or approved, the request leaves the queue and the decision is written to the audit log.
+
+## Who can change it
+
+Members whose role includes **Change project settings**. Switching back to invite only turns off every existing join link at once - they fail with a clear message instead of joining.
+
+## Working with several accounts in one browser
+
+Guest workspaces can be stacked: from the sign-in page, add another guest account, then switch between them from the list. Each guest account is a separate member, so one guest account can invite and the other can accept, exactly like two people on two machines.
 ` },
       { slug: 'member-statuses', title: 'Member statuses', body: `
 Members are either **Active** or **Suspended** - and the difference is reversibility.

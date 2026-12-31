@@ -1,6 +1,6 @@
 # Mitigo guide
 
-This file is the chronological engineering log paired with the in-app guide at `/docs` (163 topics). Current setup first, then feature history.
+This file is the chronological engineering log paired with the in-app guide at `/docs` (164 topics). Current setup first, then feature history.
 
 ## 1. How the app is put together (current, self-hosted)
 
@@ -231,3 +231,17 @@ On phones the in-app header no longer hides anything: the nav wraps onto its own
 **Open-source readiness (todo section 16)**: MIT LICENSE, CONTRIBUTING.md, CODE_OF_CONDUCT.md, CHANGELOG.md, issue/PR templates, Dependabot, a CI workflow (tests + production build), `/.well-known/security.txt`, README badges, and SMTP/passkey variables documented in `.env.example`. The landing-page redesign (section 18) remains parked pending the maintainer's design.
 
 **Docs**: six new topics (api-keys-scoped, openapi-playground, share-links, trash-and-restore, audit-hash-chain, compliance-evidence-packs) take the guide from 145 to **151 topics**. New unit tests cover the digest builders, compliance packs, the four new importers, holiday-aware business days, the analytics helpers and the OpenAPI spec shape.
+
+## 16. Two accounts, working invite links and a join policy
+
+**The invite bug**: invite acceptance checked `invites.email` against the signed-in account's email from state. On a new account there was no matching email lookup, and a guest workspace has no email at all, so a second account in the same browser saw no invite and the accept call failed with "This invite is invalid or already used". Acceptance is now **token-bound**: the token in the URL is the credential, the stored email is a label plus a mail recipient. Server-side, an email invite still requires the signed-in email to match; an email-less join link requires the project's join policy to allow links.
+
+**A project manager picks how people join.** `access.joinPolicy` (stored in the project rules, so no schema change) has three values: `invite` (default - managers send an email invite, nobody can add themselves), `link` (anyone signed in who opens a join link joins straight away) and `request` (people ask, a manager approves or rejects). The setting sits in **Project settings → Access & confidentiality → How people join**, is normalised in `access.js`, is compared in `sameAccess` so it round-trips through the rules PATCH, and is mirrored in guest mode.
+
+**Endpoints added**: `GET /api/public/invite/:token` (describe a link without a session and without leaking the token), `POST /api/projects/:pid/invite` with `openLink:true` (create a join link, only when the policy is `link`), `POST /api/invites/accept` (token-bound; enforces the policy for email-less links), `POST /api/projects/:pid/join` (dispatch on policy: 403 invite-only, instant membership on `link`, a `status='requested'` member row on `request`), `GET /api/projects/:pid/join` (signed-in policy/status lookup for the join page), `POST /api/invites/:id/approve` and `/reject` (manager-only, act on pending join requests, notify and audit). `GET /api/state` now returns `joinRequests` for managers, and `GET /api/public/projects` returns `joinPolicy` + `canAskToJoin` for signed-in visitors. Pending invites in state carry a `kind` (`invite` / `link`).
+
+**Guest mode holds several accounts in one browser.** Guest storage moved from one blob per guest ID to a single `mitigo-guest-data` blob with a `users` map and a session pointer, so two guest accounts are two real members of the same project and can invite each other - the same flow a second person on a real account would run. The sign-in page lists the guest accounts in this browser with a Switch button, and the invite page offers to switch guest account before accepting. Older single-account blobs still load (`userOf` reads both shapes).
+
+**UI**: the Members page gained a **Join requests** card (approve/reject with names and emails) and a **How people join** card (create/copy/revoke join links, or explain the current policy). New pages `/join` (public project list with Join now / Request to join) and `/join/:id` (single project). Invite links now render a real public description, work without an account, and tell you when the link is expired or used.
+
+**Tests**: `src/test/invite-join.test.ts` drives the real server handlers with two seeded accounts over an in-memory Supabase stub (`src/test/supabase-stub.test-helper.ts`): email invite acceptance, token mismatch refusal, replay refusal, public link description, invite-only blocking self-join, join links joining instantly and going dead when the policy flips back, request queueing, approvals, rejections and non-manager refusal. `scripts/qa-guest.mjs` grew from 30 to 50 checks covering the same flows across three guest accounts in one browser. Docs gained a `join-policy` topic (163 -> 164).

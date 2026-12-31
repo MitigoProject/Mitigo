@@ -1,0 +1,218 @@
+// A tiny in-memory stand-in for the Supabase admin client, enough to drive the
+// real handlers in api.server.js during tests. It implements the query builder
+// surface the server uses (select/eq/in/is/neq/lt/limit/order/single/
+// maybeSingle, insert, upsert, update, delete) over plain arrays.
+
+type Row = Record<string, any>;
+
+const eq = (a: any, b: any) => String(a ?? "") === String(b ?? "");
+
+function matches(row: Row, filters: Array<(r: Row) => boolean>) {
+  return filters.every((f) => f(row));
+}
+
+class Query implements PromiseLike<{ data: any; error: null }> {
+  private filters: Array<(r: Row) => boolean> = [];
+  private op: "select" | "insert" | "upsert" | "update" | "delete" = "select";
+  private single = false;
+  private maybe = false;
+  private limitN: number | null = null;
+  private orderBy: { col: string; asc: boolean } | null = null;
+  private payload: any = null;
+  private returning: string | null = null;
+  private conflictKey: string | null = null;
+
+  constructor(private db: Record<string, Row[]>, private table: string) {}
+
+  private rows(): Row[] {
+    return (this.db[this.table] ||= []);
+  }
+
+  select(cols = "*") {
+    if (this.op !== "select") {
+      this.returning = cols;
+      return this;
+    }
+    return this;
+  }
+  eq(col: string, val: any) {
+    // Postgres rows read back without an explicit column default arrive as
+    // null; the server inserts "status" only for explicit statuses, so treat
+    // a null status as "active" the way the schema default would.
+    if (col === "status") this.filters.push((r) => eq(r.status ?? "active", val));
+    else this.filters.push((r) => eq(r[col], val));
+    return this;
+  }
+  neq(col: string, val: any) {
+    this.filters.push((r) => !eq(r[col], val));
+    return this;
+  }
+  in(col: string, vals: any[]) {
+    const set = new Set((vals || []).map(String));
+    this.filters.push((r) => set.has(String(r[col] ?? "")));
+    return this;
+  }
+  is(col: string, val: any) {
+    this.filters.push((r) => (val === null ? r[col] === null || r[col] === undefined : r[col] === val));
+    return this;
+  }
+  lt(col: string, val: any) {
+    this.filters.push((r) => String(r[col] ?? "") < String(val));
+    return this;
+  }
+  gt(col: string, val: any) {
+    this.filters.push((r) => String(r[col] ?? "") > String(val));
+    return this;
+  }
+  limit(n: number) {
+    this.limitN = n;
+    return this;
+  }
+  order(col: string, opts?: { ascending?: boolean }) {
+    this.orderBy = { col, asc: opts?.ascending !== false };
+    return this;
+  }
+  range(from: number, to: number) {
+    this.limitN = to - from + 1;
+    return this;
+  }
+  single() {
+    this.single = true;
+    return this;
+  }
+  maybeSingle() {
+    this.maybe = true;
+    return this;
+  }
+  insert(v: any) {
+    this.op = "insert";
+    this.payload = Array.isArray(v) ? v : [v];
+    return this;
+  }
+  upsert(v: any, opts?: { onConflict?: string }) {
+    this.op = "upsert";
+    this.payload = Array.isArray(v) ? v : [v];
+    this.conflictKey = opts?.onConflict || null;
+    return this;
+  }
+  update(v: any) {
+    this.op = "update";
+    this.payload = v;
+    return this;
+  }
+  delete() {
+    this.op = "delete";
+    return this;
+  }
+
+  /** Column defaults from supabase/schema.sql, applied when a column is absent. */
+  private withDefaults(r: Row): Row {
+    const out: Row = { ...r };
+    const now = new Date().toISOString();
+    if (this.table === "invites") out.status ??= "pending";
+    if (this.table === "members") {
+      out.status ??= "active";
+      out.custom_role ??= "";
+      out.invited_at ??= now;
+    }
+    if (this.table === "rules") out.data ??= {};
+    if (this.table === "projects") {
+      out.description ??= "";
+      out.prefix ??= "MTG";
+      out.created_at ??= now;
+    }
+    return out;
+  }
+
+  private run(): Row[] {
+    const rows = this.rows();
+    if (this.op === "insert") {
+      for (const r of this.payload) rows.push(this.withDefaults(r));
+      return this.payload.map((r: Row) => this.withDefaults(r));
+    }
+    if (this.op === "upsert") {
+      const out: Row[] = [];
+      for (const r0 of this.payload) {
+        const r = this.withDefaults(r0);
+        const keyCols = this.conflictKey
+          ? this.conflictKey.split(",").map((s) => s.trim())
+          : ["id"];
+        const hit = rows.find((x) => keyCols.every((c) => eq(x[c], r[c])));
+        if (hit) Object.assign(hit, r);
+        else rows.push({ ...r });
+        out.push({ ...r });
+      }
+      return out;
+    }
+    if (this.op === "update") {
+      const hit = rows.filter((r) => matches(r, this.filters));
+      for (const r of hit) Object.assign(r, this.payload);
+      return hit;
+    }
+    if (this.op === "delete") {
+      const hit = rows.filter((r) => matches(r, this.filters));
+      this.db[this.table] = rows.filter((r) => !hit.includes(r));
+      return hit;
+    }
+    let out = rows.filter((r) => matches(r, this.filters));
+    if (this.orderBy) {
+      const { col, asc } = this.orderBy;
+      out = out.slice().sort((a, b) => {
+        const av = String(a[col] ?? "");
+        const bv = String(b[col] ?? "");
+        return asc ? av.localeCompare(bv) : bv.localeCompare(av);
+      });
+    }
+    if (this.limitN !== null) out = out.slice(0, this.limitN);
+    return out;
+  }
+
+  then<TResult1 = { data: any; error: null }, TResult2 = never>(
+    onfulfilled?: ((v: { data: any; error: null }) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((r: any) => TResult2 | PromiseLike<TResult2>) | null,
+  ): PromiseLike<TResult1 | TResult2> {
+    let data: any = this.run();
+    if (this.single || this.maybe) {
+      data = data[0] ?? null;
+      if (this.single && data === null) {
+        return Promise.resolve({ data: null, error: { message: "no rows" } } as any).then(
+          onfulfilled as any,
+          onrejected as any,
+        );
+      }
+    }
+    return Promise.resolve({ data, error: null }).then(onfulfilled as any, onrejected as any);
+  }
+}
+
+export function makeSupabaseStub(seed: Record<string, Row[]> = {}) {
+  const db: Record<string, Row[]> = {};
+  for (const [k, v] of Object.entries(seed)) db[k] = v.map((r) => ({ ...r }));
+
+  const users = new Map<string, { id: string; email: string; user_metadata?: any }>();
+
+  const client = {
+    from: (table: string) => new Query(db, table),
+    auth: {
+      getUser: async (token: string) => {
+        const u = users.get(token);
+        return u ? { data: { user: u }, error: null } : { data: { user: null }, error: { message: "invalid token" } };
+      },
+      admin: {
+        signOut: async () => ({ error: null }),
+      },
+    },
+  };
+
+  return {
+    client,
+    db,
+    addUser(id: string, email: string, meta: any = {}) {
+      users.set(`token-${id}`, { id, email, user_metadata: meta });
+      return `token-${id}`;
+    },
+    all(table: string) {
+      return db[table] || [];
+    },
+  };
+}

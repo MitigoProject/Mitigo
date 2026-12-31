@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { useRouter, useRouterState } from '@tanstack/react-router'
 import { supabase } from '@/integrations/supabase/client'
 import { useApp } from './store.jsx'
-import { Card, F } from './comps.jsx'
+import { Card, F, Btn } from './comps.jsx'
 
 export const safeNext = (n) =>
   typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') && !n.includes('\\') && !/^\/(login|auth)(\/|\?|$)/.test(n) ? n : ''
@@ -90,6 +90,7 @@ export function LoginPage({ next }) {
   const [guestName, setGuestName] = useState('')
   const [guestIdInput, setGuestIdInput] = useState('')
   const [guestBusy, setGuestBusy] = useState(false)
+  const guestAccounts = ctx.ready && !ctx.user ? ctx.guestAccounts() : []
 
   useEffect(() => { rememberNext(next) }, [next])
   useEffect(() => {
@@ -184,9 +185,22 @@ export function LoginPage({ next }) {
                 A guest workspace is stored entirely in this browser's local storage - projects, reports,
                 files and settings never leave this device. You get a guest ID to resume with.
               </p>
+              {!!guestAccounts.length && (
+                <div style={{ marginBottom: 14 }}>
+                  <p className="m" style={{ fontSize: 12.5, marginBottom: 8 }}>
+                    <b style={{ color: 'var(--txt)' }}>Guest accounts in this browser</b> - pick one to switch. Several guest accounts can share a project and invite each other.
+                  </p>
+                  {guestAccounts.map(g => (
+                    <div key={g.id} className="row" style={{ justifyContent: 'space-between', border: '1px solid var(--line)', borderRadius: 10, padding: '6px 10px', marginBottom: 6 }}>
+                      <span style={{ fontSize: 13 }}>{g.name || 'Guest'} <span className="m" style={{ fontSize: 12 }}>{g.id}</span></span>
+                      <Btn onClick={async () => { setGuestBusy(true); try { await ctx.guestSwitch(g.id) } catch (e) { setErr(e?.message || 'Could not switch guest account') } finally { setGuestBusy(false) } }}>Use this</Btn>
+                    </div>
+                  ))}
+                </div>
+              )}
               <F label="Guest display name (optional)" value={guestName} onChange={setGuestName} placeholder="Guest" />
               <button type="button" disabled={guestBusy} style={{ width: '100%', marginBottom: 14 }} onClick={startGuest}>
-                {guestBusy ? 'Creating guest workspace…' : 'Continue as guest'}
+                {guestBusy ? 'Creating guest workspace…' : guestAccounts.length ? 'Add another guest account' : 'Continue as guest'}
               </button>
               <F label="Resume with a guest ID" value={guestIdInput} onChange={setGuestIdInput} placeholder="GUEST-AB12CD" />
               <button type="button" disabled={guestBusy || !guestIdInput.trim()} style={{ width: '100%' }} onClick={resumeGuest}>

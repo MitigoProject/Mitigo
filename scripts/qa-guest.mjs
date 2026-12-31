@@ -6,6 +6,10 @@ globalThis.localStorage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),
   setItem: (k, v) => store.set(k, String(v)),
   removeItem: (k) => store.delete(k),
+  // guest.js scans localStorage.key(i)/length to find invite links across
+  // workspaces, like a browser does.
+  get length() { return store.size },
+  key: (i) => [...store.keys()][i] ?? null,
 }
 const G = await import(new URL('../src/mitigo/guest.js', import.meta.url).href)
 
@@ -196,6 +200,202 @@ await run('erase guest data', async () => {
   G.eraseGuestData()
   assert(G.getGuestSession() === null, 'session still present after erase')
   return 'erased'
+})
+
+// --- two accounts in one browser: invite links and the join policy ---
+// Every guest workspace lives under its own localStorage key, so switching
+// workspaces is exactly what a second account in the same browser is.
+const BL = { ok: true }
+let A, B, B2, PID2, TOK
+const switchTo = async (id) => {
+  globalThis.localStorage.setItem(G.GUEST_SESSION_KEY, JSON.stringify({ guestId: id, at: new Date().toISOString() }))
+  assert(G.getGuestSession().guestId === id, 'could not switch to ' + id)
+}
+await run('two accounts: account A creates a project', async () => {
+  A = G.createGuestSession('Account A').guestId
+  const r = await G.guestRequest('POST', '/api/projects', { name: 'Two Account Project' })
+  assert(r.ok && r.id, 'project not created')
+  PID2 = r.id
+  return A + ' -> ' + PID2
+})
+await run('two accounts: A invites B by email and gets a link', async () => {
+  const r = await G.guestRequest('POST', `/api/projects/${PID2}/invite`, { email: 'bob@example.com', role: 'Developer' })
+  assert(r.ok && r.token, 'invite not created')
+  assert(r.link === `/invite/${r.token}`, 'bad link ' + r.link)
+  TOK = r.token
+  return r.link
+})
+await run('two accounts: the invite link is visible without a session', async () => {
+  globalThis.localStorage.removeItem(G.GUEST_SESSION_KEY)
+  const info = await G.guestRequest('GET', `/api/public/invite/${TOK}`)
+  assert(info.ok && info.project.name === 'Two Account Project', 'public invite wrong: ' + JSON.stringify(info))
+  assert(info.kind === 'invite' && info.email === 'bob@example.com' && info.role === 'Developer', 'public invite fields wrong')
+  assert(!JSON.stringify(info).includes(TOK), 'public invite leaked the token')
+  return JSON.stringify(info).slice(0, 100)
+})
+await run('two accounts: an invalid invite link is refused', async () => {
+  let threw = ''
+  try { await G.guestRequest('GET', '/api/public/invite/not-a-real-token') } catch (e) { threw = e.message }
+  assert(threw, 'bogus link was not refused')
+  return threw
+})
+await run('two accounts: B (second workspace) accepts the invite', async () => {
+  B = G.createGuestSession('Account B').guestId
+  assert(B !== A, 'second account reused the first id')
+  const before = await G.guestRequest('GET', '/api/state')
+  assert(before.projects.length === 0, 'B started with projects')
+  const r = await G.guestRequest('POST', '/api/invites/accept', { token: TOK })
+  assert(r.ok && r.projectId === PID2, 'accept failed: ' + JSON.stringify(r))
+  const after = await G.guestRequest('GET', '/api/state')
+  assert(after.projects.some(p => p.id === PID2), 'B is not a member yet')
+  const mem = after.members.find(m => m.projectId === PID2 && m.userId === B)
+  assert(mem && mem.status === 'active' && mem.role === 'Developer', 'membership row wrong: ' + JSON.stringify(mem))
+  return 'B joined ' + PID2 + ' as ' + mem.role
+})
+await run('two accounts: the invite link is single use', async () => {
+  B2 = G.createGuestSession('Account B2').guestId
+  let threw = ''
+  try { await G.guestRequest('POST', '/api/invites/accept', { token: TOK }) } catch (e) { threw = e.message }
+  assert(threw, 'a used link was accepted twice')
+  return threw
+})
+await run('two accounts: A sees B as a member and the invite as accepted', async () => {
+  await switchTo(A)
+  const st = await G.guestRequest('GET', '/api/state')
+  const mem = st.members.find(m => m.projectId === PID2 && m.userId === B)
+  assert(mem && mem.status === 'active', 'A does not see B as a member')
+  assert(!st.invites.some(i => i.token === TOK), 'accepted invite is still pending')
+  return 'members=' + st.members.filter(m => m.projectId === PID2).length
+})
+await run('join policy: invite only blocks a stranger', async () => {
+  await switchTo(B2)
+  let threw = ''
+  try { await G.guestRequest('POST', `/api/projects/${PID2}/join`, {}) } catch (e) { threw = e.message }
+  assert(/invite only/i.test(threw), 'invite-only did not block the join: ' + threw)
+  return threw
+})
+await run('join policy: invite only refuses to create a join link', async () => {
+  await switchTo(A)
+  let threw = ''
+  try { await G.guestRequest('POST', `/api/projects/${PID2}/invite`, { role: 'Developer', openLink: true }) } catch (e) { threw = e.message }
+  assert(threw, 'an open join link was allowed under invite only')
+  return threw
+})
+await run('join policy: a signed-in stranger can read the policy before joining', async () => {
+  await switchTo(B2)
+  const info = await G.guestRequest('GET', `/api/projects/${PID2}/join`)
+  assert(info.ok && info.project.name === 'Two Account Project', 'join info wrong: ' + JSON.stringify(info))
+  assert(info.joinPolicy === 'invite' && info.status === 'none', 'join info fields wrong: ' + JSON.stringify(info))
+  await switchTo(A)
+  return 'policy=' + info.joinPolicy
+})
+await run('join policy: a manager switches the project to link', async () => {
+  const cur = await G.guestRequest('GET', '/api/state')
+  const access = cur.rules[PID2].access
+  await G.guestRequest('PATCH', `/api/projects/${PID2}/rules`, { access: { ...access, joinPolicy: 'link' } })
+  const st = await G.guestRequest('GET', '/api/state')
+  assert(st.rules[PID2].access.joinPolicy === 'link', 'join policy did not stick')
+  return 'joinPolicy=link'
+})
+await run('join policy: a join link is created and joins a stranger instantly', async () => {
+  const r = await G.guestRequest('POST', `/api/projects/${PID2}/invite`, { role: 'Developer', openLink: true })
+  assert(r.ok && r.token, 'join link not created')
+  assert(r.link === `/invite/${r.token}`, 'bad join link')
+  await switchTo(B2)
+  const info = await G.guestRequest('GET', `/api/public/invite/${r.token}`)
+  assert(info.kind === 'link' && info.email === '', 'join link description wrong: ' + JSON.stringify(info))
+  const accepted = await G.guestRequest('POST', '/api/invites/accept', { token: r.token })
+  assert(accepted.ok && accepted.projectId === PID2, 'join link accept failed')
+  const st = await G.guestRequest('GET', '/api/state')
+  assert(st.projects.some(p => p.id === PID2), 'join link did not add the member')
+  return 'B2 joined with the link'
+})
+await run('join policy: a manager switches the project to request', async () => {
+  await switchTo(A)
+  const cur = await G.guestRequest('GET', '/api/state')
+  await G.guestRequest('PATCH', `/api/projects/${PID2}/rules`, { access: { ...cur.rules[PID2].access, joinPolicy: 'request' } })
+  const st = await G.guestRequest('GET', '/api/state')
+  assert(st.rules[PID2].access.joinPolicy === 'request', 'join policy did not stick')
+  return 'joinPolicy=request'
+})
+let REQID
+await run('join policy: a request is queued and grants no access yet', async () => {
+  const C = G.createGuestSession('Account C').guestId
+  const r = await G.guestRequest('POST', `/api/projects/${PID2}/join`, {})
+  assert(r.ok && r.status === 'requested', 'join request not queued: ' + JSON.stringify(r))
+  const st = await G.guestRequest('GET', '/api/state')
+  assert(st.projects.length === 0, 'a pending request already granted a project')
+  globalThis.__accountC = C
+  return 'requested'
+})
+await run('join policy: the manager sees the pending request', async () => {
+  await switchTo(A)
+  const st = await G.guestRequest('GET', '/api/state')
+  const req = st.joinRequests.find(x => x.projectId === PID2 && x.userId === globalThis.__accountC)
+  assert(req, 'the request is not visible to the manager')
+  assert(!st.members.some(m => m.projectId === PID2 && m.userId === globalThis.__accountC && m.status === 'active'), 'the requester is listed as an active member')
+  REQID = req.id
+  return req.id
+})
+await run('join policy: the requester cannot approve their own request', async () => {
+  await switchTo(globalThis.__accountC)
+  let threw = ''
+  try { await G.guestRequest('POST', `/api/invites/${REQID}/approve`, {}) } catch (e) { threw = e.message }
+  assert(threw, 'a non-manager approved a join request')
+  return threw
+})
+await run('join policy: the manager approves, and the member gets access', async () => {
+  await switchTo(A)
+  const r = await G.guestRequest('POST', `/api/invites/${REQID}/approve`, {})
+  assert(r.ok, 'approve failed')
+  await switchTo(globalThis.__accountC)
+  const st = await G.guestRequest('GET', '/api/state')
+  assert(st.projects.some(p => p.id === PID2), 'approved member has no access')
+  const mem = st.members.find(m => m.projectId === PID2 && m.userId === globalThis.__accountC)
+  assert(mem && mem.status === 'active', 'membership row missing after approve')
+  return 'approved'
+})
+await run('join policy: a rejected request grants nothing', async () => {
+  const D = G.createGuestSession('Account D').guestId
+  await G.guestRequest('POST', `/api/projects/${PID2}/join`, {})
+  await switchTo(A)
+  const st = await G.guestRequest('GET', '/api/state')
+  const req = st.joinRequests.find(x => x.projectId === PID2 && x.userId === D)
+  assert(req, 'second request missing')
+  const r = await G.guestRequest('POST', `/api/invites/${req.id}/reject`, {})
+  assert(r.ok, 'reject failed')
+  await switchTo(D)
+  const stD = await G.guestRequest('GET', '/api/state')
+  assert(stD.projects.length === 0, 'a rejected request still has project access')
+  await switchTo(A)
+  const stA = await G.guestRequest('GET', '/api/state')
+  assert(!stA.joinRequests.some(x => x.userId === D), 'rejected request is still pending')
+  return 'rejected'
+})
+await run('join policy: the public project list exposes the policy for signed-in visitors', async () => {
+  await switchTo(A)
+  const cur = await G.guestRequest('GET', '/api/state')
+  await G.guestRequest('PATCH', `/api/projects/${PID2}/rules`, { access: { ...cur.rules[PID2].access, visibility: 'signed_in', guestAccess: false, confidentiality: 'internal', joinPolicy: 'request' } })
+  // a signed-in guest who is not a member sees the project in the list
+  const F = G.createGuestSession('Account F').guestId
+  const pub = await G.guestRequest('GET', '/api/public/projects')
+  const row = pub.projects.find(p => p.id === PID2)
+  assert(row && row.joinPolicy === 'request' && row.canAskToJoin === true, 'public list row wrong: ' + JSON.stringify(row))
+  // put the access settings back so the next check starts from a known policy
+  await switchTo(A)
+  await G.guestRequest('PATCH', `/api/projects/${PID2}/rules`, { access: { ...cur.rules[PID2].access, visibility: 'private', guestAccess: false, confidentiality: 'internal', joinPolicy: 'link' } })
+  return JSON.stringify({ joinPolicy: row.joinPolicy, canAskToJoin: row.canAskToJoin })
+})
+await run('join policy: switching back to invite turns the join link off', async () => {
+  const cur = await G.guestRequest('GET', '/api/state')
+  await G.guestRequest('PATCH', `/api/projects/${PID2}/rules`, { access: { ...cur.rules[PID2].access, joinPolicy: 'link' } })
+  const link = await G.guestRequest('POST', `/api/projects/${PID2}/invite`, { role: 'Developer', openLink: true })
+  await G.guestRequest('PATCH', `/api/projects/${PID2}/rules`, { access: { ...cur.rules[PID2].access, joinPolicy: 'invite' } })
+  const E = G.createGuestSession('Account E').guestId
+  let threw = ''
+  try { await G.guestRequest('POST', '/api/invites/accept', { token: link.token }) } catch (e) { threw = e.message }
+  assert(threw, 'an old join link still worked under invite only')
+  return threw
 })
 
 const hard = results.filter(r => r.hard)

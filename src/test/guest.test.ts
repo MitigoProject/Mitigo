@@ -148,7 +148,7 @@ describe("guest workspace (localStorage engine)", () => {
 
 describe("guest project access & confidentiality", () => {
   it("defaults to members-only and lists only guest-accessible public projects", async () => {
-    createGuestSession("Sam");
+    const ownerId = createGuestSession("Sam").guestId;
     const proj = await guestRequest("POST", "/api/projects", {
       name: "Alpha",
       description: "demo",
@@ -161,6 +161,10 @@ describe("guest project access & confidentiality", () => {
     await guestRequest("PATCH", `/api/projects/${pid}/rules`, {
       access: { visibility: "public", guestAccess: true, confidentiality: "public" },
     });
+
+    // A member never sees their own project in the public list, so look at it
+    // as a second guest account in the same browser.
+    createGuestSession("Sam's teammate");
     pub = await guestRequest("GET", "/api/public/projects");
     expect(pub.projects).toHaveLength(1);
     expect(pub.projects[0]).toMatchObject({
@@ -168,10 +172,14 @@ describe("guest project access & confidentiality", () => {
       name: "Alpha",
       guestAccess: true,
       visibility: "public",
+      joinPolicy: "invite",
     });
 
     const detail = await guestRequest("GET", `/api/public/projects/${pid}`);
     expect(detail.project.name).toBe("Alpha");
+
+    // Back to the project owner for the rest of the check.
+    resumeGuestSession(ownerId);
 
     // Confidential forces visibility back to private everywhere.
     await guestRequest("PATCH", `/api/projects/${pid}/rules`, {
@@ -182,9 +190,8 @@ describe("guest project access & confidentiality", () => {
       visibility: "private",
       guestAccess: false,
       confidentiality: "confidential",
+      joinPolicy: "invite",
     });
-    pub = await guestRequest("GET", "/api/public/projects");
-    expect(pub.projects).toEqual([]);
     await expect(guestRequest("GET", `/api/public/projects/${pid}`)).rejects.toThrow(/not found/i);
   });
 

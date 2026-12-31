@@ -8,7 +8,7 @@
 
 import { packDetails, parseDetails, sanitizeDetails } from './details.js'
 import { ROLE_PERMS, PERMS } from './roles.js'
-import { DEFAULT_ACCESS, VISIBILITY_LABELS, accessOf, canViewNonMember, normalizeAccess, publicReportSummary, sameAccess } from './access.js'
+import { DEFAULT_ACCESS, JOIN_POLICY_LABELS, VISIBILITY_LABELS, accessOf, canViewNonMember, normalizeAccess, publicReportSummary, sameAccess } from './access.js'
 import { toggleReaction } from './reactions.js'
 import { normalizeWebhookFormat } from './webhook-format.js'
 
@@ -22,7 +22,8 @@ const loadConnectors = async () => (connectorsMod ??= await import('./connectors
 const loadCvss = async () => (cvssMod ??= await import('./cvss.js'))
 
 export const GUEST_SESSION_KEY = 'mitigo-guest-session'
-const dataKeyFor = (id) => `mitigo-guest-data:${id}`
+const GUEST_DATA_KEY = 'mitigo-guest-data'
+const GUEST_DATA_PREFIX = 'mitigo-guest-data:' // older per-account keys, kept for lookup only
 const SEVS = ['Critical', 'High', 'Medium', 'Low', 'Info']
 const SIDE = ['Reopened', 'Risk Accepted', 'Duplicate', 'False Positive']
 const CLOSED_SET = ['Closed', 'Risk Accepted', 'Duplicate', 'False Positive']
@@ -80,32 +81,59 @@ export const makeGuestUser = (id, name) => ({
 })
 
 export const emptyGuestWorkspace = (user) => ({
-  v: 1, user,
+  v: 2, users: user ? { [user.id]: user } : {},
   projects: [], members: [], assets: [], reports: [],
   rules: {}, roles: {}, invites: [], audit: [], notifications: [],
   apiKeys: [], webhooks: [], connections: [], watchers: [], orgs: [], announcements: [], shareLinks: [], projectWatchers: []
 })
 
-const saveBlob = (id, blob) => {
+// Guest mode keeps ONE shared workspace per browser so several guest accounts
+// can be members of the same project, invite each other and see each other in
+// the member list. Each account is a user row in blob.users and the session
+// picks which one is signed in. Older single-account blobs still load.
+const saveBlob = (blob) => {
   const ls = store()
   if (!ls) throw new Error('This browser blocks local storage - guest mode needs it')
-  try { ls.setItem(dataKeyFor(id), JSON.stringify(blob)) }
+  try { ls.setItem(GUEST_DATA_KEY, JSON.stringify(blob)) }
   catch { throw new Error('Guest storage is full in this browser - delete large attachments or erase guest data, then try again') }
 }
-const loadBlob = (id) => {
+const loadBlob = () => {
   const ls = store()
-  if (!ls || !id) return null
+  if (!ls) return null
   try {
-    const raw = ls.getItem(dataKeyFor(id))
-    const blob = raw ? JSON.parse(raw) : null
-    return blob && blob.user && blob.user.id === id ? blob : null
+    const raw = ls.getItem(GUEST_DATA_KEY)
+    return raw ? JSON.parse(raw) : null
   } catch { return null }
+}
+/** Find a guest account row in the shared workspace, tolerating older blobs. */
+const userOf = (blob, id) => {
+  if (!blob || !id) return null
+  if (blob.users && blob.users[id]) return blob.users[id]
+  if (blob.user && blob.user.id === id) return blob.user
+  return null
 }
 const setSession = (guestId) => { try { store()?.setItem(GUEST_SESSION_KEY, JSON.stringify({ guestId, at: nowISO() })) } catch {} }
 
+/** All guest accounts that live in this browser. */
+export function listGuestAccounts() {
+  const blob = loadBlob()
+  if (!blob) return []
+  const out = []
+  if (blob.users) for (const u of Object.values(blob.users)) out.push({ id: u.id, name: u.name || '', email: u.email || '', createdAt: u.createdAt || '' })
+  else if (blob.user) out.push({ id: blob.user.id, name: blob.user.name || '', email: blob.user.email || '', createdAt: blob.user.createdAt || '' })
+  return out
+}
+
+function addGuestUser(guestId, name) {
+  const blob = loadBlob() || emptyGuestWorkspace(null)
+  blob.users = blob.users || {}
+  blob.users[guestId] = makeGuestUser(guestId, name)
+  saveBlob(blob)
+}
+
 export function createGuestSession(name) {
   const guestId = newGuestId()
-  saveBlob(guestId, emptyGuestWorkspace(makeGuestUser(guestId, name)))
+  addGuestUser(guestId, name)
   setSession(guestId)
   return { guestId, resumed: false, created: true }
 }
@@ -113,11 +141,15 @@ export function createGuestSession(name) {
 export function resumeGuestSession(input, name) {
   const guestId = normalizeGuestId(input)
   if (guestId.length < 10) throw new Error('Enter the full guest ID (like GUEST-AB12CD)')
-  const existing = loadBlob(guestId)
-  if (existing) { setSession(guestId); return { guestId, resumed: true, created: false } }
-  
-  
-  saveBlob(guestId, emptyGuestWorkspace(makeGuestUser(guestId, name)))
+  const blob = loadBlob()
+  const existing = userOf(blob, guestId)
+  if (existing) {
+    // A resumed id that was never created in this browser starts fresh, the
+    // same way the old single-account path did.
+    setSession(guestId)
+    return { guestId, resumed: true, created: false }
+  }
+  addGuestUser(guestId, name)
   setSession(guestId)
   return { guestId, resumed: false, created: true }
 }
@@ -129,8 +161,9 @@ export function getGuestSession() {
     const raw = ls.getItem(GUEST_SESSION_KEY)
     if (!raw) return null
     const { guestId } = JSON.parse(raw)
-    const blob = loadBlob(guestId)
-    return blob ? { guestId, user: blob.user } : null
+    const blob = loadBlob()
+    const u = userOf(blob, guestId)
+    return u ? { guestId, user: u } : null
   } catch { return null }
 }
 
@@ -138,8 +171,7 @@ export const clearGuestSession = () => { try { store()?.removeItem(GUEST_SESSION
 
 export function eraseGuestData() {
   const ls = store()
-  const sess = getGuestSession()
-  if (sess && ls) { try { ls.removeItem(dataKeyFor(sess.guestId)) } catch {} }
+  if (ls) { try { ls.removeItem(GUEST_DATA_KEY) } catch {} }
   clearGuestSession()
 }
 
@@ -151,14 +183,17 @@ const publicUser = (u) => ({
 })
 
 
-export function guestStateForUi(blob) {
-  const me = blob.user.id
+export function guestStateForUi(blob, activeUserId) {
+  const me = activeUserId || blob.user?.id || Object.keys(blob.users || {})[0] || ''
+  const teammateIds = [...new Set(blob.members.filter(m => m.status === 'active' && m.userId !== me).map(m => m.userId))]
   const pids = blob.members.filter(m => m.userId === me && m.status === 'active').map(m => m.projectId)
   const inScope = (rows) => rows.filter(r => pids.includes(r.projectId))
+  const userCard = (u, id) => ({ id, name: u.name || u.email || id, email: u.email || '', jobRole: u.jobRole || '', org: u.org || '', tz: u.tz || '', skills: u.skills || '', hasAvatar: !!u.avatarUrl, avatarUrl: u.avatarUrl || '' })
+  const meUser = userOf(blob, me)
   return {
     projects: blob.projects.filter(p => pids.includes(p.id)).map(p => ({ id: p.id, name: p.name, description: p.description, prefix: p.prefix, ownerId: p.ownerId, orgId: p.orgId || '', deletedAt: p.deletedAt || null })),
     members: inScope(blob.members).map(m => ({ id: m.id, projectId: m.projectId, userId: m.userId, role: m.role, customRole: m.customRole, status: m.status })),
-    users: { [me]: { id: me, name: blob.user.name || blob.user.email || me, email: blob.user.email || '', jobRole: blob.user.jobRole, org: blob.user.org, tz: blob.user.tz, skills: blob.user.skills, hasAvatar: !!blob.user.avatarUrl, avatarUrl: blob.user.avatarUrl || '' } },
+    users: Object.fromEntries([me, ...teammateIds].filter(Boolean).map(id => { const u = userOf(blob, id); return [id, u ? userCard(u, id) : { id, name: id, email: '', jobRole: '', org: '', tz: '', skills: '', hasAvatar: false, avatarUrl: '' }] })),
     assets: inScope(blob.assets).map(a => ({ id: a.id, projectId: a.projectId, parentId: a.parentId, name: a.name, type: a.type, url: a.url, env: a.env, ownerId: a.ownerId, criticality: a.criticality, stack: a.stack, scope: a.scope, creds: a.creds || '' })),
     reports: inScope(blob.reports).slice().sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).map(r => {
       const pd = parseDetails(r.description)
@@ -175,7 +210,9 @@ export function guestStateForUi(blob) {
     }),
     rules: Object.fromEntries(pids.map(pid => [pid, { ...defaultGuestRules(), ...(blob.rules[pid] || {}) }])),
     roles: Object.fromEntries(pids.map(pid => [pid, blob.roles[pid] || []])),
-    invites: inScope(blob.invites).filter(i => i.status === 'pending').map(i => ({ id: i.id, projectId: i.projectId, email: i.email, role: i.role, token: i.token, expiresAt: i.expiresAt, status: i.status, invitedBy: i.invitedBy })),
+    invites: inScope(blob.invites).filter(i => i.status === 'pending').map(i => ({ id: i.id, projectId: i.projectId, email: i.email, role: i.role, token: i.token, expiresAt: i.expiresAt, status: i.status, invitedBy: i.invitedBy, kind: i.email ? 'invite' : 'link', forMe: !!meUser && !!i.email && String(i.email).toLowerCase() === String(meUser.email || '').toLowerCase() })),
+    joinRequests: inScope(blob.members).filter(m => m.status === 'requested' && (ROLE_PERMS[blob.members.find(x => x.projectId === m.projectId && x.userId === me && x.status === 'active')?.role] || []).includes('manage_members'))
+      .map(m => ({ id: m.id, projectId: m.projectId, userId: m.userId, role: m.role, status: 'requested', at: m.invitedAt })),
     audit: blob.audit.slice().reverse().slice(0, 300).map(a => ({ id: a.id, at: a.at, who: a.who, action: a.action, item: a.item, projectId: a.projectId })),
     notifications: blob.notifications.filter(n => n.userId === me).slice().reverse().slice(0, 100).map(n => ({ id: n.id, userId: n.userId, text: n.text, reportId: n.reportId, kind: n.kind, read: n.read, at: n.at })),
     apiKeys: inScope(blob.apiKeys).map(k => ({ id: k.id, project_id: k.projectId, name: k.name, prefix: k.prefix, created_at: k.createdAt, last_used_at: k.lastUsedAt || null, expires_at: k.expiresAt || null, scopes: k.scopes || 'full', allowed_ips: k.allowedIps || '' })),
@@ -187,9 +224,20 @@ export function guestStateForUi(blob) {
   }
 }
 
+/** Look an invite token up in this browser's guest workspace. */
+export function guestInviteByToken(token) {
+  const blob = loadBlob()
+  const want = String(token || '')
+  if (!blob || !want) return null
+  const inv = (blob.invites || []).find(i => i.token === want)
+  if (!inv) return null
+  const project = (blob.projects || []).find(p => p.id === inv.projectId)
+  const access = project ? accessOf(blob.rules?.[project.id] || {}) : null
+  return { blob, inv, project, access }
+}
+
 export const guestFileBlob = (fileId) => {
-  const sess = getGuestSession()
-  const blob = sess ? loadBlob(sess.guestId) : null
+  const blob = getGuestSession() ? loadBlob() : null
   const report = blob?.reports.find(r => (r.files || []).some(f => f.id === fileId))
   const f = report?.files.find(x => x.id === fileId)
   if (!f) throw new Error(`Could not download ${fileId}`)
@@ -322,12 +370,26 @@ export async function guestRequest(method, url, body = {}) {
     throw new Error('Not found')
   }
   if (method === 'GET' && path === '/api/health') return guestHealth(parsed.searchParams.get('probe') === '1')
+  {
+    const invPub = /^\/api\/public\/invite\/([^/]+)$/.exec(path)
+    if (method === 'GET' && invPub) {
+      const found = guestInviteByToken(decodeURIComponent(invPub[1]))
+      if (!found || found.inv.status !== 'pending') throw new Error('This invite link is invalid, already used or revoked')
+      if (new Date(found.inv.expiresAt) < new Date()) throw new Error('This invite link has expired - ask a project manager for a new one')
+      return {
+        ok: true, kind: found.inv.email ? 'invite' : 'link',
+        project: found.project ? { name: found.project.name, description: found.project.description || '' } : null,
+        role: found.inv.role, email: found.inv.email || '', expiresAt: found.inv.expiresAt,
+      }
+    }
+  }
   if (method === 'POST' && path === '/api/auth/signout-everywhere') { clearGuestSession(); return { ok: true } }
 
   const sess = getGuestSession()
-  const blob = sess ? loadBlob(sess.guestId) : null
-  if (!blob) throw new Error('No guest session in this browser')
-  const me = blob.user.id
+  const blob = sess ? loadBlob() : null
+  const meUserRow = blob ? userOf(blob, sess.guestId) : null
+  if (!blob || !meUserRow) throw new Error('No guest session in this browser')
+  const me = meUserRow.id
   const fail = (msg) => { throw new Error(msg) }
   const audit = (pid, action, item) => {
     blob.audit.push({ id: uid('a'), at: nowISO(), who: me, action, item: String(item ?? ''), projectId: pid })
@@ -351,7 +413,8 @@ export async function guestRequest(method, url, body = {}) {
   const projectOf = (pid) => { const p = blob.projects.find(x => x.id === pid); if (!p) fail('Project not found'); return p }
   const managersOf = (pid) => blob.members.filter(m => m.projectId === pid && m.status === 'active' && permsOf(pid, m.userId).includes('manage_members')).map(m => m.userId)
   const roleExists = (pid, role) => !!ROLE_PERMS[role] || (blob.roles[pid] || []).some(r => r.name === role)
-  const userName = (id) => blob.user.id === id ? blob.user.name : id
+  const userName = (id) => userOf(blob, id)?.name || id
+  const meName = () => userOf(blob, me)?.name || 'Someone'
   const reportOf = (ref, includeDeleted = false) => {
     const r = blob.reports.find(x => x.id === ref) || blob.reports.find(x => x.refId === ref)
     if (r && r.deletedAt && !includeDeleted) fail('Report not found in your guest workspace')
@@ -379,9 +442,9 @@ export async function guestRequest(method, url, body = {}) {
   const b = body || {}
 
   
-  if (method === 'GET' && path === '/api/me') { saveBlob(me, blob); return { user: publicUser(blob.user) } }
+  if (method === 'GET' && path === '/api/me') { saveBlob(blob); return { user: publicUser(meUserRow) } }
   if (method === 'PATCH' && path === '/api/me') {
-    const u = blob.user
+    const u = meUserRow
     if (b.name !== undefined) u.name = String(b.name).trim().slice(0, 80)
     if (b.jobRole !== undefined) u.jobRole = String(b.jobRole).slice(0, 40)
     if (b.org !== undefined) u.org = String(b.org).slice(0, 80)
@@ -396,10 +459,10 @@ export async function guestRequest(method, url, body = {}) {
       if (m[2].length * 0.75 > 300000) fail('Avatar must be under 300 KB')
       u.avatarUrl = String(b.avatar)
     }
-    saveBlob(me, blob)
+    saveBlob(blob)
     return { ok: true, user: publicUser(u) }
   }
-  if (method === 'GET' && path === '/api/state') return guestStateForUi(blob)
+  if (method === 'GET' && path === '/api/state') return guestStateForUi(blob, me)
 
   
   if (method === 'POST' && path === '/api/projects') {
@@ -411,7 +474,7 @@ export async function guestRequest(method, url, body = {}) {
     blob.rules[id] = defaultGuestRules()
     blob.roles[id] = []
     audit(id, 'Created project', name)
-    saveBlob(me, blob)
+    saveBlob(blob)
     return { ok: true, id }
   }
   {
@@ -428,7 +491,7 @@ export async function guestRequest(method, url, body = {}) {
         proj.prefix = prefix
       }
       audit(proj.id, 'Updated project settings', proj.name)
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true, project: { id: proj.id, name: proj.name, description: proj.description, prefix: proj.prefix, ownerId: proj.ownerId } }
     }
     const pTransfer = seg(/^\/api\/projects\/([^/]+)\/transfer$/)
@@ -443,21 +506,30 @@ export async function guestRequest(method, url, body = {}) {
       target.role = 'Owner'; target.customRole = ''
       mine.role = 'Project Manager'; mine.customRole = ''
       audit(pTransfer[0], 'Transferred ownership to ' + userName(targetId), 'Project')
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     const pInvite = seg(/^\/api\/projects\/([^/]+)\/invite$/)
     if (method === 'POST' && pInvite) {
       need('manage_members', pInvite[0], 'Your role cannot manage members')
-      const email = String(b.email || '').toLowerCase().trim()
-      if (!EMAIL_OK(email)) fail('Enter a valid email')
       const role = String(b.role || 'Developer')
       if (!roleExists(pInvite[0], role)) fail('Unknown role')
       if (role === 'Owner' && memberOf(pInvite[0], me)?.role !== 'Owner') fail('Only the project Owner can invite someone as Owner - invite as another role, then transfer ownership')
+      const access = accessOf(rulesOf(pInvite[0]))
+      if (b.openLink === true) {
+        if (access.joinPolicy !== 'link') fail('This project is set to ' + (JOIN_POLICY_LABELS[access.joinPolicy] || 'invite only') + '. Change "How people join" in Project settings to allow join links.')
+        const token = randFrom(16, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789')
+        blob.invites.push({ id: uid('iv'), projectId: pInvite[0], email: '', role, token, expiresAt: new Date(Date.now() + 30 * 864e5).toISOString(), status: 'pending', invitedBy: me })
+        audit(pInvite[0], `Created a join link (${role})`, 'Members')
+        saveBlob(blob)
+        return { ok: true, token, link: `/invite/${token}`, kind: 'join-link' }
+      }
+      const email = String(b.email || '').toLowerCase().trim()
+      if (!EMAIL_OK(email)) fail('Enter a valid email')
       const token = randFrom(16, 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789')
       blob.invites.push({ id: uid('iv'), projectId: pInvite[0], email, role, token, expiresAt: new Date(Date.now() + 7 * 864e5).toISOString(), status: 'pending', invitedBy: me })
       audit(pInvite[0], `Invited ${email} as ${role}`, 'Members')
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true, token, link: `/invite/${token}` }
     }
     const pRoles = seg(/^\/api\/projects\/([^/]+)\/roles$/)
@@ -472,7 +544,7 @@ export async function guestRequest(method, url, body = {}) {
       const role = { id: uid('cr'), name, perms }
       blob.roles[pRoles[0]].push(role)
       audit(pRoles[0], 'Created custom role', name)
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true, role }
     }
     const pRole1 = seg(/^\/api\/projects\/([^/]+)\/roles\/([^/]+)$/)
@@ -489,7 +561,7 @@ export async function guestRequest(method, url, body = {}) {
       }
       if (role.name !== oldName) blob.members.forEach(m => { if (m.projectId === pRole1[0] && m.role === 'custom' && m.customRole === oldName) m.customRole = role.name })
       audit(pRole1[0], 'Edited custom role', role.name)
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true, role }
     }
     if (method === 'DELETE' && pRole1) {
@@ -499,7 +571,7 @@ export async function guestRequest(method, url, body = {}) {
       if (blob.members.some(m => m.projectId === pRole1[0] && m.role === 'custom' && m.customRole === role.name)) fail('Role is used by member(s) - reassign them first')
       blob.roles[pRole1[0]] = blob.roles[pRole1[0]].filter(r => r.id !== role.id)
       audit(pRole1[0], 'Deleted custom role', role.name)
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     const pAssets = seg(/^\/api\/projects\/([^/]+)\/assets$/)
@@ -510,7 +582,7 @@ export async function guestRequest(method, url, body = {}) {
       const a = { id: uid('a'), projectId: pAssets[0], parentId: b.parentId || null, name: name.slice(0, 80), type: String(b.type || 'Other'), url: String(b.url || '').slice(0, 200), env: String(b.env || 'Production'), ownerId: assertAssetOwner(pAssets[0], b.ownerId), criticality: String(b.criticality || 'Medium'), stack: String(b.stack || ''), scope: String(b.scope || ''), creds: String(b.creds || '') }
       blob.assets.push(a)
       audit(pAssets[0], 'Created asset ' + name, 'Assets')
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true, id: a.id }
     }
     const pReports = seg(/^\/api\/projects\/([^/]+)\/reports$/)
@@ -567,7 +639,7 @@ export async function guestRequest(method, url, body = {}) {
         const title = String(b.title || '').slice(0, 60)
         if (assignee && assignee !== me) notify(assignee, `${refId} reported: ${title}`, report.id, 'assignment')
       }
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true, id: report.id, refId }
     }
     const pRules = seg(/^\/api\/projects\/([^/]+)\/rules$/)
@@ -619,7 +691,7 @@ export async function guestRequest(method, url, body = {}) {
       blob.rules[pRules[0]] = next
       audit(pRules[0], 'Changed project rules', projectOf(pRules[0]).name)
       if (accessChanged) audit(pRules[0], `Changed project access to ${VISIBILITY_LABELS[next.access.visibility]}`, 'Access')
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     
@@ -627,9 +699,13 @@ export async function guestRequest(method, url, body = {}) {
     
     if (method === 'GET' && path === '/api/public/projects') {
       const projects = []
+      // Signed-in viewers see signed_in and public projects, and never their
+      // own projects (they already have them in state).
+      const myPids = new Set(blob.members.filter(m => m.userId === me && m.status === 'active').map(m => m.projectId))
       for (const p of blob.projects) {
+        if (myPids.has(p.id)) continue
         const access = accessOf(rulesOf(p.id))
-        if (!canViewNonMember(access, { signedIn: false })) continue
+        if (!canViewNonMember(access, { signedIn: !!me })) continue
         const reps = blob.reports.filter(r => r.projectId === p.id)
         const counts = { total: reps.length, open: 0, closed: 0, bySeverity: {} }
         for (const r of reps) {
@@ -639,6 +715,7 @@ export async function guestRequest(method, url, body = {}) {
         projects.push({
           id: p.id, name: p.name, description: p.description, prefix: p.prefix,
           visibility: access.visibility, confidentiality: access.confidentiality, guestAccess: access.guestAccess,
+          joinPolicy: access.joinPolicy, canAskToJoin: access.joinPolicy !== 'invite' && !!me,
           createdAt: p.createdAt, counts,
         })
       }
@@ -671,7 +748,7 @@ export async function guestRequest(method, url, body = {}) {
       const key = { id: uid('k'), projectId: pKeys[0], name, prefix: token.slice(0, 10), hash: 'local-only', createdBy: me, createdAt: nowISO(), expiresAt: b.expiresAt ? new Date(b.expiresAt).toISOString() : null, scopes: ['full', 'read', 'comment'].includes(b.scopes) ? b.scopes : 'full', allowedIps: String(b.allowedIps || '').slice(0, 500) }
       blob.apiKeys.push(key)
       audit(pKeys[0], 'Created API key', name)
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true, id: key.id, token }
     }
     const pAudit = seg(/^\/api\/projects\/([^/]+)\/audit$/)
@@ -686,13 +763,69 @@ export async function guestRequest(method, url, body = {}) {
     const inv = blob.invites.find(i => i.token === String(b.token || '') && i.status === 'pending')
     if (!inv) fail('This invite is invalid or already used')
     if (new Date(inv.expiresAt) < new Date()) fail('This invite has expired')
-    const myEmail = String(blob.user.email || '').toLowerCase()
-    if (myEmail && String(inv.email).toLowerCase() !== myEmail) fail('This invite was sent to a different email address - sign in with the invited email to accept it')
+    if (inv.email) {
+      // Guest workspaces have no mailbox to verify, so an email invite is
+      // redeemable by whoever holds the link in guest mode. A real account is
+      // checked against the invited address on the server.
+      const myEmail = String(meUserRow.email || '').toLowerCase()
+      if (myEmail && String(inv.email).toLowerCase() !== myEmail)
+        fail('This invite was sent to ' + inv.email + '. Sign in with that address to accept it.')
+    } else {
+      const access = accessOf(rulesOf(inv.projectId))
+      if (access.joinPolicy !== 'link')
+        fail('This project is set to ' + (JOIN_POLICY_LABELS[access.joinPolicy] || 'invite only') + '. Ask a project manager for an invite or to change the join setting.')
+    }
     if (!memberOf(inv.projectId, me)) blob.members.push({ id: uid('m'), projectId: inv.projectId, userId: me, role: inv.role, customRole: '', status: 'active', invitedAt: nowISO() })
     inv.status = 'accepted'
     audit(inv.projectId, 'Accepted invite', 'Members')
-    saveBlob(me, blob)
+    saveBlob(blob)
     return { ok: true, projectId: inv.projectId }
+  }
+
+  // Join by policy, without a token: request to join, or open join when the
+  // project manager selected "anyone with the link".
+  {
+    const pJoin = seg(/^\/api\/projects\/([^/]+)\/join$/)
+    if (method === 'GET' && pJoin) {
+      const p = blob.projects.find(x => x.id === pJoin[0])
+      if (!p) fail('Project not found')
+      const mineRow = blob.members.find(m => m.projectId === p.id && m.userId === me)
+      return { ok: true, project: { id: p.id, name: p.name, description: p.description || '' }, joinPolicy: accessOf(rulesOf(p.id)).joinPolicy, status: mineRow?.status || 'none' }
+    }
+    if (method === 'POST' && pJoin) {
+      const pid = pJoin[0]
+      if (!blob.projects.find(p => p.id === pid)) fail('Project not found')
+      if (memberOf(pid, me)) return { ok: true, status: 'member', projectId: pid }
+      const access = accessOf(rulesOf(pid))
+      if (access.joinPolicy === 'invite') fail('This project is invite only - ask a project manager to send you an invite link.')
+      const existing = blob.members.find(m => m.projectId === pid && m.userId === me)
+      if (access.joinPolicy === 'link') {
+        if (existing) { existing.status = 'active'; existing.role = existing.role || 'Developer' }
+        else blob.members.push({ id: uid('m'), projectId: pid, userId: me, role: 'Developer', customRole: '', status: 'active', invitedAt: nowISO() })
+        audit(pid, 'Joined with the join link', 'Members')
+        saveBlob(blob)
+        return { ok: true, status: 'member', projectId: pid }
+      }
+      if (existing?.status === 'requested') return { ok: true, status: 'requested', projectId: pid }
+      if (existing) { existing.status = 'requested'; existing.role = 'Developer' }
+      else blob.members.push({ id: uid('m'), projectId: pid, userId: me, role: 'Developer', customRole: '', status: 'requested', invitedAt: nowISO() })
+      audit(pid, 'Requested to join', 'Members')
+      saveBlob(blob)
+      return { ok: true, status: 'requested', projectId: pid }
+    }
+    const pApprove = seg(/^\/api\/invites\/([^/]+)\/approve$/)
+    const pReject = seg(/^\/api\/invites\/([^/]+)\/reject$/)
+    if (method === 'POST' && (pApprove || pReject)) {
+      const id = (pApprove || pReject)[0]
+      const m = blob.members.find(x => x.id === id)
+      if (!m) fail('Join request not found')
+      need('manage_members', m.projectId, 'Your role cannot manage members')
+      if (m.status !== 'requested') fail('That is not a pending join request')
+      m.status = pApprove ? 'active' : 'rejected'
+      audit(m.projectId, pApprove ? 'Approved a join request' : 'Rejected a join request', 'Members')
+      saveBlob(blob)
+      return { ok: true }
+    }
   }
   {
     const invDecline = seg(/^\/api\/invites\/([^/]+)\/decline$/)
@@ -700,7 +833,7 @@ export async function guestRequest(method, url, body = {}) {
       const inv = blob.invites.find(i => i.id === invDecline[0])
       if (!inv) fail('Invite not found')
       inv.status = 'declined'
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     const invDel = seg(/^\/api\/invites\/([^/]+)$/)
@@ -709,8 +842,8 @@ export async function guestRequest(method, url, body = {}) {
       if (!inv) fail('Invite not found')
       need('manage_members', inv.projectId, 'Your role cannot manage members')
       inv.status = 'revoked'
-      audit(inv.projectId, 'Revoked invite for ' + inv.email, 'Members')
-      saveBlob(me, blob)
+      audit(inv.projectId, inv.email ? 'Revoked invite for ' + inv.email : 'Revoked a join link', 'Members')
+      saveBlob(blob)
       return { ok: true }
     }
     const mem1 = seg(/^\/api\/members\/([^/]+)$/)
@@ -726,7 +859,7 @@ export async function guestRequest(method, url, body = {}) {
         if (m.role === 'Owner' && m.status === 'active' && !otherOwner()) fail('This is the last active Owner - transfer ownership first')
         blob.members = blob.members.filter(x => x.id !== m.id)
         audit(m.projectId, 'Removed member', userName(m.userId))
-        saveBlob(me, blob)
+        saveBlob(blob)
         return { ok: true }
       }
       if (b.status !== undefined) {
@@ -745,7 +878,7 @@ export async function guestRequest(method, url, body = {}) {
         if (role !== 'custom') m.customRole = ''
         audit(m.projectId, 'Changed member role to ' + role, userName(m.userId))
       }
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     const asset1 = seg(/^\/api\/assets\/([^/]+)$/)
@@ -767,7 +900,7 @@ export async function guestRequest(method, url, body = {}) {
         if (b.creds !== undefined) a.creds = String(b.creds)
         audit(a.projectId, 'Updated asset', a.name)
       }
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
   }
@@ -783,7 +916,7 @@ export async function guestRequest(method, url, body = {}) {
       if (SEVS.includes(b.severity)) r.severity = b.severity
       r.updatedAt = nowISO(); r.updatedBy = me
       audit(r.projectId, 'Updated report', r.refId)
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     if (method === 'DELETE' && rep) {
@@ -792,7 +925,7 @@ export async function guestRequest(method, url, body = {}) {
       r.versions.push({ id: uid('rv'), at: nowISO(), by: me, snapshot: { ...r } })
       r.deletedAt = nowISO(); r.updatedBy = me; r.updatedAt = nowISO()
       audit(r.projectId, 'Trashed report', r.refId)
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     const reactM = seg(/^\/api\/reports\/([^/]+)\/comments\/([^/]+)\/react$/)
@@ -801,7 +934,7 @@ export async function guestRequest(method, url, body = {}) {
       const c = (r.comments || []).find(x => x.id === reactM[1])
       if (!c) fail('Comment not found')
       c.reactions = toggleReaction(c.reactions, me, String(b.emoji || ''))
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true, reactions: c.reactions }
     }
     const cEdit = seg(/^\/api\/reports\/([^/]+)\/comments\/([^/]+)\/edit$/)
@@ -813,7 +946,7 @@ export async function guestRequest(method, url, body = {}) {
       const text = String(b.text || '').trim().slice(0, 4000)
       if (!text) fail('Comment text required')
       c.text = text; c.editedAt = nowISO()
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     const cDel = seg(/^\/api\/reports\/([^/]+)\/comments\/([^/]+)$/)
@@ -823,7 +956,7 @@ export async function guestRequest(method, url, body = {}) {
       if (!c) fail('Comment not found')
       if (c.who !== me && !permsOf(r.projectId).includes('manage_assets')) fail('Only the author (or a manager) can delete this comment')
       r.comments = r.comments.filter(x => x.id !== c.id)
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     const repSub = seg(/^\/api\/reports\/([^/]+)\/(comments|files|fix|closure|revalidation|reval-result|approve|reject|side|assign|severity|watch|restore|actions|share|versions)$/)
@@ -837,10 +970,10 @@ export async function guestRequest(method, url, body = {}) {
         r.comments.push({ id: uid('c'), who: me, text: text.slice(0, 4000), at: nowISO(), reactions: [], kind: b.kind === 'note' ? 'note' : 'comment', parentId: String(b.parentId || '') || null, actions: null, editedAt: null })
         audit(r.projectId, 'Commented on', r.refId)
         if (rulesOf(r.projectId).notifyOnComment !== false) {
-          if (r.assigneeId && r.assigneeId !== me) notify(r.assigneeId, `${blob.user.name} commented on ${r.refId}`, r.id, 'comment')
-          else if (r.reporterId && r.reporterId !== me) notify(r.reporterId, `${blob.user.name} commented on ${r.refId}`, r.id, 'comment')
+          if (r.assigneeId && r.assigneeId !== me) notify(r.assigneeId, `${meName()} commented on ${r.refId}`, r.id, 'comment')
+          else if (r.reporterId && r.reporterId !== me) notify(r.reporterId, `${meName()} commented on ${r.refId}`, r.id, 'comment')
         }
-        saveBlob(me, blob)
+        saveBlob(blob)
         return { ok: true }
       }
       if (method === 'POST' && action === 'files') {
@@ -855,7 +988,7 @@ export async function guestRequest(method, url, body = {}) {
         if ((r.files || []).length >= maxFiles) fail(`Max ${maxFiles} files per report (project setting)`)
         r.files.push({ id: uid('f'), name: String(b.name || 'file').slice(0, 120), mime: String(b.mime || 'application/octet-stream').slice(0, 100), b64: clean, size, uploadedBy: me, at: nowISO() })
         audit(r.projectId, 'Uploaded file ' + String(b.name || '').slice(0, 40), r.refId)
-        saveBlob(me, blob)
+        saveBlob(blob)
         return { ok: true }
       }
       if (method === 'POST' && action === 'fix') {
@@ -866,8 +999,8 @@ export async function guestRequest(method, url, body = {}) {
         if (rules.requireAssigneeBeforeFix && !r.assigneeId) fail('Project rules: this finding has no assignee - assign someone before marking it fixed')
         r.fix = { commit, notes: String(b.notes || ''), at: nowISO(), by: me }
         setStatus(r, 'Fixed')
-        if (r.reporterId !== me) notify(r.reporterId, `${blob.user.name} marked ${r.refId} fixed`, r.id)
-        saveBlob(me, blob)
+        if (r.reporterId !== me) notify(r.reporterId, `${meName()} marked ${r.refId} fixed`, r.id)
+        saveBlob(blob)
         return { ok: true }
       }
       if (method === 'POST' && action === 'closure') {
@@ -878,8 +1011,8 @@ export async function guestRequest(method, url, body = {}) {
         if (r.severity === 'Critical' && rules.criticalEvidenceMb > 0 && evidence.length < 20) fail('Rules require evidence for Critical findings before closure')
         r.approvals = { needed: rules.approvalQuorum || 1, by: [], requestedAt: nowISO(), requestedBy: me }
         setStatus(r, 'Closure Requested')
-        managersOf(r.projectId).filter(id => id !== me).forEach(id => notify(id, `${blob.user.name} requested closure of ${r.refId}`, r.id, 'closure'))
-        saveBlob(me, blob)
+        managersOf(r.projectId).filter(id => id !== me).forEach(id => notify(id, `${meName()} requested closure of ${r.refId}`, r.id, 'closure'))
+        saveBlob(blob)
         return { ok: true }
       }
       if (method === 'POST' && action === 'revalidation') {
@@ -893,8 +1026,8 @@ export async function guestRequest(method, url, body = {}) {
         if (r.reval?.at && rules.revalCooldownDays > 0 && Date.now() - new Date(r.reval.at).getTime() < rules.revalCooldownDays * 864e5) fail(`Project rules allow one revalidation request every ${rules.revalCooldownDays} days`)
         r.reval = { reason, note, build: String(b.build || ''), evidence: String(b.evidence || ''), at: nowISO(), by: me, status: 'waiting' }
         setStatus(r, 'Revalidation Requested')
-        if (r.reporterId !== me) notify(r.reporterId, `${blob.user.name} requested revalidation of ${r.refId} (${reason})`, r.id, 'reval')
-        saveBlob(me, blob)
+        if (r.reporterId !== me) notify(r.reporterId, `${meName()} requested revalidation of ${r.refId} (${reason})`, r.id, 'reval')
+        saveBlob(blob)
         return { ok: true }
       }
       if (method === 'POST' && action === 'reval-result') {
@@ -906,7 +1039,7 @@ export async function guestRequest(method, url, body = {}) {
         setStatus(r, passed ? 'Fixed' : 'Reopened')
         if (r.reval.by && r.reval.by !== me) notify(r.reval.by, `Revalidation ${r.reval.status} for ${r.refId}`, r.id, passed ? 'status' : 'sla')
         audit(r.projectId, `Revalidation ${r.reval.status}`, r.refId)
-        saveBlob(me, blob)
+        saveBlob(blob)
         return { ok: true }
       }
       if (method === 'POST' && action === 'approve') {
@@ -916,10 +1049,10 @@ export async function guestRequest(method, url, body = {}) {
         r.approvals = (r.approvals && typeof r.approvals === 'object') ? r.approvals : { needed: rulesOf(r.projectId).approvalQuorum || 1, by: [] }
         r.approvals.by = Array.isArray(r.approvals.by) ? r.approvals.by : []
         if (!r.approvals.by.includes(me)) r.approvals.by.push(me)
-        if (r.approvals.by.length < (r.approvals.needed || 1)) { saveBlob(me, blob); return { ok: true, approvals: r.approvals } }
+        if (r.approvals.by.length < (r.approvals.needed || 1)) { saveBlob(blob); return { ok: true, approvals: r.approvals } }
         setStatus(r, 'Closed')
         if (r.assigneeId !== me) notify(r.assigneeId, `Closure approved for ${r.refId}`, r.id, 'closure')
-        saveBlob(me, blob)
+        saveBlob(blob)
         return { ok: true }
       }
       if (method === 'POST' && action === 'reject') {
@@ -930,7 +1063,7 @@ export async function guestRequest(method, url, body = {}) {
         setStatus(r, 'In Progress')
         audit(r.projectId, 'Rejected closure: ' + reason.slice(0, 80), r.refId)
         if (r.assigneeId !== me) notify(r.assigneeId, `Closure rejected for ${r.refId}: ${reason.slice(0, 80)}`, r.id, 'closure')
-        saveBlob(me, blob)
+        saveBlob(blob)
         return { ok: true }
       }
       if (method === 'POST' && action === 'side') {
@@ -940,7 +1073,7 @@ export async function guestRequest(method, url, body = {}) {
         if (!allowedSide.includes(action2)) fail('Unknown action')
         setStatus(r, action2)
         if (String(b.reason || '').trim()) audit(r.projectId, `${action2}: ${String(b.reason).slice(0, 80)}`, r.refId)
-        saveBlob(me, blob)
+        saveBlob(blob)
         return { ok: true }
       }
       if (method === 'POST' && action === 'assign') {
@@ -951,7 +1084,7 @@ export async function guestRequest(method, url, body = {}) {
         r.history.push({ status: 'Assigned', who: me, at: nowISO() })
         audit(r.projectId, 'Assigned to ' + (userId ? userName(userId) : 'nobody'), r.refId)
         if (userId && userId !== me) notify(userId, `You were assigned ${r.refId}`, r.id, 'assignment')
-        saveBlob(me, blob)
+        saveBlob(blob)
         return { ok: true }
       }
       if (method === 'POST' && action === 'severity') {
@@ -960,7 +1093,7 @@ export async function guestRequest(method, url, body = {}) {
         if (!SEVS.includes(sev)) fail('Unknown severity')
         r.severity = sev
         audit(r.projectId, 'Changed severity to ' + sev, r.refId)
-        saveBlob(me, blob)
+        saveBlob(blob)
         return { ok: true }
       }
       if (method === 'POST' && action === 'watch') {
@@ -969,7 +1102,7 @@ export async function guestRequest(method, url, body = {}) {
         const on = b.watch !== false
         blob.watchers = blob.watchers.filter(w => !(w.reportId === r.id && w.userId === me))
         if (on) blob.watchers.push({ reportId: r.id, userId: me })
-        saveBlob(me, blob)
+        saveBlob(blob)
         return { ok: true, watching: on }
       }
       if (method === 'POST' && action === 'restore') {
@@ -978,7 +1111,7 @@ export async function guestRequest(method, url, body = {}) {
         if (!r.deletedAt) fail('Report is not in trash')
         r.deletedAt = null; r.updatedAt = nowISO(); r.updatedBy = me
         audit(r.projectId, 'Restored report from trash', r.refId)
-        saveBlob(me, blob)
+        saveBlob(blob)
         return { ok: true }
       }
       if (method === 'POST' && action === 'actions') {
@@ -987,7 +1120,7 @@ export async function guestRequest(method, url, body = {}) {
         if (!title) fail('Action title required')
         r.comments = r.comments || []
         r.comments.push({ id: uid('c'), who: me, text: title, at: nowISO(), reactions: [], kind: 'action', parentId: null, actions: { owner: String(b.owner || '').slice(0, 64), done: false }, editedAt: null })
-        saveBlob(me, blob)
+        saveBlob(blob)
         return { ok: true }
       }
       if (method === 'POST' && action === 'share') {
@@ -997,14 +1130,14 @@ export async function guestRequest(method, url, body = {}) {
         const days = Math.max(1, Math.min(90, Number(b.days || 7)))
         const link = { id: uid('sl'), token, projectId: r.projectId, kind: 'report', refId: r.refId, createdBy: me, expiresAt: new Date(Date.now() + days * 864e5).toISOString(), createdAt: nowISO() }
         blob.shareLinks.push(link)
-        saveBlob(me, blob)
+        saveBlob(blob)
         return { ok: true, token, url: '/share/' + token, expires: link.expiresAt }
       }
       if (method === 'POST' && action === 'versions') {
         const r = needReport(ref, 'edit_report')
         r.versions = r.versions || []
         r.versions.push({ id: uid('rv'), at: nowISO(), by: me, snapshot: JSON.parse(JSON.stringify(r)) })
-        saveBlob(me, blob)
+        saveBlob(blob)
         return { ok: true }
       }
     }
@@ -1016,7 +1149,7 @@ export async function guestRequest(method, url, body = {}) {
       const perms = permsOf(report.projectId)
       if (!perms.includes('view') || (!perms.includes('manage_assets') && f.uploadedBy !== me)) fail('Only the uploader or a manager can delete files')
       report.files = report.files.filter(x => x.id !== f.id)
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
   }
@@ -1031,7 +1164,7 @@ export async function guestRequest(method, url, body = {}) {
   }
   if (method === 'POST' && path === '/api/notifications/read-all') {
     blob.notifications.forEach(n => { if (n.userId === me) n.read = true })
-    saveBlob(me, blob)
+    saveBlob(blob)
     return { ok: true }
   }
   {
@@ -1039,7 +1172,7 @@ export async function guestRequest(method, url, body = {}) {
     if (method === 'POST' && nRead) {
       const n = blob.notifications.find(x => x.id === nRead[0] && x.userId === me)
       if (n) n.read = true
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     const keyDel = seg(/^\/api\/keys\/([^/]+)$/)
@@ -1047,7 +1180,7 @@ export async function guestRequest(method, url, body = {}) {
       const k = blob.apiKeys.find(x => x.id === keyDel[0])
       if (!k || !['manage_integrations', 'manage_members'].some(p => permsOf(k.projectId).includes(p))) fail('Not allowed')
       blob.apiKeys = blob.apiKeys.filter(x => x.id !== k.id)
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     if (method === 'POST' && path === '/api/webhooks') {
@@ -1060,7 +1193,7 @@ export async function guestRequest(method, url, body = {}) {
       const hook = { id: uid('w'), url, events: (events.length ? events : ['status change', 'closure']).join(', '), projectId: pid, createdBy: me, format: normalizeWebhookFormat(b.format), signingSecret: String(b.signingSecret || '').slice(0, 200) }
       blob.webhooks.push(hook)
       audit(pid, 'Added webhook', url.slice(0, 60))
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true, id: hook.id }
     }
     const hook1 = seg(/^\/api\/webhooks\/([^/]+)$/)
@@ -1069,7 +1202,7 @@ export async function guestRequest(method, url, body = {}) {
       if (!h) fail('Webhook not found')
       if (h.createdBy !== me && !['manage_integrations', 'manage_members'].some(p => permsOf(h.projectId).includes(p))) fail('Not allowed')
       blob.webhooks = blob.webhooks.filter(x => x.id !== h.id)
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     const hookTest = seg(/^\/api\/webhooks\/([^/]+)\/test$/)
@@ -1085,10 +1218,10 @@ export async function guestRequest(method, url, body = {}) {
   blob.shareLinks = blob.shareLinks || []
   blob.projectWatchers = blob.projectWatchers || []
 
-  if (method === 'GET' && path === '/api/me/login-history') return { ok: true, events: [{ id: 'guest', kind: 'sign-in', at: blob.user.createdAt || nowISO(), ua: 'Guest browser session', ip_hash: '' }] }
+  if (method === 'GET' && path === '/api/me/login-history') return { ok: true, events: [{ id: 'guest', kind: 'sign-in', at: meUserRow.createdAt || nowISO(), ua: 'Guest browser session', ip_hash: '' }] }
   if (method === 'GET' && path === '/api/me/sessions') return { ok: true, sessions: [{ current: true, note: 'This device - guest session in this browser', userId: me }] }
   if (method === 'POST' && path === '/api/me/signout-everywhere') { clearGuestSession(); return { ok: true } }
-  if (method === 'POST' && path === '/api/me/export') return { ok: true, exportedAt: nowISO(), profile: blob.user, memberships: blob.members.filter(m => m.userId === me), reports: blob.reports.filter(r => r.reporterId === me), comments: blob.reports.flatMap(r => (r.comments || []).filter(c => c.who === me)) }
+  if (method === 'POST' && path === '/api/me/export') return { ok: true, exportedAt: nowISO(), profile: meUserRow, memberships: blob.members.filter(m => m.userId === me), reports: blob.reports.filter(r => r.reporterId === me), comments: blob.reports.flatMap(r => (r.comments || []).filter(c => c.who === me)) }
   if (method === 'POST' && path === '/api/me/delete') {
     if (!/\b(INFO|DELETE)\b/.test(String(b.confirm || '').toUpperCase())) fail('Type DELETE to confirm')
     return { ok: true, message: 'Guest data lives only in this browser - use "Erase guest data" on the login page to remove it permanently.' }
@@ -1102,7 +1235,7 @@ export async function guestRequest(method, url, body = {}) {
     if (!name) fail('Organisation name required')
     const org = { id: uid('org'), name, createdBy: me, archived: false, createdAt: nowISO() }
     blob.orgs.push(org)
-    saveBlob(me, blob)
+    saveBlob(blob)
     return { ok: true, id: org.id }
   }
   {
@@ -1110,7 +1243,7 @@ export async function guestRequest(method, url, body = {}) {
     if (method === 'POST' && orgArch) {
       const o = blob.orgs.find(x => x.id === orgArch[0])
       if (o) o.archived = b.archived !== false
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     if (method === 'GET' && path === '/api/announcements') return { ok: true, announcements: blob.announcements.slice().reverse().slice(0, 20) }
@@ -1119,7 +1252,7 @@ export async function guestRequest(method, url, body = {}) {
       if (!text) fail('Announcement text required')
       const a = { id: uid('an'), text, kind: String(b.kind || 'info').slice(0, 20), projectId: String(b.projectId || '').slice(0, 64), createdBy: me, at: nowISO() }
       blob.announcements.push(a)
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true, id: a.id }
     }
     const pubShare = seg(/^\/api\/public\/share\/([^/]+)$/)
@@ -1142,7 +1275,7 @@ export async function guestRequest(method, url, body = {}) {
       const watch = b.watch !== false
       blob.projectWatchers = blob.projectWatchers.filter(w => !(w.projectId === pWatch[0] && w.userId === me))
       if (watch) blob.projectWatchers.push({ projectId: pWatch[0], userId: me })
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true, watch }
     }
     const pShares = seg(/^\/api\/projects\/([^/]+)\/share-links$/)
@@ -1155,7 +1288,7 @@ export async function guestRequest(method, url, body = {}) {
       const link = { id: uid('sl'), token, projectId: pShares[0], kind, refId: kind === 'report' ? String(b.refId || '').slice(0, 40) : '', createdBy: me, expiresAt: new Date(Date.now() + days * 864e5).toISOString(), createdAt: nowISO() }
       blob.shareLinks.push(link)
       audit(pShares[0], 'Created share link', link.refId || 'project')
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true, token, url: '/share/' + token, expires: link.expiresAt }
     }
     const slDel = seg(/^\/api\/share-links\/([^/]+)$/)
@@ -1163,7 +1296,7 @@ export async function guestRequest(method, url, body = {}) {
       const row = blob.shareLinks.find(x => x.id === slDel[0])
       if (!row) fail('Share link not found')
       blob.shareLinks = blob.shareLinks.filter(x => x.id !== row.id)
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     const pClone = seg(/^\/api\/projects\/([^/]+)\/clone$/)
@@ -1177,7 +1310,7 @@ export async function guestRequest(method, url, body = {}) {
       blob.roles[id] = []
       for (const a of blob.assets.filter(x => x.projectId === pClone[0])) blob.assets.push({ ...JSON.parse(JSON.stringify(a)), id: uid('as'), projectId: id })
       audit(id, 'Cloned project', src.name)
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true, id }
     }
     const pArchT = seg(/^\/api\/projects\/([^/]+)\/archive-toggle$/)
@@ -1186,7 +1319,7 @@ export async function guestRequest(method, url, body = {}) {
       const rr = { ...rulesOf(pArchT[0]) }
       rr.admin = { ...(rr.admin || {}), archived: !!b.archived }
       blob.rules[pArchT[0]] = rr
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     const pWebhookDel = seg(/^\/api\/projects\/([^/]+)\/webhooks\/([^/]+)\/deliveries$/)
@@ -1207,7 +1340,7 @@ export async function guestRequest(method, url, body = {}) {
       let created = 0
       for (const a of rows) { blob.assets.push({ id: uid('as'), projectId: pAssetsImp[0], parentId: '', name: a.name, env: a.env, criticality: a.criticality, ownerName: a.ownerName, type: a.type, url: a.url }); created++ }
       audit(pAssetsImp[0], 'Imported assets', created + ' rows')
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true, created }
     }
     const pCompliance = seg(/^\/api\/projects\/([^/]+)\/compliance\/([^/]+)$/)
@@ -1224,7 +1357,7 @@ export async function guestRequest(method, url, body = {}) {
       const rr = { ...rulesOf(pBranding[0]) }
       rr.branding = { name: String(b.name || '').slice(0, 80), color: String(b.color || '').slice(0, 20), footer: String(b.footer || '').slice(0, 200), logoUrl: String(b.logoUrl || '').slice(0, 500) }
       blob.rules[pBranding[0]] = rr
-      saveBlob(me, blob)
+      saveBlob(blob)
       return { ok: true }
     }
     const pDigestSend = seg(/^\/api\/projects\/([^/]+)\/digest\/send$/)

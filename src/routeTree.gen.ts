@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/_app'
 import { Route as DocsRouteImport } from './routes/docs'
+import { Route as JoinRouteImport } from './routes/join'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as StatusRouteImport } from './routes/status'
@@ -30,6 +31,7 @@ import { Route as AppSettingsRouteImport } from './routes/_app.settings'
 import { Route as ApiSplatRouteImport } from './routes/api/$'
 import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as InviteTokenRouteImport } from './routes/invite.$token'
+import { Route as JoinIdRouteImport } from './routes/join.$id'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as AppAssetsChar123IdChar125RouteImport } from './routes/_app.assets.{-$id}'
 import { Route as AppAuditChar123IdChar125RouteImport } from './routes/_app.audit.{-$id}'
@@ -58,6 +60,11 @@ const AppRoute = AppRouteImport.update({
 const DocsRoute = DocsRouteImport.update({
   id: '/docs',
   path: '/docs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const JoinRoute = JoinRouteImport.update({
+  id: '/join',
+  path: '/join',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LoginRoute = LoginRouteImport.update({
@@ -149,6 +156,11 @@ const InviteTokenRoute = InviteTokenRouteImport.update({
   id: '/invite/$token',
   path: '/invite/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const JoinIdRoute = JoinIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => JoinRoute,
 } as any)
 const ShareTokenRoute = ShareTokenRouteImport.update({
   id: '/share/$token',
@@ -242,6 +254,7 @@ const AppTimelineChar123IdChar125Route =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/docs': typeof DocsRoute
+  '/join': typeof JoinRouteWithChildren
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/status': typeof StatusRoute
@@ -260,6 +273,7 @@ export interface FileRoutesByFullPath {
   '/api/$': typeof ApiSplatRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/join/$id': typeof JoinIdRoute
   '/share/$token': typeof ShareTokenRoute
   '/assets/{-$id}': typeof AppAssetsChar123IdChar125Route
   '/audit/{-$id}': typeof AppAuditChar123IdChar125Route
@@ -279,6 +293,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/docs': typeof DocsRoute
+  '/join': typeof JoinRouteWithChildren
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/status': typeof StatusRoute
@@ -297,6 +312,7 @@ export interface FileRoutesByTo {
   '/api/$': typeof ApiSplatRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/join/$id': typeof JoinIdRoute
   '/share/$token': typeof ShareTokenRoute
   '/assets/{-$id}': typeof AppAssetsChar123IdChar125Route
   '/audit/{-$id}': typeof AppAuditChar123IdChar125Route
@@ -318,6 +334,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_app': typeof AppRouteWithChildren
   '/docs': typeof DocsRoute
+  '/join': typeof JoinRouteWithChildren
   '/login': typeof LoginRoute
   '/privacy': typeof PrivacyRoute
   '/status': typeof StatusRoute
@@ -336,6 +353,7 @@ export interface FileRoutesById {
   '/api/$': typeof ApiSplatRoute
   '/auth/callback': typeof AuthCallbackRoute
   '/invite/$token': typeof InviteTokenRoute
+  '/join/$id': typeof JoinIdRoute
   '/share/$token': typeof ShareTokenRoute
   '/_app/assets/{-$id}': typeof AppAssetsChar123IdChar125Route
   '/_app/audit/{-$id}': typeof AppAuditChar123IdChar125Route
@@ -357,6 +375,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/docs'
+    | '/join'
     | '/login'
     | '/privacy'
     | '/status'
@@ -375,6 +394,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/auth/callback'
     | '/invite/$token'
+    | '/join/$id'
     | '/share/$token'
     | '/assets/{-$id}'
     | '/audit/{-$id}'
@@ -394,6 +414,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/docs'
+    | '/join'
     | '/login'
     | '/privacy'
     | '/status'
@@ -412,6 +433,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/auth/callback'
     | '/invite/$token'
+    | '/join/$id'
     | '/share/$token'
     | '/assets/{-$id}'
     | '/audit/{-$id}'
@@ -432,6 +454,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_app'
     | '/docs'
+    | '/join'
     | '/login'
     | '/privacy'
     | '/status'
@@ -450,6 +473,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/auth/callback'
     | '/invite/$token'
+    | '/join/$id'
     | '/share/$token'
     | '/_app/assets/{-$id}'
     | '/_app/audit/{-$id}'
@@ -471,6 +495,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AppRoute: typeof AppRouteWithChildren
   DocsRoute: typeof DocsRoute
+  JoinRoute: typeof JoinRouteWithChildren
   LoginRoute: typeof LoginRoute
   PrivacyRoute: typeof PrivacyRoute
   StatusRoute: typeof StatusRoute
@@ -502,6 +527,13 @@ declare module '@tanstack/react-router' {
       path: '/docs'
       fullPath: '/docs'
       preLoaderRoute: typeof DocsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/join': {
+      id: '/join'
+      path: '/join'
+      fullPath: '/join'
+      preLoaderRoute: typeof JoinRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/login': {
@@ -629,6 +661,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/invite/$token'
       preLoaderRoute: typeof InviteTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/join/$id': {
+      id: '/join/$id'
+      path: '/$id'
+      fullPath: '/join/$id'
+      preLoaderRoute: typeof JoinIdRouteImport
+      parentRoute: typeof JoinRoute
     }
     '/share/$token': {
       id: '/share/$token'
@@ -797,10 +836,21 @@ const AppRouteChildren: AppRouteChildren = {
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
+interface JoinRouteChildren {
+  JoinIdRoute: typeof JoinIdRoute
+}
+
+const JoinRouteChildren: JoinRouteChildren = {
+  JoinIdRoute: JoinIdRoute,
+}
+
+const JoinRouteWithChildren = JoinRoute._addFileChildren(JoinRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AppRoute: AppRouteWithChildren,
   DocsRoute: DocsRoute,
+  JoinRoute: JoinRouteWithChildren,
   LoginRoute: LoginRoute,
   PrivacyRoute: PrivacyRoute,
   StatusRoute: StatusRoute,

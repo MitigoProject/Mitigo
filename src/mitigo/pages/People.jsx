@@ -3,7 +3,7 @@ import React, { useState } from 'react'
 import { useApp, PERMS, PERM_LABELS, BUILTIN_ROLES, ROLE_DESCS } from '../store.jsx'
 import { AdvancedUserCard, BackupConnectionsCard, DeveloperCard, ExportEverythingCard } from '../advanced.jsx'
 import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, ChkOne, download, Empty, Modal, Avatar, refCell, NoProject } from '../comps.jsx'
-import { ACCESS_VISIBILITIES, CONFIDENTIALITIES, CONFIDENTIALITY_LABELS, VISIBILITY_LABELS, accessSummary, normalizeAccess } from '../access.js'
+import { ACCESS_VISIBILITIES, CONFIDENTIALITIES, CONFIDENTIALITY_LABELS, JOIN_POLICIES, JOIN_POLICY_LABELS, VISIBILITY_LABELS, accessSummary, joinSummary, normalizeAccess } from '../access.js'
 import { fileToB64 } from '../api.js'
 import { Denied, NotFound, REPORT_TEMPLATES } from './Work.jsx'
 import { DownloadBar } from '../download.jsx'
@@ -21,11 +21,16 @@ export function Members({ param }) {
   const [rp, setRp] = useState(['view'])
   const [tpl, setTpl] = useState('Developer')
   const [lastInvite, setLastInvite] = useState(null)
+  const [joinLink, setJoinLink] = useState(null)
   if (!proj) return pid ? <NotFound /> : <NoProject />
   if (!ctx.can('manage_members', pid)) return <Denied />
-  const members = ctx.members.filter(m => m.projectId === pid)
+  const members = ctx.members.filter(m => m.status !== 'requested' && m.projectId === pid)
   const customRoles = ctx.roles[pid] || []
-  const pending = ctx.invites.filter(i => i.projectId === pid && i.status === 'pending')
+  const pending = ctx.invites.filter(i => i.projectId === pid && i.status === 'pending' && i.email)
+  const joinLinks = ctx.invites.filter(i => i.projectId === pid && i.status === 'pending' && !i.email)
+  const requests = (ctx.joinRequests || []).filter(r => r.projectId === pid)
+  const access = normalizeAccess(ctx.rulesFor(pid)?.access)
+  const joinPolicy = access.joinPolicy
   return (
     <>
       <Head title="Members and roles" actions={<Btn onClick={() => ctx.nav('overview/' + pid)}>{proj.name}</Btn>} />
@@ -105,11 +110,80 @@ export function Members({ param }) {
             <>
               <hr className="sep" />
               <Table cols={['Email', 'Role', 'Expires', 'Link', '']}
-                rows={pending.map(i => [i.email, i.role, new Date(i.expiresAt).toLocaleDateString('en-GB'),
+                rows={pending.map(i => [i.email || 'Join link', i.role, new Date(i.expiresAt).toLocaleDateString('en-GB'),
                   <Btn key="b" onClick={() => { navigator.clipboard?.writeText(`${location.origin}/invite/${i.token}`); ctx.say('Link copied') }}>Copy</Btn>,
-                  <Btn key="r" className="danger" onClick={() => { if (confirm('Revoke the invite for ' + i.email + '? The link stops working at once.')) ctx.revokeInvite(i.id) }}>Revoke</Btn>])} />
+                  <Btn key="r" className="danger" onClick={() => { if (confirm('Revoke the invite for ' + (i.email || 'this join link') + '? The link stops working at once.')) ctx.revokeInvite(i.id) }}>Revoke</Btn>])} />
             </>
           )}
+        </Card>
+        {joinPolicy === 'request' && (
+          <Card title="Join requests" className="wide">
+            {requests.length ? (
+              <Table cols={['Who', 'Requested role', 'Requested', 'Actions']}
+                rows={requests.map(r => {
+                  const who = ctx.userByName(r.userId)
+                  return [
+                    <span key="w">{who.name || r.userId}<span className="m" style={{ fontSize: 12 }}>{who.email ? ' - ' + who.email : ''}</span></span>,
+                    r.role, new Date(r.at).toLocaleDateString('en-GB'),
+                    <span key="a" className="row">
+                      <Btn kind="pri" onClick={() => ctx.approveJoinRequest(r.id)}>Approve</Btn>
+                      <Btn className="danger" onClick={() => { if (confirm('Reject the request from ' + (who.name || r.userId) + '?')) ctx.rejectJoinRequest(r.id) }}>Reject</Btn>
+                    </span>
+                  ]
+                })} />
+            ) : <p className="m" style={{ fontSize: 13 }}>No pending join requests. People signed in who open this project can ask to join, and the request lands here.</p>}
+            <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+              Join requests give no access until you approve them. Anyone who can manage members can approve or reject.
+            </p>
+          </Card>
+        )}
+        <Card title="How people can join">
+          <p className="m" style={{ fontSize: 13, marginBottom: 10 }}>{joinSummary(access)}</p>
+          {joinPolicy === 'link' ? (
+            <>
+              <Sel label="Role given to anyone who joins with the link" value={role} onChange={setRole}
+                options={[...BUILTIN_ROLES.map(r => r.name).filter(r => r !== 'Owner'), ...customRoles.map(c => c.name)]} />
+              <div className="row">
+                <Btn kind="pri" onClick={async () => {
+                  const out = await ctx.createJoinLink(pid, role === 'Owner' ? 'Developer' : role)
+                  if (out?.token) setJoinLink(`${location.origin}/invite/${out.token}`)
+                }}>Create join link</Btn>
+              </div>
+              {joinLink && (
+                <div style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 12, margin: '10px 0' }}>
+                  <p style={{ fontSize: 13, marginBottom: 6 }}>Join link ready - anyone signed in who opens it joins as <b>{role}</b>.</p>
+                  <code style={{ fontSize: 12, wordBreak: 'break-all' }}>{joinLink}</code>
+                  <div className="row" style={{ marginTop: 8 }}>
+                    <Btn onClick={() => navigator.clipboard?.writeText(joinLink).then(() => ctx.say('Join link copied'), () => ctx.say('Copy failed', true))}>Copy join link</Btn>
+                    <Btn onClick={() => setJoinLink(null)}>Dismiss</Btn>
+                  </div>
+                </div>
+              )}
+              {!!joinLinks.length && (
+                <>
+                  <hr className="sep" />
+                  <Table cols={['Role', 'Expires', 'Link', '']}
+                    rows={joinLinks.map(i => [i.role, new Date(i.expiresAt).toLocaleDateString('en-GB'),
+                      <Btn key="b" onClick={() => { navigator.clipboard?.writeText(`${location.origin}/invite/${i.token}`); ctx.say('Join link copied') }}>Copy</Btn>,
+                      <Btn key="r" className="danger" onClick={() => { if (confirm('Revoke this join link? It stops working at once.')) ctx.revokeInvite(i.id) }}>Revoke</Btn>])} />
+                </>
+              )}
+              <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+                Join links are not tied to an email. Each one works once; create a fresh link for each person you invite.
+              </p>
+            </>
+          ) : joinPolicy === 'request' ? (
+            <p className="m" style={{ fontSize: 12.5 }}>
+              People can ask to join from the project page. Approve or reject the requests above. Email invites still work as usual.
+            </p>
+          ) : (
+            <p className="m" style={{ fontSize: 12.5 }}>
+              Invite only: send an email invite below. Nobody can add themselves to this project.
+            </p>
+          )}
+          <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+            Change this in <a href={`/rules/${pid}`}>Project settings</a> under “How people join”.
+          </p>
         </Card>
         <Card title="Create custom role">
           <Sel label="Start from a built-in role" value={tpl} onChange={v => { setTpl(v); setRp(BUILTIN_ROLES.find(r => r.name === v)?.perms || ['view']) }} options={BUILTIN_ROLES.map(r => r.name)} />
@@ -178,6 +252,9 @@ function AccessCard({ pid, access }) {
       ) : (
         <p className="m" style={{ fontSize: 12.5 }}>Guest access applies when visibility is Anyone (public): guests would then see this project read-only with no account.</p>
       )}
+      <Sel label="How people join" value={acc.joinPolicy} onChange={canChange ? set('joinPolicy') : noEdit}
+        options={JOIN_POLICIES.map(v => v + '|' + JOIN_POLICY_LABELS[v])} />
+      <p className="m" style={{ fontSize: 12.5, margin: '8px 0' }}>{joinSummary(acc)}</p>
       <p className="m" style={{ fontSize: 12.5, margin: '8px 0' }}>{accessSummary(acc)}</p>
       {acc.confidentiality === 'confidential' && (
         <p className="m" style={{ fontSize: 12.5 }}>Confidential projects stay Members only - the visibility choice is locked, and nothing is ever listed publicly.</p>

@@ -17,6 +17,7 @@ describe("normalizeAccess ceilings", () => {
       visibility: "private",
       guestAccess: false,
       confidentiality: "confidential",
+      joinPolicy: "invite",
     });
   });
 
@@ -27,6 +28,7 @@ describe("normalizeAccess ceilings", () => {
       visibility: "signed_in",
       guestAccess: false,
       confidentiality: "internal",
+      joinPolicy: "invite",
     });
   });
 
@@ -37,6 +39,7 @@ describe("normalizeAccess ceilings", () => {
       visibility: "public",
       guestAccess: true,
       confidentiality: "public",
+      joinPolicy: "invite",
     });
   });
 
@@ -45,6 +48,7 @@ describe("normalizeAccess ceilings", () => {
       visibility: "private",
       guestAccess: false,
       confidentiality: "internal",
+      joinPolicy: "invite",
     });
     expect(
       normalizeAccess({ visibility: "signed_in" }, { confidentiality: "confidential" }).visibility,
@@ -53,6 +57,7 @@ describe("normalizeAccess ceilings", () => {
       visibility: "private",
       guestAccess: false,
       confidentiality: "internal",
+      joinPolicy: "invite",
     });
     expect(
       accessOf({ access: { visibility: "public", guestAccess: true, confidentiality: "public" } })
