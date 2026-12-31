@@ -6,6 +6,12 @@ import tsConfigPaths from "vite-tsconfig-paths";
 import { nitro } from "nitro/vite";
 import { fileURLToPath } from "node:url";
 
+const CSP_HEADER =
+  "default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'self'; " +
+  "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data: blob: https://*.supabase.co; media-src 'self' blob:; font-src 'self' data:; " +
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co";
+
 export default defineConfig({
   plugins: [
     tailwindcss(),
@@ -24,6 +30,11 @@ export default defineConfig({
           headers: {
             "x-content-type-options": "nosniff",
             "x-frame-options": "SAMEORIGIN",
+            "referrer-policy": "strict-origin-when-cross-origin",
+            "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=()",
+            "strict-transport-security": "max-age=31536000; includeSubDomains",
+            "cross-origin-opener-policy": "same-origin-allow-popups",
+            "content-security-policy": CSP_HEADER,
           },
         },
       },

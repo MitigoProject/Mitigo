@@ -49,3 +49,33 @@ describe("response security headers", () => {
     expect(src).toContain('if (!headers.has("content-security-policy"))');
   });
 });
+
+// The static hosts (Firebase Hosting, the docker/node presets) serve the built
+// SPA without running the runtime header code, so they declare the same policy
+// themselves. Pin those too, or a regeneration can silently drop it.
+describe("static-host header configs", () => {
+  it("firebase.json declares a Content-Security-Policy on every response", async () => {
+    const cfg = JSON.parse(await readFile(resolve(ROOT, "firebase.json"), "utf8"));
+    const all = cfg.hosting.headers.flatMap((h: any) => h.headers || []);
+    const csp = all.find((h: any) => h.key.toLowerCase() === "content-security-policy");
+    expect(csp).toBeTruthy();
+    expect(csp.value).toContain("default-src 'self'");
+    expect(csp.value).toContain("object-src 'none'");
+    expect(csp.value).toContain("frame-ancestors 'self'");
+    expect(csp.value).not.toContain("'unsafe-eval'");
+    for (const key of ["X-Frame-Options", "X-Content-Type-Options", "Strict-Transport-Security"]) {
+      expect(all.some((h: any) => h.key.toLowerCase() === key.toLowerCase())).toBe(true);
+    }
+  });
+
+  it("both vite build configs declare the same policy", async () => {
+    for (const file of ["vite.config.ts", "vite.config.docker.ts"]) {
+      const src = await readFile(resolve(ROOT, file), "utf8");
+      expect(src, file).toContain("content-security-policy");
+      expect(src, file).toContain("default-src 'self'");
+      expect(src, file).toContain("object-src 'none'");
+      expect(src, file).toContain("frame-ancestors 'self'");
+      expect(src, file).not.toContain("'unsafe-eval'");
+    }
+  });
+});

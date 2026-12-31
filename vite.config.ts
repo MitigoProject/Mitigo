@@ -11,6 +11,17 @@ import { fileURLToPath } from "node:url";
 // Worker used by CI and the docs.
 const nitroPreset = process.env.NITRO_PRESET || "cloudflare-module";
 
+// Same policy src/server.ts sets at runtime, declared here as well so a
+// deployment that serves static assets through the preset (no per-request
+// header code) still gets the policy. It cannot interpolate the Supabase
+// project origin at build time, so it allows the Supabase host wildcard; the
+// runtime policy replaces this with the exact project origin.
+const CSP_HEADER =
+  "default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'self'; " +
+  "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
+  "img-src 'self' data: blob: https://*.supabase.co; media-src 'self' blob:; font-src 'self' data:; " +
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co";
+
 export default defineConfig({
   plugins: [
     tailwindcss(),
@@ -33,6 +44,11 @@ export default defineConfig({
             "x-content-type-options": "nosniff",
             "x-frame-options": "SAMEORIGIN",
             "cache-control": "no-cache",
+            "strict-transport-security": "max-age=31536000; includeSubDomains",
+            "cross-origin-opener-policy": "same-origin-allow-popups",
+            "referrer-policy": "strict-origin-when-cross-origin",
+            "permissions-policy": "camera=(), microphone=(), geolocation=(), payment=()",
+            "content-security-policy": CSP_HEADER,
           },
         },
       },
