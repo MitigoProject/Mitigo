@@ -43,18 +43,15 @@ export const downloadFile = async (file) => {
 export const DIRECT_UPLOAD_OVER = 2_000_000
 const directUpload = async (refId, file) => {
   const ticket = await send('POST', `/api/reports/${refId}/files/ticket`, { name: file.name, size: file.size })
-  const base = import.meta.env['VITE_SUPABASE_URL']
-  if (!base || !ticket.token || !ticket.path) throw new Error('Attachment storage is not configured')
-  // Supabase's signed upload URL takes the token as a query parameter and the
-  // publishable key as the apikey header; no user session is sent along.
-  const url = `${base}/storage/v1/object/upload/sign/attachments/${ticket.path}?token=${encodeURIComponent(ticket.token)}`
-  const key = import.meta.env['VITE_SUPABASE_PUBLISHABLE_KEY']
-  const put = await fetch(url, {
-    method: 'PUT',
-    headers: { apikey: key, 'Content-Type': file.type || 'application/octet-stream', 'x-upsert': 'false' },
-    body: file,
+  if (!ticket.token || !ticket.path) throw new Error('Attachment storage is not configured')
+  // uploadToSignedUrl uses the project's own signed upload endpoint, so the
+  // bytes never pass through the Mitigo API and the request ceiling does not
+  // apply.
+  const { error } = await supabase.storage.from('attachments').uploadToSignedUrl(ticket.path, ticket.token, file, {
+    contentType: file.type || 'application/octet-stream',
+    upsert: false,
   })
-  if (!put.ok) throw new Error('Upload failed - try again or use a smaller file')
+  if (error) throw new Error('Upload failed - try again or use a smaller file')
   return send('POST', `/api/reports/${refId}/files/register`, { path: ticket.path, name: file.name, mime: file.type || 'application/octet-stream' })
 }
 export const uploadAttachment = async (refId, file) => {
