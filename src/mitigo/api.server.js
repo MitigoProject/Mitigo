@@ -488,8 +488,16 @@ on('POST', '/api/orgs/:id/archive', async ({ user, params, body }) => {
 })
 
 on('GET', '/api/announcements', async ({ user }) => {
-  const rows = await q(T('announcements').select('*').order('created_at', { ascending: false }).limit(20)).catch(() => [])
-  return { ok: true, announcements: rows || [] }
+  // Announcements are either workspace-wide (project_id = '') or belong to one
+  // project. The query used to return every row to every account, so a
+  // project's announcement text was readable by any signed-in user from any
+  // other tenant. Show the workspace-wide ones plus the ones for projects this
+  // account is an active member of.
+  const mine = await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active')).catch(() => [])
+  const myPids = new Set((mine || []).map(m => m.project_id))
+  const rows = await q(T('announcements').select('*').order('created_at', { ascending: false }).limit(50)).catch(() => [])
+  const visible = (rows || []).filter(a => !a.project_id || myPids.has(a.project_id))
+  return { ok: true, announcements: visible.slice(0, 20) }
 })
 
 on('POST', '/api/announcements', async ({ user, body }) => {
@@ -504,7 +512,7 @@ on('POST', '/api/announcements', async ({ user, body }) => {
     if (!okAny) fail(403, 'Only project managers can post workspace-wide announcements')
   }
   const id = uid('an')
-  await q(T('announcements').insert({ id, text, kind: String(body.kind || 'info').slice(0, 20), project_id: String(body.projectId || '').slice(0, 64), created_by: user.id })).catch(() => { })
+  await q(T('announcements').insert({ id, text, kind: String(body.kind || 'info').slice(0, 20), project_id: targetPid, created_by: user.id })).catch(() => { })
   await audit(String(body.projectId || '') || null, user.id, 'Posted announcement', text.slice(0, 60))
   return { ok: true, id }
 })
