@@ -17,6 +17,7 @@ import { parseNucleiJsonl, parseBurpXml, parseDependabotJson, parseAssetsCsv, pa
 import { OPENAPI_SPEC } from './openapi.js'
 import { buildEvidencePack, evidencePackCsv } from './compliance.js'
 import { buildProjectDigest, buildUserDigest } from './digest.js'
+import { detectAnomalies } from './detect.js'
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status } }
 const fail = (status, message) => { throw new HttpError(status, message) }
@@ -321,6 +322,23 @@ on('GET', '/api/me/activity', async ({ user }) => {
     ...(actions || []).map(e => ({ id: e.id, kind: e.kind, detail: e.detail || '', at: e.at })),
   ].sort((a, b) => new Date(b.at || 0).getTime() - new Date(a.at || 0).getTime()).slice(0, 120)
   return { ok: true, events: merged }
+})
+
+// Fast account security signal: a ranked read of the caller's own sign-in and
+// activity history, plus permission changes in projects they can see. Bounded
+// queries (no unbounded scan) and pure analysis in detect.js, so this is cheap
+// enough to call on every dashboard load. Only the caller's own rows are read.
+on('GET', '/api/me/security-signals', async ({ user }) => {
+  const [logins, actions, mine] = await Promise.all([
+    q(T('login_events').select('kind,device_name,ua,ip_hash,at').eq('user_id', user.id).order('at', { ascending: false }).limit(200)).catch(() => []),
+    q(T('activity_events').select('kind,detail,at').eq('user_id', user.id).order('at', { ascending: false }).limit(300)).catch(() => []),
+    q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active')).catch(() => []),
+  ])
+  const pids = [...new Set((mine || []).map(m => m.project_id))]
+  const audit = pids.length
+    ? await q(T('audit').select('action,detail,created_at').in('project_id', pids).order('created_at', { ascending: false }).limit(200)).catch(() => [])
+    : []
+  return { ok: true, ...detectAnomalies({ logins: logins || [], actions: actions || [], audit: audit || [] }) }
 })
 
 on('GET', '/api/me/sessions', async ({ user, token, url }) => {

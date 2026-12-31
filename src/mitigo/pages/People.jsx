@@ -728,7 +728,8 @@ export function Settings() {
         <AdvancedUserCard />
         <SecurityCard />
         <AccountsCard />
-        <LoginHistoryCard />
+        <SecuritySignalsCard />
+      <LoginHistoryCard />
         <ActivityCard />
         <Card title="API keys">
           <F label="Key name" value={keyName} onChange={setKeyName} />
@@ -843,6 +844,53 @@ function LoginHistoryCard() {
       <div className="row" style={{ marginTop: 10 }}>
         <Btn onClick={() => ctx.signOutEverywhere()}>Sign out everywhere</Btn>
       </div>
+    </Card>
+  )
+}
+
+// Fast security signal: the detector in detect.js ranked over this account's
+// own sign-in and activity history. Shown above the raw logs because it is the
+// thing someone actually needs to notice first - a new device, two networks in
+// minutes, a burst of actions, or a permission change.
+const SIGNAL_COLORS = { high: 'var(--red)', medium: 'var(--amber, var(--pur))', low: 'var(--muted, var(--pur))' }
+function SecuritySignalsCard() {
+  const ctx = useApp()
+  const [data, setData] = React.useState(null)
+  const [busy, setBusy] = React.useState(false)
+  const load = React.useCallback(() => {
+    setBusy(true)
+    ctx.mySecuritySignals().then(d => { setData(d); setBusy(false) }).catch(() => setBusy(false))
+  }, [])
+  React.useEffect(() => { load() }, [])
+  const level = data?.level || 'clear'
+  const levelText = { clear: 'Nothing unusual detected', elevated: 'Something worth a look', high: 'Investigate now', critical: 'Investigate now' }[level] || 'Nothing unusual detected'
+  const levelColor = level === 'clear' ? 'var(--lime)' : level === 'elevated' ? 'var(--amber, var(--pur))' : 'var(--red)'
+  return (
+    <Card title="Security signals" sub="fast checks over your own sign-in and activity history">
+      {!data && busy && <p className="m">Running checks…</p>}
+      {data && (
+        <>
+          <p style={{ color: levelColor, fontWeight: 600, marginBottom: 6 }}>{levelText} · score {data.score ?? 0}/100</p>
+          <p className="m" style={{ fontSize: 12, marginBottom: 8 }}>
+            {data.summary?.signInsLast24h ?? 0} sign-in(s) in the last 24h · {data.summary?.knownDevices ?? 0} known device(s) ·
+            {' '}{data.summary?.distinctNetworks ?? 0} network(s) · {data.summary?.actionsLast24h ?? 0} action(s) in the last 24h
+            {data.guest ? ' · guest mode (this browser only)' : ''}
+          </p>
+          {(data.signals || []).length === 0
+            ? <p className="m">No anomalies found in the last {data.summary?.windowDays ?? 30} days.</p>
+            : <Table
+                cols={['Severity', 'What we saw', 'When']}
+                rows={(data.signals || []).map(s => [
+                  <span key="s" style={{ color: SIGNAL_COLORS[s.severity] || 'inherit', fontWeight: 600 }}>{String(s.severity).toUpperCase()}</span>,
+                  <span key="t"><b>{s.title}</b><br /><span className="m" style={{ fontSize: 12 }}>{s.detail}</span></span>,
+                  s.at ? new Date(s.at).toLocaleString('en-GB') : '—',
+                ])}
+              />}
+          <div className="row" style={{ marginTop: 10 }}>
+            <Btn onClick={load} disabled={busy}>{busy ? 'Checking…' : 'Re-run checks'}</Btn>
+          </div>
+        </>
+      )}
     </Card>
   )
 }

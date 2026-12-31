@@ -533,6 +533,9 @@ export default function StoreProvider({ children }) {
     async myActivity() {
       try { const out = await api.get('/api/me/activity'); return out.events || [] } catch { return [] }
     },
+    async mySecuritySignals() {
+      try { return await api.get('/api/me/security-signals') } catch { return null }
+    },
     async exportMyData() {
       try {
         const out = await api.post('/api/me/export', {})

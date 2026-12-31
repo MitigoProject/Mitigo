@@ -652,3 +652,34 @@ describe("share a report that collides on ref prefix", () => {
     expect(pub.json.report.title).toBe("Alice finding");
   });
 });
+
+describe("security signals endpoint", () => {
+  it("returns the caller's own signals and never another account's rows", async () => {
+    // Alice has a login from a brand-new device today.
+    const nowMs = Date.now();
+    stub.db.login_events = stub.db.login_events || [];
+    const alice = stub.db.profiles.find((p: any) => p.email === EMAIL_A);
+    const bob = stub.db.profiles.find((p: any) => p.email === EMAIL_B);
+    stub.db.login_events.push({
+      id: "le_a1", user_id: alice.id, kind: "sign-in", device_name: "Alice MacBook",
+      ip_hash: "a1", ua: "Alice MacBook", at: new Date(nowMs - 30 * 864e5).toISOString(),
+    });
+    stub.db.login_events.push({
+      id: "le_a2", user_id: alice.id, kind: "sign-in", device_name: "Alice Strange Device",
+      ip_hash: "a2", ua: "Alice Strange Device", at: new Date(nowMs - 60_000).toISOString(),
+    });
+    stub.db.login_events.push({
+      id: "le_b1", user_id: bob.id, kind: "sign-in", device_name: "Bob Secret Laptop",
+      ip_hash: "b1", ua: "Bob Secret Laptop", at: new Date(nowMs - 60_000).toISOString(),
+    });
+
+    const out = await call("GET", "/api/me/security-signals", tokenA);
+    expect(out.status).toBe(200);
+    expect(out.json.ok).toBe(true);
+    expect(typeof out.json.score).toBe("number");
+    // Alice's own new device is surfaced...
+    expect(JSON.stringify(out.json)).toContain("Alice Strange Device");
+    // ...and nothing from Bob's history leaks into it.
+    expect(JSON.stringify(out.json)).not.toContain("Bob Secret Laptop");
+  });
+});

@@ -11,6 +11,7 @@ import { ROLE_PERMS, PERMS } from './roles.js'
 import { DEFAULT_ACCESS, JOIN_POLICY_LABELS, VISIBILITY_LABELS, accessOf, canViewNonMember, normalizeAccess, publicReportSummary, sameAccess } from './access.js'
 import { toggleReaction } from './reactions.js'
 import { normalizeWebhookFormat } from './webhook-format.js'
+import { detectAnomalies } from './detect.js'
 
 
 
@@ -1267,6 +1268,13 @@ export async function guestRequest(method, url, body = {}) {
 
   if (method === 'GET' && path === '/api/me/login-history') return { ok: true, events: [{ id: 'guest', kind: 'sign-in', at: meUserRow.createdAt || nowISO(), ua: 'Guest browser session', ip_hash: '' }] }
   if (method === 'GET' && path === '/api/me/activity') return { ok: true, events: [{ id: 'guest', kind: 'sign-in', detail: 'Guest browser session', at: meUserRow.createdAt || nowISO() }], guest: true }
+  if (method === 'GET' && path === '/api/me/security-signals') {
+    // Guest workspaces live in this browser, so there is one local session and
+    // no server login history; hand the detector that minimal, honest input
+    // rather than inventing signals that would show as findings.
+    const logins = [{ kind: 'sign-in', device_name: 'This browser (guest mode)', ip_hash: '', at: meUserRow.createdAt || nowISO() }]
+    return { ok: true, guest: true, ...detectAnomalies({ logins, actions: [] }) }
+  }
   if (method === 'GET' && path === '/api/me/sessions') return { ok: true, sessions: [{ current: true, note: 'This device - guest session in this browser', userId: me }] }
   if (method === 'POST' && path === '/api/me/signout-everywhere') { clearGuestSession(); return { ok: true } }
   if (method === 'POST' && path === '/api/me/export') return { ok: true, exportedAt: nowISO(), profile: meUserRow, memberships: blob.members.filter(m => m.userId === me), reports: blob.reports.filter(r => r.reporterId === me), comments: blob.reports.flatMap(r => (r.comments || []).filter(c => c.who === me)) }
