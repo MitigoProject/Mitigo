@@ -4,6 +4,7 @@ import { Skeleton } from '../auth-ui.jsx'
 import { useApp } from '../store.jsx'
 import { Card, Btn, F, Sel, Head, Avatar, List } from '../comps.jsx'
 import { buildGraphData } from '../tracker-data.js'
+import { RecentVulnsCard } from '../connectors.jsx'
 
 const REPO_URL = 'https://github.com/alham-rizvi/Mitigo'
 const FORK_URL = REPO_URL + '/fork'
@@ -180,7 +181,7 @@ export function Landing() {
           <footer className="lp2-stats" ref={statsRef} aria-label="Mitigo at a glance">
             <div className="lp2-stat lp2-anim" style={{ '--d': '.5s' }}>
               <div className="lp2-ico" aria-hidden="true">{'</>'}</div>
-              <div className="lp2-val" data-t="151" data-d="0" data-s="">151</div>
+              <div className="lp2-val" data-t="163" data-d="0" data-s="">163</div>
               <div className="lp2-lbl">Guide topics</div>
             </div>
             <div className="lp2-stat lp2-anim" style={{ '--d': '.58s' }}>
@@ -203,6 +204,9 @@ export function Landing() {
       </div>
 
       <div id="demo" style={{ maxWidth: 1180, margin: '0 auto', padding: '24px 24px 8px', scrollMarginTop: 24 }}>
+        <Card title="Recent vulnerabilities" className="wide" sub="free public feeds, no key">
+          <RecentVulnsCard />
+        </Card>
         <Card title="Live demo: finding graph" className="wide">
           <Suspense fallback={<p className="m">Drawing the demo graph…</p>}>
             <GraphChartLazy data={demoGraph} reportsById={demoById} height={380} />

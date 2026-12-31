@@ -65,6 +65,7 @@ export const OPENAPI_SPEC = {
     op('/api/members/:id', 'delete', 'Remove a member'),
     op('/api/connectors/cve/:id', 'get', 'CVE lookup (OSV + CISA KEV + EPSS)'),
     op('/api/connectors/latest', 'get', 'Latest modified CVEs (NVD feed)'),
+    op('/api/connectors/recent', 'get', 'Recent vulnerabilities: newly published CVEs (NVD), optional q= keyword and days= window'),
     op('/api/connectors/subdomains', 'get', 'Passive subdomain discovery (crt.sh)'),
     op('/api/public/health', 'get', 'Public health probe with per-service uptime'),
     op('/api/public/projects', 'get', 'Public project summaries (visibility-gated)'),

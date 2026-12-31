@@ -1,6 +1,6 @@
 # Mitigo guide
 
-This file is the chronological engineering log paired with the in-app guide at `/docs` (151 topics). Current setup first, then feature history.
+This file is the chronological engineering log paired with the in-app guide at `/docs` (163 topics). Current setup first, then feature history.
 
 ## 1. How the app is put together (current, self-hosted)
 

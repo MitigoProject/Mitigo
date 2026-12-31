@@ -3,7 +3,7 @@
 body[data-theme=light]{color-scheme:light;--bg:#f5f5f2;--card:#ffffff;--line:#e5e5e0;--line2:#d6d6cf;--txt:#17171a;--mut:#6d6d76;--chip:#ececea;--msgbg:#ececf0;--me:#e9dcff}
 *{box-sizing:border-box;margin:0}
 html,body{min-height:100%}
-body{background:var(--bg);color:var(--txt);font:14px/1.5 'Nohemi',system-ui,sans-serif;-webkit-font-smoothing:antialiased;font-synthesis-weight:weight}
+body{background:var(--bg);color:var(--txt);font:var(--app-font-size,14px)/1.5 var(--app-font,'Nohemi'),system-ui,sans-serif;-webkit-font-smoothing:antialiased;font-synthesis-weight:weight}
 #root{padding:20px;max-width:1280px;margin:0 auto}
 @media(max-width:640px){#root{padding:12px}}
 a{color:var(--lil);text-decoration:none}
@@ -682,3 +682,23 @@ body.lp2-menu-open { overflow:hidden; }
   .lp2-headline span { opacity:1; transform:none; }
   .lp2-mlinks a { opacity:1; }
 }
+
+/* Appearance: accent-driven focus ring and selected states */
+:root{--on-accent:#ffffff}
+button:focus-visible,a:focus-visible,select:focus-visible{outline-color:var(--lil)}
+body[data-font-size=large] input,body[data-font-size=large] select,body[data-font-size=large] textarea{font-size:15px}
+body[data-font-size=small] input,body[data-font-size=small] select,body[data-font-size=small] textarea{font-size:13px}
+body[data-font=mono] table,body[data-font=mono] .m{letter-spacing:0}
+.appearance-swatches{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 12px}
+.appearance-swatch{width:30px;height:30px;border-radius:99px;border:2px solid var(--line);padding:0;cursor:pointer}
+.appearance-swatch.on{border-color:var(--txt);box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--lil)}
+.cve-feed{display:grid;gap:10px}
+.cve-row{border-bottom:1px solid var(--line);padding-bottom:10px}
+.cve-row:last-child{border-bottom:none}
+.cve-row .cve-title{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px}
+.legal h3{font-size:15px;font-weight:600;margin:18px 0 6px}
+.legal p,.legal li{font-size:13.5px;line-height:1.65;color:var(--txt);margin-bottom:8px}
+.legal ul,.legal ol{margin:0 0 10px 18px}
+.legal li{margin-bottom:4px}
+.legal .legal-note{border:1px solid var(--line);border-left:3px solid var(--lime);border-radius:10px;padding:10px 14px;background:var(--chip);margin-bottom:14px}
+.legal table{margin:8px 0 14px}

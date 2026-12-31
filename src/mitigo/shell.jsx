@@ -152,7 +152,7 @@ function AnnouncementBar() {
 
 export function Shell() {
   const ctx = useApp()
-  useEffect(() => { document.body.dataset.theme = ctx.theme === 'Light' ? 'light' : 'dark' }, [ctx.theme])
+  useEffect(() => { document.body.dataset.theme = ctx.themeResolved === 'light' ? 'light' : 'dark' }, [ctx.themeResolved])
   return (
     <div id="root">
       <Header />

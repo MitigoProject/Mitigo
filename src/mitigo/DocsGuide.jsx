@@ -14,8 +14,9 @@ import { DOCS_B } from './docs-content-b.js'
 import { DOCS_C } from './docs-content-c.js'
 import { DOCS_D } from './docs-content-d.js'
 import { DOCS_E } from './docs-content-e.js'
+import { DOCS_F } from './docs-content-f.js'
 
-export const DOC_SECTIONS = [...DOCS_A, ...DOCS_B, ...DOCS_C, ...DOCS_D, ...DOCS_E]
+export const DOC_SECTIONS = [...DOCS_A, ...DOCS_B, ...DOCS_C, ...DOCS_D, ...DOCS_E, ...DOCS_F]
 const FLAT = DOC_SECTIONS.flatMap(section =>
   section.topics.map(topic => ({ ...topic, sectionId: section.id, sectionTitle: section.title })))
 const BY_SLUG = Object.fromEntries(FLAT.map(t => [t.slug, t]))
@@ -26,6 +27,10 @@ const EXTERNAL = [
   ['CVSS (FIRST)', 'https://www.first.org/cvss/'],
   ['OWASP', 'https://owasp.org'],
   ['CVE.org', 'https://www.cve.org'],
+  ['FIRST EPSS', 'https://api.first.org/data/v1/epss'],
+  ['GitHub Advisories', 'https://github.com/advisories'],
+  ['CWE', 'https://cwe.mitre.org'],
+  ['MITRE ATT&CK', 'https://attack.mitre.org'],
 ]
 
 const slugFromHash = () => {

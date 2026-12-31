@@ -5,15 +5,16 @@ import { DOCS_B } from "@/mitigo/docs-content-b.js";
 import { DOCS_C } from "@/mitigo/docs-content-c.js";
 import { DOCS_D } from "@/mitigo/docs-content-d.js";
 import { DOCS_E } from "@/mitigo/docs-content-e.js";
+import { DOCS_F } from "@/mitigo/docs-content-f.js";
 import { renderMarkdown } from "@/mitigo/markdown.js";
 
 // The /docs guide is specified as 100+ topics. These tests pin the shape of
 // the content data so a bad edit cannot silently shrink or break the guide.
-const SECTIONS = [...DOCS_A, ...DOCS_B, ...DOCS_C, ...DOCS_D, ...DOCS_E];
+const SECTIONS = [...DOCS_A, ...DOCS_B, ...DOCS_C, ...DOCS_D, ...DOCS_E, ...DOCS_F];
 const TOPICS = SECTIONS.flatMap((s) => s.topics.map((t) => ({ ...t, sectionId: s.id })));
 
 describe("docs guide content", () => {
-  it("has the 14 guide sections in order", () => {
+  it("has the 15 guide sections in order", () => {
     expect(SECTIONS.map((s) => s.id)).toEqual([
       "getting-started",
       "reports",
@@ -29,6 +30,7 @@ describe("docs guide content", () => {
       "api-developers",
       "troubleshooting",
       "security",
+      "appearance-vulnerabilities",
     ]);
   });
 

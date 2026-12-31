@@ -8,6 +8,7 @@ import { fileToB64 } from '../api.js'
 import { Denied, NotFound, REPORT_TEMPLATES } from './Work.jsx'
 import { DownloadBar } from '../download.jsx'
 import { ConnectorsCard } from '../connectors.jsx'
+import { AppearanceCard } from '../AppearanceCard.jsx'
 
 export function Members({ param }) {
   const ctx = useApp()
@@ -19,6 +20,7 @@ export function Members({ param }) {
   const [rn, setRn] = useState('')
   const [rp, setRp] = useState(['view'])
   const [tpl, setTpl] = useState('Developer')
+  const [lastInvite, setLastInvite] = useState(null)
   if (!proj) return pid ? <NotFound /> : <NoProject />
   if (!ctx.can('manage_members', pid)) return <Denied />
   const members = ctx.members.filter(m => m.projectId === pid)
@@ -61,9 +63,34 @@ export function Members({ param }) {
           <F label="Email" value={email} onChange={setEmail} placeholder="dev@company.com" />
           <Sel label="Role at invite time" value={role} onChange={setRole} options={[...BUILTIN_ROLES.map(r => r.name), ...customRoles.map(c => c.name)]} />
           <div className="row">
-            <Btn kind="pri" onClick={() => { ctx.inviteMember(pid, email, role); setEmail('') }}>Create invite</Btn>
+            <Btn kind="pri" onClick={async () => {
+              const want = email
+              const out = await ctx.inviteMember(pid, want, role)
+              if (out?.token) setLastInvite({ email: want, role, token: out.token, emailed: !!out.emailed, link: `${location.origin}/invite/${out.token}` })
+              setEmail('')
+            }}>Create invite</Btn>
             <Btn onClick={() => ctx.copyInviteLink(pid, email)}>Copy link for last invite</Btn>
           </div>
+          {lastInvite && (
+            <div style={{ border: '1px solid var(--line)', borderRadius: 12, padding: 12, margin: '10px 0' }}>
+              <p style={{ fontSize: 13, marginBottom: 6 }}>
+                Invite for <b>{lastInvite.email}</b> as <b>{lastInvite.role}</b>
+                {lastInvite.emailed ? ' was emailed.' : ' is ready - send them this link:'}
+              </p>
+              <code style={{ fontSize: 12, wordBreak: 'break-all' }}>{lastInvite.link}</code>
+              <div className="row" style={{ marginTop: 8 }}>
+                <Btn onClick={() => navigator.clipboard?.writeText(lastInvite.link).then(() => ctx.say('Invite link copied'), () => ctx.say('Copy failed', true))}>Copy invite link</Btn>
+                <a className="btnlink" href={lastInvite.link} target="_blank" rel="noreferrer">Open invite page</a>
+                <Btn onClick={() => setLastInvite(null)}>Dismiss</Btn>
+              </div>
+              {!lastInvite.emailed && (
+                <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+                  No mailer is configured on this deployment, so the invite is a link you share yourself. Once SMTP is
+                  set up the same button emails it automatically.
+                </p>
+              )}
+            </div>
+          )}
           <TA label="Or invite several people at once - one email per line, same role as above" value={bulk} onChange={setBulk} placeholder={'ana@company.com\nben@company.com'} />
           <Btn onClick={async () => {
             const list = [...new Set(bulk.split(/[\s,;]+/).map(e => e.trim().toLowerCase()).filter(e => e.includes('@')))]
@@ -72,7 +99,7 @@ export function Members({ param }) {
             setBulk('')
           }}>Invite everyone in the box</Btn>
           <p className="m" style={{ marginTop: 8, fontSize: 12 }}>
-            Invites expire in 7 days. The invitee signs up/signs in with that email and opens the link (no SMTP in this deployment - share the link directly).
+            Invites expire in 7 days. The invitee signs up or signs in with that exact email and opens the link. If a mailer is configured the invite is emailed too; otherwise share the link directly.
           </p>
           {!!pending.length && (
             <>
@@ -620,9 +647,7 @@ export function Settings() {
               options={['|Immediately (per event)', 'daily|Daily digest', 'weekly|Weekly digest (via server scheduler)', 'off|Off']} />
           </div>
         </Card>
-        <Card title="Appearance">
-          <Sel label="Theme" value={ctx.theme} onChange={ctx.setTheme} options={['Dark', 'Light', 'System']} />
-        </Card>
+        <AppearanceCard />
         <AdvancedUserCard />
         <SecurityCard />
         <AccountsCard />

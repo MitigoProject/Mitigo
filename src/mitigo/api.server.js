@@ -694,7 +694,7 @@ on('POST', '/api/projects/:pid/transfer', async ({ user, params: { pid }, body }
   return { ok: true }
 })
 
-on('POST', '/api/projects/:pid/invite', async ({ user, params: { pid }, body }) => {
+on('POST', '/api/projects/:pid/invite', async ({ user, profile, params: { pid }, body, url }) => {
   await need('manage_members', pid, user.id, 'Your role cannot manage members')
   const email = String(body.email || '').toLowerCase().trim()
   const role = String(body.role || 'Developer')
@@ -707,7 +707,27 @@ on('POST', '/api/projects/:pid/invite', async ({ user, params: { pid }, body }) 
   const token = crypto.randomBytes(12).toString('base64url')
   await q(T('invites').insert({ id: uid('iv'), project_id: pid, email, role, token, expires_at: new Date(Date.now() + 7 * 864e5).toISOString(), invited_by: user.id }))
   await audit(pid, user.id, `Invited ${email} as ${role}`, 'Members')
-  return { ok: true, token, link: `/invite/${token}` }
+
+  // Optionally mail the invite link. Without a configured mailer this is a
+  // no-op and the caller still gets the link back to share by hand.
+  const proj = await one(T('projects').select('name').eq('id', pid))
+  const base = baseUrlOf(url)
+  const link = `${base}/invite/${token}`
+  let emailed = false
+  if (mailConfigured() && body.sendEmail !== false) {
+    const inviter = profile?.name || user.email || 'A teammate'
+    const res = await sendMail({
+      to: email,
+      subject: `${inviter} invited you to ${proj?.name || 'a Mitigo project'}`,
+      text: `${inviter} invited you to collaborate on ${proj?.name || 'a Mitigo project'} as ${role}.\n\n` +
+        `Open this link and sign in with ${email}:\n${link}\n\n` +
+        'The link expires in 7 days.',
+      html: `<p>${inviter} invited you to collaborate on <b>${proj?.name || 'a Mitigo project'}</b> as <b>${role}</b>.</p>` +
+        `<p><a href="${link}">Accept the invite</a> and sign in with ${email}. The link expires in 7 days.</p>`,
+    }).catch(() => ({ skipped: true }))
+    emailed = !!res?.ok
+  }
+  return { ok: true, token, link: `/invite/${token}`, emailed, mailerConfigured: mailConfigured() }
 })
 
 on('POST', '/api/invites/accept', async ({ user, profile, body }) => {
@@ -1845,6 +1865,33 @@ const cveLookup = async (rawId) => {
   return { vuln, kev, epss }
 }
 on('GET', '/api/connectors/cve/:id', async ({ params }) => cveLookup(params.id))
+// Recent vulnerability feed for the "Recent vulnerabilities" section. Uses the
+// NVD 2.0 API (free, no key, rate limited). Narrow to a keyword or product with
+// ?q=, and pick the window in days with ?days= (1-30, default 7).
+on('GET', '/api/connectors/recent', async ({ url }) => {
+  const limit = Math.min(30, Math.max(1, Number(url?.searchParams.get('n')) || 15))
+  const days = Math.min(30, Math.max(1, Number(url?.searchParams.get('days')) || 7))
+  const keyword = String(url?.searchParams.get('q') || '').trim().slice(0, 120)
+  const end = new Date()
+  const start = new Date(end.getTime() - days * 864e5)
+  const q = new URLSearchParams({
+    pubStartDate: start.toISOString(), pubEndDate: end.toISOString(),
+    resultsPerPage: String(limit), startIndex: '0',
+  })
+  if (keyword) q.set('keywordSearch', keyword)
+  let data
+  try { data = await fetchJson('https://services.nvd.nist.gov/rest/json/cves/2.0?' + q.toString()) }
+  catch (e) { fail(502, 'NVD is unavailable right now (unauthenticated calls are rate-limited - try again in a minute): ' + e.message) }
+  const items = (data.vulnerabilities || [])
+    .map(v => mapNvdCve(v.cve))
+    .filter(Boolean)
+    .sort((a, b) => new Date(b.published || b.modified) - new Date(a.published || a.modified))
+  return {
+    items, total: data.totalResults ?? items.length,
+    source: 'NVD', keyword, days,
+    note: keyword ? `CVEs matching "${keyword}" published in the last ${days} day(s).` : `CVEs published in the last ${days} day(s).`,
+  }
+})
 on('GET', '/api/connectors/latest', async ({ url }) => {
   const n = Math.min(30, Math.max(1, Number(url?.searchParams.get('n')) || 20))
   const start = new Date(Date.now() - 7 * 864e5).toISOString()

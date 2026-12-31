@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/alham-rizvi/Mitigo/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/alham-rizvi/Mitigo/actions/workflows/ci.yml/badge.svg" /></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg" /></a>
-  <a href="docs/GUIDE.md"><img alt="Guide topics" src="https://img.shields.io/badge/guide-151%20topics-84cc16" /></a>
+  <a href="docs/GUIDE.md"><img alt="Guide topics" src="https://img.shields.io/badge/guide-163%20topics-84cc16" /></a>
   <a href="CHANGELOG.md"><img alt="Changelog" src="https://img.shields.io/badge/changelog-keep%20a%20changelog-blue" /></a>
 </p>
 
@@ -55,7 +55,10 @@ settings decide who may move a finding at each step.
 
 - **Rich findings**: Markdown with headings, tables and code, proof of concept
   evidence, attachments, CVSS 3.1 and 4.0 scoring, custom fields, templates.
-- **Live CVE intelligence**: OSV, CISA KEV, NVD and EPSS lookups while you write.
+- **Live CVE intelligence**: OSV, CISA KEV, NVD and EPSS lookups while you write,
+  plus a Recent vulnerabilities feed you can search by product or keyword.
+- **Personal appearance**: accent colour, font family, text size, dark, light or
+  system theme, compact density and date formats, saved to your account.
 - **Four tracker views**: table, Kanban board, graph with blast radius and hubs,
   and timeline. Saved filters, bulk triage, personal queues.
 - **Workflow and roles**: 10 built-in roles, 16 permissions, custom roles,
@@ -72,7 +75,7 @@ settings decide who may move a finding at each step.
 - **Guest mode**: try a workspace with no account at all. Everything stays in
   your browser.
 
-The app ships with a **151 topic guide** at `/docs`.
+The app ships with a **163 topic guide** at `/docs`.
 
 ## Try the test builds
 
