@@ -526,8 +526,11 @@ on('POST', '/api/reports/:ref/actions', async ({ user, params, body }) => {
 })
 
 on('POST', '/api/reports/:ref/share', async ({ user, params, body, url }) => {
-  const r0 = await loadReport(params.ref, user.id, 'view')
-  const r = await one(T('reports').select('*').eq('ref_id', params.ref).order('created_at', { ascending: false })).catch(() => null) || r0
+  const r = await loadReport(params.ref, user.id, 'view')
+  // Share only the report loadReport already authorised. Re-selecting by ref_id
+  // alone (without the project_id from the authorised row) could return another
+  // project's report that happens to share a reference prefix/number, and the
+  // permission check below would then be applied to that other report.
   const perms = await permsOf(r.project_id, user.id)
   if (!perms.includes('manage_settings') && !perms.includes('manage_assets') && r.reporter_id !== user.id && r.assignee_id !== user.id)
     fail(403, 'Only the reporter, assignee or a project manager can share this report')

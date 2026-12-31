@@ -621,3 +621,34 @@ describe("branding input validation", () => {
     expect(read3.json.branding.logoUrl).toBe("https://acme.example/logo.svg");
   });
 });
+
+describe("share a report that collides on ref prefix", () => {
+  it("sharing my own report never mints a link to another project's report", async () => {
+    // Both projects default to prefix MTG, so their first report is MTG-0001.
+    const pidA = await createProject(tokenA, "Share Collide A");
+    const pidB = await createProject(tokenB, "Share Collide B");
+    const full = (title: string, description: string) => ({
+      title, severity: "High", description, impact: "i", steps: "s", poc: "p", remediation: "r",
+    });
+    const ra = await call("POST", `/api/projects/${pidA}/reports`, tokenA, full("Alice finding", "a"));
+    const rb = await call("POST", `/api/projects/${pidB}/reports`, tokenB, full("Bob finding", "b"));
+    expect(ra.status).toBe(200);
+    expect(rb.status).toBe(200);
+    expect(ra.json.refId).toBe(rb.json.refId);
+
+    // The vulnerable query ordered by created_at DESC across every project. Pin
+    // Bob's row newer so a regression deterministically picks his report rather
+    // than tying with Alice's on the same millisecond.
+    const bobs = (stub.db.reports || []).find((r: any) => r.id === rb.json.id);
+    if (bobs) bobs.created_at = new Date(Date.now() + 60_000).toISOString();
+
+    // Alice shares her own report reference.
+    const shared = await call("POST", `/api/reports/${ra.json.refId}/share`, tokenA, { days: 3 });
+    expect(shared.status).toBe(200);
+
+    // The resulting public link must show Alice's report, not Bob's.
+    const pub = await call("GET", `/api/public/share/${shared.json.token}`, null);
+    expect(pub.status).toBe(200);
+    expect(pub.json.report.title).toBe("Alice finding");
+  });
+});
