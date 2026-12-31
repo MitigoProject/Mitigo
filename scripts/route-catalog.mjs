@@ -1,87 +1,63 @@
-// Build a machine-readable catalog of every /api route from the router source.
-//
-// Run: node scripts/route-catalog.mjs            (prints a summary)
-//      node scripts/route-catalog.mjs --json     (prints the catalog as JSON)
-//
-// Why a script rather than a hand-written list: an exhaustive QA sweep is only
-// exhaustive if it is derived from the routes that actually exist. When a route
-// is added the sweep picks it up on the next run, and when one is deleted the
-// catalog shrinks with it - there is no list to forget to update.
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import ts from "typescript";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
 const SERVER = resolve(root, "src/mitigo/api.server.js");
 const OUT = resolve(root, "src/test/route-catalog.test-helper.ts");
 
-// Match: on('GET', '/api/x/:id', ... ) with an optional trailing options object
-// carrying `public: true`. The handler body can contain anything, so the match
-// stops at the route signature and the options object is captured separately.
-// Where the next `on('METHOD', '/api/...'` registration begins, or end of file.
-const ROUTE_START_RE = /^on\('[A-Z]+',\s*'[^']+',/gm;
-function startOfNextRoute(src, fromIndex) {
-  ROUTE_START_RE.lastIndex = 0;
-  const m = ROUTE_START_RE.exec(src.slice(fromIndex));
-  return m ? fromIndex + m.index : src.length;
+// The catalog is built from a real parse of api.server.js, not a regex over its
+// text. A regex that assumed "the options object sits right before the next
+// on(...) line" silently mis-attributed `public: true` whenever any helper code
+// was added between two registrations (that is exactly how /api/openapi.json
+// lost its public flag and the sweep then failed). The AST gives us the actual
+// on(method, pattern, handler, opts) call and its own literal arguments.
+function collectRouteCalls(sourceFile) {
+  const found = [];
+  const visit = (node) => {
+    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "on") {
+      const [methodArg, pathArg, , optsArg] = node.arguments;
+      if (methodArg && pathArg && ts.isStringLiteral(methodArg) && ts.isStringLiteral(pathArg)) {
+        let isPublic = false;
+        if (optsArg && ts.isObjectLiteralExpression(optsArg)) {
+          for (const prop of optsArg.properties) {
+            if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name) && prop.name.text === "public") {
+              isPublic = prop.initializer.kind === ts.SyntaxKind.TrueKeyword;
+            }
+          }
+        }
+        found.push({ method: methodArg.text, path: pathArg.text, isPublic });
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(sourceFile);
+  return found;
 }
-
-const ROUTE_RE = /^on\('([A-Z]+)',\s*'([^']+)',/gm;
 
 export async function buildCatalog() {
   const src = await readFile(SERVER, "utf8");
-  const lines = src.split("\n");
+  const sf = ts.createSourceFile(SERVER, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+  const calls = collectRouteCalls(sf);
+
   const catalog = [];
-  const seen = new Set();
-
-  for (const m of src.matchAll(ROUTE_RE)) {
-    const method = m[1];
-    const path = m[2];
-    const key = `${method} ${path}`;
-    if (seen.has(key)) continue; // a duplicate registration never runs; flag below
-    seen.add(key);
-
-    // The options object, if this route passes one, sits on the same line as
-    // the closing brace or on the `, { public: true })` tail.
-    // The whole route handler spans from this `on(` to the next `on(`, so a
-    // multi-line handler body is included when looking for the trailing options
-    // object. (A 3-line window missed every route whose body was longer than
-    // that, which reported 2 public routes instead of the real set.)
-    // String.matchAll does not advance the original regex's lastIndex, so use
-    // the match's own position.
-    const next = m.index + m[0].length;
-    const rest = src.slice(next, startOfNextRoute(src, next));
-    const isPublic = /\{\s*public:\s*true\s*\}\s*\)\s*$/.test(rest.trimEnd());
-
-    // Parameter names, in order, from the path.
-    const params = [...path.matchAll(/:([A-Za-z0-9_]+)/g)].map((p) => p[1]);
-
-    catalog.push({ method, path, key, isPublic, params });
+  const seen = new Map();
+  for (const c of calls) {
+    const key = `${c.method} ${c.path}`;
+    seen.set(key, (seen.get(key) || 0) + 1);
+    if (seen.get(key) > 1) continue;
+    const params = [...c.path.matchAll(/:([A-Za-z0-9_]+)/g)].map((p) => p[1]);
+    catalog.push({ method: c.method, path: c.path, key, isPublic: c.isPublic, params });
   }
 
-  // Duplicate registrations are a bug in themselves: only the first one is
-  // ever reachable, so a second handler for the same method+path is dead code
-  // that looks live. Report them instead of hiding them.
   const dupes = [];
-  const counts = new Map();
-  for (const m of src.matchAll(ROUTE_RE)) {
-    const k = `${m[1]} ${m[2]}`;
-    counts.set(k, (counts.get(k) || 0) + 1);
-  }
-  for (const [k, n] of counts) if (n > 1) dupes.push({ key: k, count: n });
+  for (const [k, n] of seen) if (n > 1) dupes.push({ key: k, count: n });
 
   return { catalog, dupes, total: catalog.length };
 }
 
-// Routes a signed-in account is *supposed* to be able to use on its own behalf
-// (its own profile, its own activity, creating its own project). The sweep
-// asserts these answer 200 for the caller and never leak a victim's marker;
-// every other route must refuse a non-member with 401/403/404.
-//
-// This list is deliberately explicit: a new endpoint is treated as
-// victim-scoped (strict) until someone adds it here, so a new route cannot
-// silently opt out of the membership check.
 export const SELF_SERVICE_ROUTES = [
   "GET /api/me",
   "PATCH /api/me",

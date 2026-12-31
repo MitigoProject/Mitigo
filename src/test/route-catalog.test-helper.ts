@@ -199,6 +199,13 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     "method": "GET",
+    "path": "/api/auth/providers",
+    "key": "GET /api/auth/providers",
+    "isPublic": true,
+    "params": []
+  },
+  {
+    "method": "GET",
     "path": "/api/passkeys",
     "key": "GET /api/passkeys",
     "isPublic": false,
@@ -929,7 +936,7 @@ export const API_ROUTES: ApiRoute[] = [
     "method": "GET",
     "path": "/api/public/cve/:id",
     "key": "GET /api/public/cve/:id",
-    "isPublic": false,
+    "isPublic": true,
     "params": [
       "id"
     ]
