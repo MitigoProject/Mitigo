@@ -6,7 +6,6 @@ import { CvssCalculator } from '../cvss-calculator.jsx'
 import React, { useMemo, useState } from 'react'
 import { useApp, slaDaysLeft, SEVS, FLOW } from '../store.jsx'
 import { Card, Grid, Btn, Head, F, TA, Sel, Table, SevPill, StPill, List, download, Empty, refCell, NoProject } from '../comps.jsx'
-import { fileToB64 } from '../api.js'
 import { ReportLifecycle } from '../tracker-viz.jsx'
 import { workloadByAssignee } from '../tracker-data.js'
 import { Markdown, MarkdownField } from '../markdown.jsx'
@@ -493,10 +492,13 @@ function EditorView({ param }) {
   }
   const onFiles = async (e) => {
     const list = []
-    for (const file of [...e.target.files].slice(0, 10)) {
-      if (file.size > 2 * 1024 * 1024) { ctx.say(file.name + ' is over 2 MB', true); continue }
-      const dataUrl = await fileToB64(file)
-      list.push({ name: file.name, mime: file.type || 'application/octet-stream', b64: dataUrl.split(',')[1] || '' })
+    const maxFiles = Number(projRules.maxFilesPerReport) > 0 ? Number(projRules.maxFilesPerReport) : 10
+    const maxMb = Math.min(25, Number(projRules.maxFileSizeMb) > 0 ? Number(projRules.maxFileSizeMb) : 25)
+    for (const file of [...e.target.files].slice(0, maxFiles)) {
+      if (file.size > maxMb * 1024 * 1024) { ctx.say(file.name + ' is over ' + maxMb + ' MB', true); continue }
+      // Keep the File so large attachments can be PUT straight to storage;
+      // small ones are still base64'd at upload time in api.js.
+      list.push({ name: file.name, mime: file.type || 'application/octet-stream', size: file.size, file })
     }
     setF(o => ({ ...o, pendingFiles: [...o.pendingFiles, ...list] }))
   }
@@ -561,7 +563,7 @@ function EditorView({ param }) {
           <MarkdownField label="Steps to reproduce (Markdown lists work well)" value={f.steps} onChange={set('steps')} rows={5} placeholder={"1. Open …\n2. Send …"} />
           <TA label="Proof of concept (HTTP request and response)" value={f.poc} onChange={set('poc')} />
           <MarkdownField label="Remediation (Markdown)" value={f.remediation} onChange={set('remediation')} placeholder="Fix guidance, code snippets…" />
-          <label className="cb">Screenshots, video, files (max 2 MB each, 10 per report)
+          <label className="cb">Screenshots, video, files (max {Math.min(25, Number(projRules.maxFileSizeMb) > 0 ? Number(projRules.maxFileSizeMb) : 25)} MB each)
             <input type="file" multiple onChange={onFiles} />
           </label>
           {!!f.pendingFiles.length && (

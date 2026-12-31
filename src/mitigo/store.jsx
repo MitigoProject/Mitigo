@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, useRouterState } from '@tanstack/react-router'
 import { supabase } from '@/integrations/supabase/client'
-import { api, fileToB64 } from './api.js'
+import { api, uploadAttachment } from './api.js'
 import { PERMS, PERM_LABELS, ROLE_PERMS, BUILTIN_ROLES, ROLE_DESCS } from './roles.js'
 import { addBusinessDays, businessDaysBetween } from './tracker-data.js'
 import { getGuestSession, createGuestSession, resumeGuestSession, clearGuestSession, eraseGuestData, listGuestAccounts, normalizeGuestId } from './guest.js'
@@ -407,7 +407,7 @@ export default function StoreProvider({ children }) {
       return run(async a => {
         const out = await a.post(`/api/projects/${pid}/reports`, { ...data_, draft: asDraft })
         for (const f of data_.pendingFiles || []) {
-          try { await a.post(`/api/reports/${out.id}/files`, f) } catch (e) { say('File failed: ' + e.message, true) }
+          try { await uploadAttachment(out.id, f.file || f) } catch (e) { say('File failed: ' + e.message, true) }
         }
         return out
       }, asDraft ? 'Draft saved' : 'Report submitted')
@@ -417,17 +417,14 @@ export default function StoreProvider({ children }) {
       return run(async a => {
         const out = await a.patch(`/api/reports/${r.id}`, patch)
         for (const f of patch.pendingFiles || []) {
-          try { await a.post(`/api/reports/${r.id}/files`, f) } catch (e) { say('File failed: ' + e.message, true) }
+          try { await uploadAttachment(r.id, f.file || f) } catch (e) { say('File failed: ' + e.message, true) }
         }
         return out
       }, 'Report saved')
     },
     addComment(r, text, opts = {}) { return run(a => a.post(`/api/reports/${r.id}/comments`, { text, kind: opts.kind || 'comment', parentId: opts.parentId || '' }), 'Message sent') },
     uploadFile(r, file) {
-      return run(async a => {
-        const dataUrl = await fileToB64(file)
-        return a.post(`/api/reports/${r.id}/files`, { name: file.name, mime: file.type || 'application/octet-stream', b64: dataUrl.split(',')[1] || '' })
-      }, 'File uploaded')
+      return run(() => uploadAttachment(r.id, file), 'File uploaded')
     },
     deleteFile(r, fileId) { return run(a => a.del(`/api/files/${fileId}`), 'File deleted') },
     markFixed(r, { commit, notes }) { return run(a => a.post(`/api/reports/${r.id}/fix`, { commit, notes }), 'Marked fixed - awaiting retest') },
