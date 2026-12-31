@@ -242,6 +242,20 @@ await run('a project-scoped announcement never appears in the other account stat
   return 'scoped in state and route'
 })
 
+await run('GET /api/audit never returns another account audit rows', async () => {
+  as(B)
+  const bobAudit = await req('GET', '/api/audit')
+  const leaked = (bobAudit.audit || []).filter(a => a.projectId === PA)
+  assert(leaked.length === 0, 'Bob read Alice project audit rows: ' + leaked.length)
+  // Bob is not even a member of Alice's project; the whole call must refuse a
+  // projectId he cannot see.
+  const scoped = await expectFail(() => req('GET', `/api/audit?projectId=${PA}`), 'Bob scoped audit to Alice project')
+  as(A)
+  const aliceAudit = await req('GET', '/api/audit')
+  assert((aliceAudit.audit || []).some(a => a.projectId === PA), 'Alice lost her own audit rows')
+  return 'scoped (' + scoped.slice(0, 40) + ')'
+})
+
 const failed = results.filter(r => !r.ok)
 console.log(`\n=== SECURITY QA: ${results.length - failed.length}/${results.length} passed, ${failed.length} failed ===`)
 for (const f of failed) console.log('FAIL:', f.name, '->', f.error)

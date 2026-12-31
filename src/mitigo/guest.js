@@ -232,7 +232,9 @@ export function guestStateForUi(blob, activeUserId) {
     // Audit rows are per-project and carry report titles and project names, so
     // they must be scoped like every other project-scoped list. Returning the
     // whole log showed one guest account another's activity on the dashboard.
-    audit: inScope(blob.audit).slice().reverse().slice(0, 300).map(a => ({ id: a.id, at: a.at, who: a.who, action: a.action, item: a.item, projectId: a.projectId })),
+    // Same role gate as the server: only projects whose role grants view_audit
+    // or export show their audit rows in state.
+    audit: blob.audit.filter(a => { const p = permsForMe(a.projectId); return p.includes('view_audit') || p.includes('export') }).slice().reverse().slice(0, 300).map(a => ({ id: a.id, at: a.at, who: a.who, action: a.action, item: a.item, projectId: a.projectId })),
     notifications: blob.notifications.filter(n => n.userId === me).slice().reverse().slice(0, 100).map(n => ({ id: n.id, userId: n.userId, text: n.text, reportId: n.reportId, kind: n.kind, read: n.read, at: n.at })),
     apiKeys: managed(blob.apiKeys).map(k => ({ id: k.id, project_id: k.projectId, name: k.name, prefix: k.prefix, created_at: k.createdAt, last_used_at: k.lastUsedAt || null, expires_at: k.expiresAt || null, scopes: k.scopes || 'full', allowed_ips: k.allowedIps || '' })),
     webhooks: managed(blob.webhooks).map(w => ({ id: w.id, url: w.url, events: w.events, projectId: w.projectId, format: w.format || 'generic', hasSigningSecret: !!w.signingSecret })),
@@ -1235,10 +1237,20 @@ export async function guestRequest(method, url, body = {}) {
 
   
   if (method === 'GET' && path === '/api/audit') {
+    // Mirror the server: the audit log is only visible for projects this account
+    // is a member of AND whose role grants view_audit or export. Returning the
+    // whole blob let any guest account read every other tenant's activity.
+    const mine = blob.members.filter(m => m.userId === me && m.status === 'active').map(m => m.projectId)
+    const allowed = mine.filter(pid => { const p = permsOf(pid); return p.includes('view_audit') || p.includes('export') })
+    const only = parsed.searchParams.get('projectId') || ''
+    if (only) {
+      if (!mine.includes(only)) fail('Not a member of this project')
+      if (!allowed.includes(only)) fail('Your role cannot view the audit log for this project')
+    }
+    const scope = only ? [only] : allowed
     const limit = Math.min(10000, Math.max(1, Number(parsed.searchParams.get('limit')) || 2000))
     const offset = Math.max(0, Number(parsed.searchParams.get('offset')) || 0)
-    const pid = parsed.searchParams.get('projectId') || ''
-    const rows = blob.audit.filter(a => !pid || a.projectId === pid).slice().reverse().slice(offset, offset + limit)
+    const rows = blob.audit.filter(a => scope.includes(a.projectId)).slice().reverse().slice(offset, offset + limit)
     return { audit: rows.map(a => ({ id: a.id, at: a.at, who: a.who, action: a.action, item: a.item, projectId: a.projectId })) }
   }
   if (method === 'POST' && path === '/api/notifications/read-all') {
