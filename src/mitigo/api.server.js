@@ -19,6 +19,9 @@ import { buildEvidencePack, evidencePackCsv } from './compliance.js'
 import { buildProjectDigest, buildUserDigest } from './digest.js'
 import { detectAnomalies } from './detect.js'
 import { apiKeyDenial } from './api-key-policy.js'
+import { storageCaps, storageCapsSummary } from './storage-caps.js'
+import { normalizePocLinks, pocLinkList } from './poc-links.js'
+import { b2DeleteObject, b2HeadObject, b2Presign, storageDriver } from './storage.server.js'
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status } }
 const fail = (status, message) => { throw new HttpError(status, message) }
@@ -387,7 +390,14 @@ on('POST', '/api/projects/:pid/watchers', async ({ user, params: { pid }, body }
 
 on('GET', '/api/projects/:pid/versions/:ref', async ({ user, params: { pid, ref } }) => {
   await need('view', pid, user.id, 'No access')
-  const rows = await q(T('report_versions').select('*').eq('project_id', pid).eq('ref_id', ref).order('created_at', { ascending: false }).limit(20)).catch(() => [])
+  // Version rows are keyed by reference, but the caller may address the report
+  // by its row id (unique) - resolve it inside this project first. Everything
+  // here is already scoped to pid, so a colliding reference in another project
+  // cannot leak in.
+  let refId = ref
+  const byId = await one(T('reports').select('ref_id').eq('id', ref).eq('project_id', pid)).catch(() => null)
+  if (byId?.ref_id) refId = byId.ref_id
+  const rows = await q(T('report_versions').select('*').eq('project_id', pid).eq('ref_id', refId).order('created_at', { ascending: false }).limit(20)).catch(() => [])
   return { ok: true, versions: rows || [] }
 })
 
@@ -650,7 +660,7 @@ on('GET', '/api/public/share/:token', async ({ params }) => {
   if (row.scope === 'report' && row.report_id) {
     const r = await one(T('reports').select('*').eq('ref_id', row.report_id).eq('project_id', row.project_id)).catch(() => null)
     if (!r) fail(404, 'Shared report not found')
-    return { ok: true, kind: 'report', project: project ? { name: project.name } : null, report: { refId: r.ref_id, title: r.title, severity: r.severity, status: r.status, endpoint: r.endpoint, description: r.description, createdAt: r.created_at } }
+    return { ok: true, kind: 'report', project: project ? { name: project.name } : null, report: { refId: r.ref_id, title: r.title, severity: r.severity, status: r.status, endpoint: r.endpoint, description: r.description, pocLinks: parseDetails(r.description).details.pocLinks || '', createdAt: r.created_at } }
   }
   const reports = await q(T('reports').select('ref_id,title,severity,status,created_at').eq('project_id', row.project_id).is('deleted_at', null).limit(100)).catch(() => [])
   return { ok: true, kind: 'project', project: project ? { name: project.name, description: project.description } : null, reports: reports || [] }
@@ -1295,6 +1305,12 @@ on('POST', '/api/projects/:pid/reports', async ({ user, params: { pid }, body: b
   if (draft && rules.allowDrafts === false) fail(403, 'Drafts are turned off in this project\'s settings - submit the report directly')
   if (!perms.includes('create_report') && !draft) fail(403, 'Your role cannot create reports')
   const details = sanitizeDetails(b.details)
+  // External PoC links (Google Drive / OneDrive) are validated against a small
+  // host allowlist. The server never fetches the link, so there is no SSRF
+  // surface and the bytes stay on the reporter's own drive.
+  const pocLinks = b.details && b.details.pocLinks !== undefined ? normalizePocLinks(b.details.pocLinks) : { ok: true, value: details.pocLinks, links: pocLinkList(details.pocLinks) }
+  if (!pocLinks.ok) fail(400, pocLinks.error)
+  details.pocLinks = pocLinks.value
   const keys = { 'Title required': 'title', 'Impact required': 'impact', 'Steps required': 'steps', 'PoC required': 'poc', 'Remediation required': 'remediation', 'CVE required': 'cve', 'References required': 'refs', 'Endpoint required': 'endpoint', 'CVSS required': 'cvss' }
   const missing = rules.required.filter(x => keys[x] && !String(b[keys[x]] || '').trim()).map(x => x.replace(' required', ''))
   if ((rules.required || []).includes('Affected versions required') && !details.affectedVersions.trim()) missing.push('Affected versions')
@@ -1366,22 +1382,34 @@ on('POST', '/api/projects/:pid/reports', async ({ user, params: { pid }, body: b
 
 
 async function loadReport(ref, userId, permNeeded = 'view', { includeDeleted = false, projectId = null } = {}) {
-  let rows = await q(T('reports').select('*').eq('ref_id', ref))
-  if (!rows.length) rows = await q(T('reports').select('*').eq('id', ref))
+  // The internal row id is unique across every project, so try it first. A
+  // reference (MTG-0001) is only unique inside one project: two projects both
+  // hand out MTG-0001 by default.
+  let rows = await q(T('reports').select('*').eq('id', ref))
+  if (!rows.length) rows = await q(T('reports').select('*').eq('ref_id', ref))
   if (!rows.length) fail(404, 'Report not found')
-  // A report ref is only unique inside a project (two projects both have a
-  // MTG-0001). An API key is bound to one project, so its ref lookups are
-  // pinned there and can never resolve to another tenant's report.
+  // An API key is bound to one project, so its ref lookups are pinned there
+  // and can never resolve to another tenant's report.
   if (projectId) rows = rows.filter(r => r.project_id === projectId)
   if (!rows.length) fail(404, 'Report not found in your projects')
+  // Keep only the rows the caller can actually see. A reference shared by two
+  // of the caller's own projects used to resolve to whichever row the database
+  // returned first, so an edit or comment could land on the wrong project's
+  // report. Now the reference is only usable when it is unambiguous.
+  const visible = []
   for (const r of rows) {
     if (r.deleted_at && !includeDeleted) continue
     const perms = await permsOf(r.project_id, userId)
     if (!perms.includes('view')) continue
-    if (!perms.includes(permNeeded)) fail(403, `Your role cannot do this (needs ${permNeeded})`)
-    return r
+    visible.push({ r, perms })
   }
-  fail(404, 'Report not found in your projects')
+  if (!visible.length) fail(404, 'Report not found in your projects')
+  if (visible.length > 1) {
+    fail(409, `Reference ${ref} exists in more than one of your projects - open the report from its project, or use the report id (${visible.map(v => v.r.id).join(' or ')})`)
+  }
+  const { r, perms } = visible[0]
+  if (!perms.includes(permNeeded)) fail(403, `Your role cannot do this (needs ${permNeeded})`)
+  return r
 }
 
 on('PATCH', '/api/reports/:ref', async ({ user, params, body: b }) => {
@@ -1393,7 +1421,16 @@ on('PATCH', '/api/reports/:ref', async ({ user, params, body: b }) => {
   
   if (b.details !== undefined) {
     const base = fields.description !== undefined ? fields.description : parseDetails(r.description).clean
-    fields.description = packDetails(base, b.details)
+    // The PoC link field rides in the details block. Validate the host allowlist
+    // before packing, and when an edit does not mention pocLinks keep the links
+    // the report already has instead of dropping them.
+    const current = parseDetails(r.description).details
+    const merged = { ...current, ...b.details }
+    if (b.details.pocLinks === undefined) merged.pocLinks = current.pocLinks || ''
+    const links = normalizePocLinks(merged.pocLinks || '')
+    if (!links.ok) fail(400, links.error)
+    merged.pocLinks = links.value
+    fields.description = packDetails(base, merged)
   }
   if (SEVS.includes(b.severity)) fields.severity = b.severity
   if (Object.keys(fields).length) await q(T('reports').update(fields).eq('id', r.id))
@@ -1647,12 +1684,33 @@ on('POST', '/api/reports/:ref/restore', async ({ user, params }) => {
 })
 
 
-// Per-project storage usage in bytes. Attachments are stored as base64 in
-// public.files, so the real DB cost is the encoded length, not `size`.
-const projectStorageBytes = async (pid) => {
-  const rows = await q(T('files').select('size').eq('project_id', pid)).catch(() => [])
-  return rows.reduce((n, f) => n + Number(f.size || 0), 0)
+// Per-project storage usage in bytes. Every attachment is one row in
+// public.files carrying its stored byte count in `size` (legacy inline rows
+// have a b64 body of the same length; direct-to-storage rows have only the
+// metadata), so one column sums the real usage for either driver.
+const bytesWhere = async (column, value) => {
+  const rows = await q(T('files').select('size').eq(column, value)).catch(() => [])
+  return (rows || []).reduce((n, f) => n + Number(f.size || 0), 0)
 }
+const projectStorageBytes = async (pid) => bytesWhere('project_id', pid)
+
+// Everything one owner holds: the sum over the projects they created. A
+// ceiling on this cannot be moved from the UI - a project manager can lower a
+// project's own quota but not raise this one.
+const ownerStorageBytes = async (ownerId) => {
+  const projects = await q(T('projects').select('id').eq('owner_id', ownerId)).catch(() => [])
+  let total = 0
+  for (const p of projects || []) total += await projectStorageBytes(p.id)
+  return total
+}
+
+// The deployment-wide total: every file row. Paginated so a large table is
+// read in 1000-row pages rather than one unbounded response.
+const deploymentStorageBytes = async () => {
+  const rows = await all(() => T('files').select('size').order('id'))
+  return (rows || []).reduce((n, f) => n + Number(f.size || 0), 0)
+}
+
 const storageUsage = async (pid) => {
   const rules = await rulesFor(pid)
   const usedMb = Math.round((await projectStorageBytes(pid)) / (1024 * 1024) * 100) / 100
@@ -1660,25 +1718,99 @@ const storageUsage = async (pid) => {
   return { usedMb, quotaMb, pct: quotaMb ? Math.min(100, Math.round(usedMb / quotaMb * 100)) : 0 }
 }
 
+/**
+ * Why an upload of `extraBytes` would be refused, or '' when it fits.
+ *
+ * Four ceilings, checked in this order:
+ *   1. the per-file limit (project setting, at most 25 MB)
+ *   2. the project's own quota (project setting; 0 = not set)
+ *   3. the deployment ceilings: one project, one owner, the whole deployment
+ *      (server environment - see storage-caps.js; no project setting can raise
+ *      them, and with the Backblaze driver the total default is 9000 MB)
+ *
+ * Existing files are never deleted for being over a ceiling and stay
+ * downloadable: this only refuses a new upload.
+ */
+const storageProblem = async (projectId, extraBytes) => {
+  const rules = await rulesFor(projectId)
+  const maxMb = Math.min(25, Number(rules.maxFileSizeMb) > 0 ? Number(rules.maxFileSizeMb) : 25)
+  if (extraBytes > maxMb * 1024 * 1024) return `Files must be under ${maxMb} MB (project setting)`
+  const usedProject = await projectStorageBytes(projectId)
+  const quotaMb = Number(rules.storageQuotaMb) > 0 ? Number(rules.storageQuotaMb) : 0
+  if (quotaMb && usedProject + extraBytes > quotaMb * 1024 * 1024) {
+    return `This project has ${quotaMb} MB of storage and ${(Math.max(0, quotaMb * 1024 * 1024 - usedProject) / 1048576).toFixed(1)} MB is left. Raise the storage quota in Project settings or delete old files.`
+  }
+  const caps = storageCaps(process.env, storageDriver(process.env))
+  if (usedProject + extraBytes > caps.projectBytes) {
+    return `Storage limit: one project can hold ${caps.projectMb} MB and this project is at ${(usedProject / 1048576).toFixed(1)} MB. New uploads are blocked until a file is deleted; existing files stay downloadable.`
+  }
+  const ownerId = (await one(T('projects').select('owner_id').eq('id', projectId)).catch(() => null))?.owner_id || ''
+  if (ownerId) {
+    const usedOwner = await ownerStorageBytes(ownerId)
+    if (usedOwner + extraBytes > caps.ownerBytes) {
+      return `Storage limit: one owner can hold ${caps.ownerMb} MB across all their projects and this account is at ${(usedOwner / 1048576).toFixed(1)} MB. New uploads are blocked until a file is deleted; existing files stay downloadable.`
+    }
+  }
+  const usedTotal = await deploymentStorageBytes()
+  if (usedTotal + extraBytes > caps.totalBytes) {
+    return `Storage limit: this deployment can hold ${caps.totalMb} MB and it is at ${(usedTotal / 1048576).toFixed(1)} MB. New uploads are blocked until a file is deleted; existing files stay downloadable.`
+  }
+  return ''
+}
+
+/**
+ * Re-check every ceiling after a row is written. Two uploads that pass the
+ * pre-check at the same instant could otherwise both land: the second one to
+ * commit sees the first one's bytes and rolls itself back, so the invariant
+ * holds under parallel uploads too. Returns the problem text, or '' when the
+ * upload fits.
+ */
+const storageProblemAfterInsert = async (projectId) => storageProblem(projectId, 0)
+
+// Uploads for one project run one at a time inside this process, so the
+// read-check-write in storageProblem() and the insert cannot interleave: two
+// parallel uploads that would together cross a ceiling let the first through
+// and refuse the second, instead of both passing the pre-check. (Across
+// instances the post-insert check below is the guard.)
+const storageLocks = new Map()
+const withStorageLock = async (key, fn) => {
+  const prev = storageLocks.get(key) || Promise.resolve()
+  let release
+  const mine = new Promise((resolve) => { release = resolve })
+  const queued = prev.then(() => mine)
+  storageLocks.set(key, queued)
+  await prev.catch(() => { })
+  try {
+    return await fn()
+  } finally {
+    release()
+    if (storageLocks.get(key) === queued) storageLocks.delete(key)
+  }
+}
+
 on('POST', '/api/reports/:ref/files', async ({ user, params, body: b }) => {
   const r = await loadReport(params.ref, user.id, 'comment', { projectId: user.keyProject })
   const rules = await rulesFor(r.project_id)
-  const maxMb = Number(rules.maxFileSizeMb) > 0 ? Number(rules.maxFileSizeMb) : 25
   const maxFiles = Number(rules.maxFilesPerReport) > 0 ? Number(rules.maxFilesPerReport) : 10
   const bytes = Buffer.from(String(b.b64 || '').replace(/^data:[^,]*,/, ''), 'base64')
   if (!bytes.length) fail(400, 'Empty file')
-  if (bytes.length > maxMb * 1024 * 1024) fail(400, `Files must be under ${maxMb} MB (project setting)`)
-  const quotaMb = Number(rules.storageQuotaMb) > 0 ? Number(rules.storageQuotaMb) : 0
-  if (quotaMb) {
-    const used = await projectStorageBytes(r.project_id)
-    if (used + bytes.length > quotaMb * 1024 * 1024)
-      fail(400, `This project has ${quotaMb} MB of storage and ${(Math.max(0, quotaMb * 1024 * 1024 - used) / 1048576).toFixed(1)} MB is left. Raise the storage quota in Project settings or delete old files.`)
-  }
-  if ((await q(T('files').select('id').eq('report_id', r.id))).length >= maxFiles) fail(400, `Max ${maxFiles} files per report (project setting)`)
-  await q(T('files').insert({
-    id: uid('f'), project_id: r.project_id, report_id: r.id, name: String(b.name || 'file').slice(0, 120),
-    mime: String(b.mime || 'application/octet-stream').slice(0, 100), b64: bytes.toString('base64'), size: bytes.length, uploaded_by: user.id
-  }))
+  const fileId = uid('f')
+  const late = await withStorageLock(r.project_id, async () => {
+    const problem = await storageProblem(r.project_id, bytes.length)
+    if (problem) return problem
+    if ((await q(T('files').select('id').eq('report_id', r.id))).length >= maxFiles) return `Max ${maxFiles} files per report (project setting)`
+    await q(T('files').insert({
+      id: fileId, project_id: r.project_id, report_id: r.id, name: String(b.name || 'file').slice(0, 120),
+      mime: String(b.mime || 'application/octet-stream').slice(0, 100), b64: bytes.toString('base64'), size: bytes.length, uploaded_by: user.id
+    }))
+    const after = await storageProblemAfterInsert(r.project_id)
+    if (after) {
+      await q(T('files').delete().eq('id', fileId)).catch(() => { })
+      return after
+    }
+    return ''
+  })
+  if (late) fail(400, late)
   await audit(r.project_id, user.id, 'Uploaded file ' + String(b.name || '').slice(0, 40), r.ref_id)
   return { ok: true }
 })
@@ -1690,36 +1822,44 @@ on('POST', '/api/reports/:ref/files', async ({ user, params, body: b }) => {
 // still owns every limit: file size, per-report count and project quota are
 // checked at mint time and again when the row is written.
 // ---------------------------------------------------------------------------
+// The Supabase Storage bucket that holds attachments for rows uploaded before
+// the Backblaze B2 driver is switched on. A row's `storage_path` alone does
+// not say which driver stored it, and the format is identical for both, so:
+//   * reads  - try the driver that is active now; when that object does not
+//              exist (old rows live in Supabase), fall back to Supabase
+//   * writes - always go to the driver that is active now (new uploads only)
+//   * delete - try the driver that is active now, then Supabase, so a stale
+//              object is never left behind after a switch
 const ATTACHMENT_BUCKET = 'attachments'
-const attachmentLimits = async (projectId) => {
-  const rules = await rulesFor(projectId)
-  const maxMb = Math.min(25, Number(rules.maxFileSizeMb) > 0 ? Number(rules.maxFileSizeMb) : 25)
-  const maxFiles = Number(rules.maxFilesPerReport) > 0 ? Number(rules.maxFilesPerReport) : 10
-  const quotaMb = Number(rules.storageQuotaMb) > 0 ? Number(rules.storageQuotaMb) : 0
-  return { maxMb, maxFiles, quotaMb }
-}
-const quotaProblem = async (projectId, extraBytes) => {
-  const { quotaMb, maxMb } = await attachmentLimits(projectId)
-  if (extraBytes > maxMb * 1024 * 1024) return `Files must be under ${maxMb} MB (project setting)`
-  if (!quotaMb) return ''
-  const used = await projectStorageBytes(projectId)
-  if (used + extraBytes <= quotaMb * 1024 * 1024) return ''
-  return `This project has ${quotaMb} MB of storage and ${(Math.max(0, quotaMb * 1024 * 1024 - used) / 1048576).toFixed(1)} MB is left. Raise the storage quota in Project settings or delete old files.`
+const activeDriver = () => storageDriver(process.env)
+
+const newStoragePath = (projectId, reportId, name) => {
+  const safe = String(name || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60) || 'file'
+  return `${projectId}/${reportId}/${uid('f')}-${safe}`
 }
 
 on('POST', '/api/reports/:ref/files/ticket', async ({ user, params, body: b }) => {
   const r = await loadReport(params.ref, user.id, 'comment', { projectId: user.keyProject })
   const size = Number(b.size || 0)
   if (!Number.isFinite(size) || size <= 0) fail(400, 'Empty file')
-  const { maxFiles } = await attachmentLimits(r.project_id)
-  const problem = await quotaProblem(r.project_id, size)
+  const rules = await rulesFor(r.project_id)
+  const maxFiles = Number(rules.maxFilesPerReport) > 0 ? Number(rules.maxFilesPerReport) : 10
+  const problem = await storageProblem(r.project_id, size)
   if (problem) fail(400, problem)
   if ((await q(T('files').select('id').eq('report_id', r.id))).length >= maxFiles) fail(400, `Max ${maxFiles} files per report (project setting)`)
-  const safe = String(b.name || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60) || 'file'
-  const path = `${r.project_id}/${r.id}/${uid('f')}-${safe}`
+  const path = newStoragePath(r.project_id, r.id, b.name)
+  const driver = activeDriver()
+  if (driver === 'b2') {
+    let signedUrl = ''
+    try { signedUrl = await b2Presign('PUT', path, { expires: 900 }) } catch { signedUrl = '' }
+    if (!signedUrl) fail(500, 'Attachment storage is not available - the Backblaze B2 settings could not sign an upload URL')
+    // token stays empty: the browser PUTs to signedUrl directly, and the
+    // register call below verifies the real object size with a signed HEAD.
+    return { ok: true, driver, path, token: '', signedUrl }
+  }
   const { data, error } = await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).createSignedUploadUrl(path)
   if (error || !data) fail(500, 'Attachment storage is not available - apply the file storage migration and try again')
-  return { ok: true, path: data.path || path, token: data.token, signedUrl: data.signedUrl || '' }
+  return { ok: true, driver, path: data.path || path, token: data.token, signedUrl: data.signedUrl || '' }
 })
 
 on('POST', '/api/reports/:ref/files/register', async ({ user, params, body: b }) => {
@@ -1729,30 +1869,58 @@ on('POST', '/api/reports/:ref/files/register', async ({ user, params, body: b })
   if (!path.startsWith(`${r.project_id}/${r.id}/`)) fail(400, 'Unrecognised attachment path')
   const folder = path.slice(0, path.lastIndexOf('/'))
   const file = path.slice(path.lastIndexOf('/') + 1)
-  const { data: listed, error: listErr } = await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).list(folder, { search: file, limit: 1 })
-  const found = (listed || []).find(x => x.name === file)
-  if (listErr || !found) fail(400, 'The upload did not reach storage - try again')
-  const size = Number(found.metadata?.size || 0)
-  if (!size) fail(400, 'The uploaded file is empty')
-  const { maxFiles } = await attachmentLimits(r.project_id)
-  const problem = await quotaProblem(r.project_id, size)
-  if (problem) {
-    await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).remove([path]).catch(() => { })
-    fail(400, problem)
+  const driver = activeDriver()
+  // Whatever the caller claimed at ticket time, find out what actually arrived
+  // in the store that was told to hold it: a signed HEAD for B2 (the size comes
+  // from the stored object, not from the browser) or a bucket listing for
+  // Supabase Storage. A client that lies about size cannot register a smaller
+  // number than the bytes it stored.
+  let size = 0, mime = ''
+  if (driver === 'b2') {
+    const head = await b2HeadObject(path)
+    if (head) { size = head.size; mime = head.mime }
+  } else {
+    const { data: listed, error: listErr } = await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).list(folder, { search: file, limit: 1 })
+    const found = (listed || []).find(x => x.name === file)
+    if (listErr) fail(400, 'The upload did not reach storage - try again')
+    if (found) { size = Number(found.metadata?.size || 0); mime = String(found.metadata?.mimetype || '') }
   }
-  if ((await q(T('files').select('id').eq('report_id', r.id))).length >= maxFiles) {
-    await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).remove([path]).catch(() => { })
-    fail(400, `Max ${maxFiles} files per report (project setting)`)
-  }
+  if (!size) fail(400, 'The upload did not reach storage - try again')
+  const rules = await rulesFor(r.project_id)
+  const maxFiles = Number(rules.maxFilesPerReport) > 0 ? Number(rules.maxFilesPerReport) : 10
   const id = path.split('/').pop().split('-')[0] || uid('f')
-  await q(T('files').insert({
-    id, project_id: r.project_id, report_id: r.id, name: String(b.name || file).slice(0, 120),
-    mime: String(b.mime || found.metadata?.mimetype || 'application/octet-stream').slice(0, 100),
-    b64: '', size, uploaded_by: user.id, storage_path: path
-  }))
+  const late = await withStorageLock(r.project_id, async () => {
+    const problem = await storageProblem(r.project_id, size)
+    if (problem) return problem
+    if ((await q(T('files').select('id').eq('report_id', r.id))).length >= maxFiles) return `Max ${maxFiles} files per report (project setting)`
+    await q(T('files').insert({
+      id, project_id: r.project_id, report_id: r.id, name: String(b.name || file).slice(0, 120),
+      mime: String(b.mime || mime || 'application/octet-stream').slice(0, 100),
+      b64: '', size, uploaded_by: user.id, storage_path: path
+    }))
+    // The same read-check-write race as the inline route, across instances: a
+    // parallel upload that lands between the check and the insert above must
+    // not take the account or the deployment over a ceiling. If the post-insert
+    // check sees a breach the object and row are rolled back.
+    return await storageProblem(r.project_id, 0)
+  })
+  if (late) {
+    await q(T('files').delete().eq('id', id)).catch(() => { })
+    await removeStoredObject(path, driver).catch(() => { })
+    fail(400, late)
+  }
   await audit(r.project_id, user.id, 'Uploaded file ' + String(b.name || '').slice(0, 40), r.ref_id)
   return { ok: true, id }
 })
+
+// Delete one stored object from whichever driver holds it. The active driver
+// is tried first, then Supabase, so a file uploaded before a B2 switch is
+// still removed when its row is deleted (no orphaned bytes left behind).
+async function removeStoredObject(path, driver = activeDriver()) {
+  if (!path) return
+  if (driver === 'b2') await b2DeleteObject(path).catch(() => false)
+  await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).remove([path]).catch(() => { })
+}
 
 on('GET', '/api/files/:id', async ({ user, params }) => {
   const f = await one(T('files').select('*').eq('id', params.id))
@@ -1766,19 +1934,33 @@ on('GET', '/api/files/:id', async ({ user, params }) => {
   }
   // Rows uploaded before the storage migration still carry an inline body.
   if (!f.storage_path) return new Response(Buffer.from(f.b64, 'base64'), { headers })
-  // Redirect to a one-minute signed URL: the bytes go straight from Storage to
-  // the browser, and Vercel's 4.5 MB response ceiling no longer applies.
-  const { data, error } = await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).createSignedUrl(f.storage_path, 60)
-  if (error || !data?.signedUrl) fail(500, 'Could not read this attachment from storage')
-  return new Response(null, { status: 302, headers: { ...headers, Location: data.signedUrl } })
+  // Redirect to a one-minute signed URL: the bytes go straight from the store
+  // to the browser, and Vercel's 4.5 MB response ceiling no longer applies.
+  const driver = activeDriver()
+  const signed = await signedAttachmentUrl(f.storage_path, driver)
+  if (!signed) fail(500, 'Could not read this attachment from storage')
+  return new Response(null, { status: 302, headers: { ...headers, Location: signed } })
 })
+
+// One-minute signed URL for a stored object. When Backblaze is active, check
+// whether the object is there first: attachments uploaded before the switch
+// still live in Supabase Storage, and that is where the reader is sent.
+async function signedAttachmentUrl(path, driver = activeDriver()) {
+  if (driver === 'b2') {
+    if (await b2HeadObject(path)) {
+      try { return await b2Presign('GET', path, { expires: 60 }) } catch { return '' }
+    }
+  }
+  const { data, error } = await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).createSignedUrl(path, 60)
+  return error || !data?.signedUrl ? '' : data.signedUrl
+}
 on('DELETE', '/api/files/:id', async ({ user, params }) => {
   const f = await one(T('files').select('id,project_id,uploaded_by,storage_path').eq('id', params.id))
   if (!f) fail(404, 'File not found')
   const perms = await permsOf(f.project_id, user.id)
   if (!perms.includes('view') || (!perms.includes('manage_assets') && f.uploaded_by !== user.id)) fail(403, 'Only the uploader or a manager can delete files')
   await q(T('files').delete().eq('id', f.id))
-  if (f.storage_path) await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).remove([f.storage_path]).catch(() => { })
+  if (f.storage_path) await removeStoredObject(f.storage_path).catch(() => { })
   return { ok: true }
 })
 
@@ -2212,6 +2394,7 @@ const buildBackupPayload = async (user, profile, conn, pids) => {
         type: r.type, cwe: r.cwe, owasp: r.owasp, cve: r.cve, cvss: r.cvss, cvssVersion: r.cvss_version,
         cvssVector: r.cvss_vector, severity: r.severity, status: r.status, description: pd.clean, details: pd.details,
         impact: r.impact, steps: r.steps, poc: r.poc, remediation: r.remediation, refs: r.refs, tags: r.tags,
+        pocLinks: pd.details.pocLinks || '',
         reporterId: r.reporter_id, reporter: await uname(r.reporter_id), assigneeId: r.assignee_id, assignee: await uname(r.assignee_id),
         discoveryDate: r.discovery_date, dueDate: r.due_date, fix: r.fix, reval: r.reval,
         closedAt: r.closed_at, createdAt: r.created_at, deletedAt: r.deleted_at || null, approvals: (r.approvals && !Array.isArray(r.approvals)) ? r.approvals : null,
@@ -2442,9 +2625,26 @@ const missingServerEnv = () => ['SUPABASE_URL', 'SUPABASE_PUBLISHABLE_KEY']
   .concat(presentEnv('MITIGO_ENCRYPTION_KEY') ? [] : ['MITIGO_ENCRYPTION_KEY'])
 const misconfigNote = () => {
   const missing = missingServerEnv()
-  return missing.length
-    ? { misconfigured: true, missing, note: `Server environment is incomplete (${missing.join(', ')}). Pages load but database-backed API calls fail until these are set.` }
-    : {}
+  // Attachment storage: report the active driver and, when Backblaze is asked
+  // for but cannot activate, every setting it is still missing - names only,
+  // never values. Supabase remains the driver in that case, so uploads keep
+  // working; the note points at the half-finished switch.
+  const notes = {}
+  const want = String(process.env['MITIGO_STORAGE_DRIVER'] || '').trim().toLowerCase()
+  if (want === 'b2') {
+    const need = ['B2_KEY_ID', 'B2_APP_KEY', 'B2_BUCKET', 'B2_ENDPOINT'].filter(k => !presentEnv(k))
+    if (need.length || !/^https:\/\/[^/\s]+$/i.test(String(process.env['B2_ENDPOINT'] || '').trim())) {
+      notes.storage = { driver: 'supabase', wanted: 'b2', missing: need.length ? need : ['B2_ENDPOINT (must be an https:// host)'], note: `MITIGO_STORAGE_DRIVER=b2 is set but Backblaze is not fully configured (${(need.length ? need : ['B2_ENDPOINT']).join(', ')}). Uploads still use Supabase.` }
+    } else {
+      notes.storage = { driver: 'b2' }
+    }
+  }
+  return {
+    ...(missing.length
+      ? { misconfigured: true, missing, note: `Server environment is incomplete (${missing.join(', ')}). Pages load but database-backed API calls fail until these are set.` }
+      : {}),
+    ...(notes.storage ? { storage: notes.storage } : {}),
+  }
 }
 on('GET', '/api/public/health', async () => {
   if (!healthSamples.length || Date.now() - healthLastProbe > 60000) {
@@ -2644,7 +2844,7 @@ async function runRetention(reports, rules) {
           const gone = await q(T('files').select('id,storage_path').eq('report_id', r.id)).catch(() => [])
           await q(T('files').delete().eq('report_id', r.id)).catch(() => { })
           const paths = (gone || []).map(x => x.storage_path).filter(Boolean)
-          if (paths.length) await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).remove(paths).catch(() => { })
+          for (const p of paths) await removeStoredObject(p).catch(() => { })
           await q(T('comments').delete().eq('report_id', r.id)).catch(() => { })
           await q(T('report_history').delete().eq('report_id', r.id)).catch(() => { })
           await q(T('report_watchers').delete().eq('report_id', r.id)).catch(() => { })
@@ -2750,7 +2950,7 @@ on('GET', '/api/state', async ({ user, profile }) => {
       endpoint: r.endpoint, type: r.type, cwe: r.cwe, owasp: r.owasp, cve: r.cve, cvss: r.cvss,
       cvssVersion: r.cvss_version, cvssVector: r.cvss_vector, severity: r.severity, status: r.status,
       description: pd.clean, details: pd.details, impact: r.impact, steps: r.steps, poc: r.poc, remediation: r.remediation,
-      refs: r.refs, tags: r.tags, reporterId: r.reporter_id, assigneeId: r.assignee_id,
+      refs: r.refs, tags: r.tags, pocLinks: pd.details.pocLinks || '', reporterId: r.reporter_id, assigneeId: r.assignee_id,
       discoveryDate: r.discovery_date, dueDate: r.due_date, fix: r.fix, reval: r.reval,
       closedAt: r.closed_at, createdAt: r.created_at, deletedAt: r.deleted_at || null, updatedAt: r.updated_at || null, updatedBy: r.updated_by || '', approvals: (r.approvals && !Array.isArray(r.approvals) && typeof r.approvals === 'object') ? r.approvals : null, commentsDisabled: !!r.comments_disabled,
       history: (histByReport.get(r.id) || []).map(h => ({ status: h.status, who: h.who, at: h.at })),
@@ -2774,6 +2974,10 @@ on('GET', '/api/state', async ({ user, profile }) => {
         maxFileSizeMb: Number(rules[pid]?.maxFileSizeMb) > 0 ? Number(rules[pid].maxFileSizeMb) : 25,
       }])),
       totalBytes: files.reduce((n, f) => n + Number(f.size || 0), 0),
+      // The ceilings the server enforces (one project, one owner, the whole
+      // deployment). Shown in the Storage card; not editable from the UI.
+      caps: storageCapsSummary(process.env, activeDriver()),
+      driver: activeDriver(),
     },
     organizations: (orgRows || [])
       .filter(o => o.created_by === user.id || pids.some(pid => (projects || []).some(p => p.id === pid && p.org_id === o.id)))
@@ -2995,9 +3199,18 @@ export async function handleApi(request) {
     if (limited) return json({ error: 'Too many requests - wait a minute and try again' }, 429)
     const params_ = Object.fromEntries(Object.entries(params.groups || {}).map(([k, v]) => [k, decodeURIComponent(v)]))
 
-    const projectOfRef = async (ref) =>
-      (await one(T('reports').select('project_id').eq('id', ref)))?.project_id ||
-      (await one(T('reports').select('project_id').eq('ref_id', ref)))?.project_id || null
+    // The report's project by id, or by reference only when the reference is
+    // unique across projects. An ambiguous reference (MTG-0001 in two
+    // projects) returns null so the archived/maintenance gate is not applied
+    // to the wrong project; the handler's own loadReport then refuses with a
+    // 409 naming the ambiguity.
+    const projectOfRef = async (ref) => {
+      const byId = await one(T('reports').select('project_id').eq('id', ref))
+      if (byId) return byId.project_id
+      const rows = await q(T('reports').select('project_id').eq('ref_id', ref))
+      const pids = [...new Set((rows || []).map(r => r.project_id))]
+      return pids.length === 1 ? pids[0] : null
+    }
     // The report's project, but only when the report is inside `pid`: used for
     // API keys so a ref shared by two projects can never resolve across them.
     const projectOfRefPinned = async (ref, pid) =>

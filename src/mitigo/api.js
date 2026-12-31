@@ -38,12 +38,27 @@ export const downloadFile = async (file) => {
 }
 // Files above this size cannot travel through the API as base64 JSON: Vercel
 // functions reject bodies over 4.5 MB, and base64 adds a third again. Anything
-// bigger goes straight from the browser to Supabase Storage with a signed
-// ticket, and the API only stores the metadata row.
+// bigger goes straight from the browser to attachment storage with a signed
+// ticket, and the API only stores the metadata row. The ticket says which
+// driver is active: Supabase Storage answers with a token for
+// uploadToSignedUrl, Backblaze B2 answers with a presigned PUT URL.
 export const DIRECT_UPLOAD_OVER = 2_000_000
 const directUpload = async (refId, file) => {
   const ticket = await send('POST', `/api/reports/${refId}/files/ticket`, { name: file.name, size: file.size })
-  if (!ticket.token || !ticket.path) throw new Error('Attachment storage is not configured')
+  if (!ticket.path) throw new Error('Attachment storage is not configured')
+  if (ticket.driver === 'b2') {
+    if (!ticket.signedUrl) throw new Error('Attachment storage is not configured')
+    // PUT the bytes straight to the presigned Backblaze URL: the application
+    // key stays on the server, and the bucket's CORS rule allows this origin.
+    const res = await fetch(ticket.signedUrl, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type || 'application/octet-stream' },
+      body: file,
+    })
+    if (!res.ok) throw new Error('Upload failed - try again or use a smaller file')
+    return send('POST', `/api/reports/${refId}/files/register`, { path: ticket.path, name: file.name, mime: file.type || 'application/octet-stream' })
+  }
+  if (!ticket.token) throw new Error('Attachment storage is not configured')
   // uploadToSignedUrl uses the project's own signed upload endpoint, so the
   // bytes never pass through the Mitigo API and the request ceiling does not
   // apply.

@@ -369,7 +369,16 @@ Uploads refuse when they cross project limits (defaults: 25 MB each, 10 per find
 
 - “Files must be under N MB (project setting)” - shrink or ask a manager to raise the cap (up to 25 MB)
 - “This project has N MB of storage and X MB is left” - delete old attachments or raise the storage quota in Project settings
+- “Storage limit: one project can hold ...” - the operator ceiling of 50 MB per project (server setting, a project manager cannot raise it); delete a file, or share a link instead (below)
+- “Storage limit: one owner can hold ...” - the operator ceiling of 100 MB across every project the account created
+- “Storage limit: this deployment can hold ...” - the operator ceiling of 900 MB for the whole install (9000 MB with Backblaze storage)
 - “Max N files per report” - remove old files (uploader or managers can delete) or consolidate evidence into fewer, better files
+
+A storage limit never deletes anything: files already stored stay downloadable, and only the new upload is refused until a file is deleted.
+
+## What to do at the limit
+
+Paste a Google Drive or OneDrive link into the report's **Proof-of-concept file links** field instead of uploading. Mitigo stores the link only and never downloads the file, so large evidence stays in the reporter's own drive.
 
 ## Shrinking fast
 

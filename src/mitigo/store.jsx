@@ -251,7 +251,17 @@ export default function StoreProvider({ children }) {
   }
   const reportsIn = (pid) => (data?.reports || []).filter(r => r.projectId === pid)
   
-  const reportByRef = (key) => (data?.reports || []).find(r => r.id === key) || (data?.reports || []).find(r => r.refId === key)
+  // The row id is unique; a reference (MTG-0001) is only unique inside one
+  // project, and two projects default to the same prefix and numbering. A
+  // reference that matches more than one visible report is treated as not
+  // found rather than opening whichever report happens to sort first - the
+  // server refuses ambiguous references with the same rule.
+  const reportByRef = (key) => {
+    const byId = (data?.reports || []).find(r => r.id === key)
+    if (byId) return byId
+    const byRef = (data?.reports || []).filter(r => r.refId === key)
+    return byRef.length === 1 ? byRef[0] : null
+  }
   const assetsIn = (pid) => (data?.assets || []).filter(a => a.projectId === pid)
   const rulesFor = (pid) => (data?.rules && data.rules[pid]) || defaultRules
   const unread = (data?.notifications || []).filter(n => n.userId === user?.id && !n.read).length

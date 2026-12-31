@@ -12,6 +12,7 @@ import { Markdown, MarkdownField } from '../markdown.jsx'
 import { CveLookup } from '../connectors.jsx'
 import { CONFIDENTIALITY_LABELS, VISIBILITY_LABELS, accessOf } from '../access.js'
 import { duplicateSuggestions } from '../metrics.js'
+import { POC_LINK_HELP, pocLinkList } from '../poc-links.js'
 
 export const REPORT_TEMPLATES = {
   Blank: {},
@@ -438,13 +439,13 @@ function EditorView({ param }) {
     discoveryDate: (editing.discoveryDate || '').slice(0, 10), dueDate: (editing.dueDate || '').slice(0, 10),
     description: editing.description, impact: editing.impact, steps: editing.steps, poc: editing.poc,
     remediation: editing.remediation, pendingFiles: [], template: 'Blank',
-    details: editing.details || { affectedVersions: '', businessImpact: '', custom: {} }
+    details: { affectedVersions: '', businessImpact: '', pocLinks: '', custom: {}, ...(editing.details || {}) }
   } : {
     title: '', assetId: ctx.assetsIn(pid)[0]?.id || '', endpoint: '', type: '', cwe: '', owasp: '', cve: '',
     refs: '', tags: '', cvssVersion: '4.0', cvssVector: '', cvss: '', severity: ctx.user?.prefs?.defaultSeverity || 'Medium', assigneeId: '',
     discoveryDate: new Date().toISOString().slice(0, 10), dueDate: '',
     description: '', impact: '', steps: '', poc: '', remediation: '', pendingFiles: [], template: 'Blank',
-    details: { affectedVersions: '', businessImpact: '', custom: {} }
+    details: { affectedVersions: '', businessImpact: '', pocLinks: '', custom: {} }
   })
   const [busy, setBusy] = useState(false)
   const [refTitle, setRefTitle] = useState('')
@@ -562,8 +563,11 @@ function EditorView({ param }) {
           <MarkdownField label="Business impact (Markdown)" value={f.details?.businessImpact || ''} onChange={setDetail('businessImpact')} placeholder="Regulatory, financial or operational consequences…" />
           <MarkdownField label="Steps to reproduce (Markdown lists work well)" value={f.steps} onChange={set('steps')} rows={5} placeholder={"1. Open …\n2. Send …"} />
           <TA label="Proof of concept (HTTP request and response)" value={f.poc} onChange={set('poc')} />
+          <TA label="Proof-of-concept file links (optional - Google Drive or OneDrive)" value={f.details?.pocLinks || ''} onChange={setDetail('pocLinks')}
+            placeholder={"https://drive.google.com/drive/folders/...\nhttps://1drv.ms/..."} />
+          <p className="m" style={{ fontSize: 12, marginTop: -6 }}>{POC_LINK_HELP}</p>
           <MarkdownField label="Remediation (Markdown)" value={f.remediation} onChange={set('remediation')} placeholder="Fix guidance, code snippets…" />
-          <label className="cb">Screenshots, video, files (max {Math.min(25, Number(projRules.maxFileSizeMb) > 0 ? Number(projRules.maxFileSizeMb) : 25)} MB each)
+          <label className="cb">Or attach files (screenshots, video, a small poc.zip - max {Math.min(25, Number(projRules.maxFileSizeMb) > 0 ? Number(projRules.maxFileSizeMb) : 25)} MB each). A large file is better shared as a Google Drive or OneDrive link above.
             <input type="file" multiple onChange={onFiles} />
           </label>
           {!!f.pendingFiles.length && (
@@ -697,6 +701,17 @@ function ReportView({ param }) {
           {r.type && <p className="m" style={{ fontSize: 12.5 }}>Type: {r.type}{r.owasp ? ' · ' + r.owasp : ''}{r.cve ? ' · ' + r.cve : ''}</p>}
           {r.description && <div style={{ margin: '10px 0' }}><Markdown text={r.description} /></div>}
           {r.poc && <pre>{r.poc}</pre>}
+          {pocLinkList(r.details?.pocLinks || r.pocLinks).length > 0 && (
+            <div style={{ marginTop: 8 }}>
+              <p className="m">PoC files (hosted by the reporter):</p>
+              {pocLinkList(r.details?.pocLinks || r.pocLinks).map(u => (
+                <p key={u} style={{ marginTop: 4 }}>
+                  <a href={u} target="_blank" rel="noreferrer noopener">{u}</a>
+                </p>
+              ))}
+              <p className="m" style={{ fontSize: 12 }}>These files live in the reporter's Google Drive or OneDrive, not in Mitigo. Ask the reporter for access if a link does not open.</p>
+            </div>
+          )}
           {r.impact && <><p className="m">Impact</p><Markdown text={r.impact} /></>}
           {r.details?.businessImpact && <><p className="m">Business impact</p><Markdown text={r.details.businessImpact} /></>}
           {r.steps && <><p className="m">Steps to reproduce</p><pre>{r.steps}</pre></>}

@@ -18,7 +18,19 @@ describe("details packing", () => {
 
   it("leaves the text untouched when nothing is filled in", () => {
     expect(packDetails("Plain.", { affectedVersions: "", businessImpact: "", custom: {} })).toBe("Plain.");
-    expect(parseDetails("Plain.").details).toEqual({ affectedVersions: "", businessImpact: "", custom: {} });
+    expect(parseDetails("Plain.").details).toEqual({ affectedVersions: "", businessImpact: "", pocLinks: "", custom: {} });
+  });
+
+  it("round-trips external PoC links and drops anything that is not https", () => {
+    const packed = packDetails("Bug.", {
+      affectedVersions: "",
+      businessImpact: "",
+      pocLinks: "https://drive.google.com/file/d/abc/view\njavascript:alert(1)\nhttp://1drv.ms/x",
+      custom: {},
+    });
+    const { details } = parseDetails(packed);
+    expect(details.pocLinks).toBe("https://drive.google.com/file/d/abc/view");
+    expect(parseDetails(packDetails("Bug.", { affectedVersions: "", businessImpact: "", pocLinks: "https://1drv.ms/a", custom: {} })).details.pocLinks).toBe("https://1drv.ms/a");
   });
 
   it("replaces rather than duplicates the block on re-pack", () => {

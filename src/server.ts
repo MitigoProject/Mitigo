@@ -59,6 +59,21 @@ function supabaseOrigin(): string {
   }
 }
 
+// The Backblaze B2 origin the browser uploads to when MITIGO_STORAGE_DRIVER=b2
+// (presigned PUT, one-minute GET). Empty unless the driver is active and the
+// endpoint is configured, so the policy is unchanged for every other
+// deployment.
+function b2Origin(): string {
+  const driver = String((typeof process !== "undefined" && process.env["MITIGO_STORAGE_DRIVER"]) || "").trim().toLowerCase();
+  if (driver !== "b2") return "";
+  const raw = String((typeof process !== "undefined" && process.env["B2_ENDPOINT"]) || "").trim();
+  try {
+    return raw ? new URL(raw).origin : "";
+  } catch {
+    return "";
+  }
+}
+
 // Baseline response hardening: stop MIME sniffing, trim referrer leakage, deny
 // browser features the app never uses, and let OAuth popups keep their opener.
 //
@@ -85,7 +100,8 @@ function withSecurityHeaders(response: Response, pathname = ""): Response {
   if (!headers.has("content-security-policy")) {
     const sb = supabaseOrigin();
     const sbWs = sb ? sb.replace(/^https:/, "wss:") : "";
-    const connect = ["'self'", sb, sbWs].filter(Boolean).join(" ");
+    const b2 = b2Origin();
+    const connect = ["'self'", sb, sbWs, b2].filter(Boolean).join(" ");
     const img = ["'self'", "data:", "blob:", sb].filter(Boolean).join(" ");
     const media = ["'self'", "blob:"].join(" ");
     headers.set(

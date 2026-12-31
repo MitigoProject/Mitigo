@@ -12,6 +12,8 @@ import { DEFAULT_ACCESS, JOIN_POLICY_LABELS, VISIBILITY_LABELS, accessOf, canVie
 import { toggleReaction } from './reactions.js'
 import { normalizeWebhookFormat } from './webhook-format.js'
 import { detectAnomalies } from './detect.js'
+import { normalizePocLinks } from './poc-links.js'
+import { storageCapsSummary } from './storage-caps.js'
 
 
 
@@ -236,7 +238,7 @@ export function guestStateForUi(blob, activeUserId) {
         endpoint: r.endpoint, type: r.type, cwe: r.cwe, owasp: r.owasp, cve: r.cve, cvss: r.cvss,
         cvssVersion: r.cvssVersion, cvssVector: r.cvssVector, severity: r.severity, status: r.status,
         description: pd.clean, details: pd.details, impact: r.impact, steps: r.steps, poc: r.poc, remediation: r.remediation,
-        refs: r.refs, tags: r.tags, reporterId: r.reporterId, assigneeId: r.assigneeId,
+        refs: r.refs, tags: r.tags, pocLinks: pd.details.pocLinks || '', reporterId: r.reporterId, assigneeId: r.assigneeId,
         discoveryDate: r.discoveryDate, dueDate: r.dueDate, fix: r.fix, reval: r.reval,
         closedAt: r.closedAt, createdAt: r.createdAt, deletedAt: r.deletedAt || null, updatedAt: r.updatedAt || null, updatedBy: r.updatedBy || '', approvals: r.approvals || null, commentsDisabled: !!r.commentsDisabled, history: r.history || [], comments: (r.comments || []).map(c => ({ ...c, authorId: c.who, kind: c.kind || 'comment', parentId: c.parentId || null, actions: c.actions || null, editedAt: c.editedAt || null })),
         files: (r.files || []).map(f => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploadedBy, at: f.at }))
@@ -269,6 +271,10 @@ export function guestStateForUi(blob, activeUserId) {
         return [pid, { bytes, quotaMb: q, maxFileSizeMb: Number(pr.maxFileSizeMb) > 0 ? Number(pr.maxFileSizeMb) : 25 }]
       })),
       totalBytes: (blob.reports || []).reduce((n, r) => n + (r.files || []).reduce((m, f) => m + Number(f.size || 0), 0), 0),
+      // Guest attachments live in this browser, not in the deployment store, so
+      // these ceilings describe the server - shown for consistency only.
+      caps: storageCapsSummary({}, 'supabase'),
+      driver: 'local',
     },
     organizations: (blob.orgs || []).filter(o => o.createdBy === me || blob.projects.some(pr => pids.includes(pr.id) && pr.orgId === o.id)).map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.createdBy })),
     // Same scoping as GET /api/announcements: workspace-wide posts plus the ones
@@ -489,11 +495,18 @@ export async function guestRequest(method, url, body = {}) {
   const userName = (id) => userOf(blob, id)?.name || id
   const meName = () => userOf(blob, me)?.name || 'Someone'
   const reportOf = (ref, includeDeleted = false) => {
-    const r = blob.reports.find(x => x.id === ref) || blob.reports.find(x => x.refId === ref)
-    if (r && r.deletedAt && !includeDeleted) fail('Report not found in your guest workspace')
-    if (!r) fail('Report not found in your guest workspace')
-    if (!permsOf(r.projectId).includes('view')) fail('Report not found in your guest workspace')
-    return r
+    // Internal row id first (unique), then the reference. Two guest projects
+    // both start at MTG-0001, so a reference that matches more than one report
+    // the caller can see is refused instead of silently resolving to the
+    // first one in the workspace.
+    let matches = blob.reports.filter(x => x.id === ref)
+    if (!matches.length) matches = blob.reports.filter(x => x.refId === ref)
+    matches = matches.filter(x => !x.deletedAt || includeDeleted).filter(x => permsOf(x.projectId).includes('view'))
+    if (!matches.length) fail('Report not found in your guest workspace')
+    if (matches.length > 1) {
+      fail(`Reference ${ref} exists in more than one of your guest projects - open the report from its project, or use the report id (${matches.map(x => x.id).join(' or ')})`)
+    }
+    return matches[0]
   }
   const needReport = (ref, perm) => {
     const r = reportOf(ref)
@@ -684,6 +697,9 @@ export async function guestRequest(method, url, body = {}) {
       if (draft && rules.allowDrafts === false) fail('Drafts are turned off in this project settings - submit the report directly')
       if (!perms.includes('create_report') && !draft) fail('Your role cannot create reports')
       const details = sanitizeDetails(b.details)
+      const links = normalizePocLinks(details.pocLinks || '')
+      if (!links.ok) fail(links.error)
+      details.pocLinks = links.value
       const keys = { 'Title required': 'title', 'Impact required': 'impact', 'Steps required': 'steps', 'PoC required': 'poc', 'Remediation required': 'remediation', 'CVE required': 'cve', 'References required': 'refs', 'Endpoint required': 'endpoint', 'CVSS required': 'cvss' }
       const missing = (rules.required || []).filter(x => keys[x] && !String(b[keys[x]] || '').trim()).map(x => x.replace(' required', ''))
       if ((rules.required || []).includes('Affected versions required') && !details.affectedVersions.trim()) missing.push('Affected versions')
@@ -1026,7 +1042,15 @@ export async function guestRequest(method, url, body = {}) {
       const r = needReport(rep[0], 'edit_report')
       const columns = { title: 140, assetId: 4000, endpoint: 4000, type: 4000, cwe: 4000, owasp: 4000, cve: 4000, cvss: 4000, cvssVersion: 4000, cvssVector: 4000, description: 4000, impact: 4000, steps: 4000, poc: 4000, remediation: 4000, refs: 4000, tags: 4000, discoveryDate: 4000, dueDate: 4000, commentsDisabled: 4000, scope: 4000 }
       for (const [key, max] of Object.entries(columns)) if (b[key] !== undefined) r[key] = b[key] == null ? '' : String(b[key]).slice(0, max)
-      if (b.details !== undefined) r.description = packDetails(parseDetails(r.description).clean, b.details)
+      if (b.details !== undefined) {
+        const cur = parseDetails(r.description).details
+        const merged = { ...cur, ...b.details }
+        if (b.details.pocLinks === undefined) merged.pocLinks = cur.pocLinks || ''
+        const links = normalizePocLinks(merged.pocLinks || '')
+        if (!links.ok) fail(links.error)
+        merged.pocLinks = links.value
+        r.description = packDetails(parseDetails(r.description).clean, merged)
+      }
       if (SEVS.includes(b.severity)) r.severity = b.severity
       r.updatedAt = nowISO(); r.updatedBy = me
       audit(r.projectId, 'Updated report', r.refId)

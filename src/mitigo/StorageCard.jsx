@@ -65,6 +65,7 @@ export function StorageCard() {
   const projects = ctx.projects || []
   const usedTotal = Number(storage.totalBytes || 0)
   const withQuota = projects.filter(p => Number(storage.byProject?.[p.id]?.quotaMb || 0) > 0).length
+  const caps = storage.caps || null
 
   return (
     <Card title="Storage" className="wide">
@@ -72,6 +73,13 @@ export function StorageCard() {
         Attachments are stored with the project and count towards its quota. Each project can set its own
         quota and per-file limit in Project settings, under Advanced - limits and integrations.
       </p>
+      {caps && (
+        <p className="m" style={{ fontSize: 12.5, marginBottom: 12 }}>
+          Server limits: {caps.projectMb} MB per project, {caps.ownerMb} MB per owner, {caps.totalMb} MB in total for
+          this deployment. They are set by the operator and cannot be raised from project settings. Files already
+          stored are always kept and stay downloadable - a limit only refuses new uploads.
+        </p>
+      )}
       <div className="st-totals">
         <div className="st-tile"><b>{fmtBytes(usedTotal)}</b><span>Used across your projects</span></div>
         <div className="st-tile"><b>{projects.length}</b><span>Projects</span></div>
