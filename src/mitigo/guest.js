@@ -219,7 +219,7 @@ export function guestStateForUi(blob, activeUserId) {
     webhooks: inScope(blob.webhooks).map(w => ({ id: w.id, url: w.url, events: w.events, projectId: w.projectId, format: w.format || 'generic', hasSigningSecret: !!w.signingSecret })),
     watchedIds: (blob.watchers || []).filter(w => w.userId === me).map(w => w.reportId),
     watchedProjectIds: (blob.projectWatchers || []).filter(w => w.userId === me).map(w => w.projectId),
-    organizations: (blob.orgs || []).map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.createdBy })),
+    organizations: (blob.orgs || []).filter(o => o.createdBy === me || blob.projects.some(pr => pids.includes(pr.id) && pr.orgId === o.id)).map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.createdBy })),
     announcements: (blob.announcements || []).slice().reverse().slice(0, 20).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.projectId || '', createdBy: a.createdBy, at: a.at }))
   }
 }
@@ -1277,7 +1277,19 @@ export async function guestRequest(method, url, body = {}) {
   if (method === 'POST' && path === '/api/me/digest/test') return { ok: true, mail: { skipped: true, reason: 'Guest mode has no mailer - digests need a real account with SMTP/Resend configured' } }
   if (method === 'GET' && path === '/api/passkeys') return { ok: true, enabled: false, note: 'Passkeys need a real account with Supabase Auth WebAuthn enabled.', serverTime: nowISO() }
   if (method === 'GET' && path === '/api/openapi.json') { const m = await import('./openapi.js'); return m.OPENAPI_SPEC }
-  if (method === 'GET' && path === '/api/orgs') return { ok: true, orgs: blob.orgs.map(o => ({ ...o, projects: blob.projects.filter(pr => pr.orgId === o.id).map(pr => ({ id: pr.id, name: pr.name })) })) }
+  if (method === 'GET' && path === '/api/orgs') {
+    // Mirror the server: only orgs this account created or shares through a
+    // project it is an active member of, and only its own projects inside.
+    const myPids = blob.members.filter(m => m.userId === me && m.status === 'active').map(m => m.projectId)
+    const myProjects = blob.projects.filter(pr => myPids.includes(pr.id))
+    const reachable = new Set(myProjects.map(pr => pr.orgId).filter(Boolean))
+    return {
+      ok: true,
+      orgs: blob.orgs
+        .filter(o => o.createdBy === me || reachable.has(o.id))
+        .map(o => ({ ...o, projects: myProjects.filter(pr => pr.orgId === o.id).map(pr => ({ id: pr.id, name: pr.name })) })),
+    }
+  }
   if (method === 'POST' && path === '/api/orgs') {
     const name = String(b.name || '').trim().slice(0, 80)
     if (!name) fail('Organisation name required')
@@ -1290,9 +1302,11 @@ export async function guestRequest(method, url, body = {}) {
     const orgArch = seg(/^\/api\/orgs\/([^/]+)\/archive$/)
     if (method === 'POST' && orgArch) {
       const o = blob.orgs.find(x => x.id === orgArch[0])
-      if (o) o.archived = b.archived !== false
+      if (!o) fail('Organisation not found')
+      if (o.createdBy !== me) fail('Only the organisation creator can archive it')
+      o.archived = b.archived !== false
       saveBlob(blob)
-      return { ok: true }
+      return { ok: true, archived: o.archived }
     }
     if (method === 'GET' && path === '/api/announcements') return { ok: true, announcements: blob.announcements.slice().reverse().slice(0, 20) }
     if (method === 'POST' && path === '/api/announcements') {

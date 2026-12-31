@@ -200,6 +200,31 @@ await run('an unauthenticated caller cannot read a guest state', async () => {
   return threw.slice(0, 60)
 })
 
+await run('an organisation created by Alice is invisible to Bob and unarchivable by him', async () => {
+  as(A)
+  const created = await G.guestRequest('POST', '/api/orgs', { name: 'Alice Org' })
+  assert(created && created.id, 'org not created')
+  as(B)
+  const bobs = await G.guestRequest('GET', '/api/orgs')
+  assert(!(bobs.orgs || []).some(o => o.id === created.id), 'Bob sees Alice organisation')
+  let threw = ''
+  try {
+    await G.guestRequest('POST', `/api/orgs/${created.id}/archive`, { archived: true })
+  } catch (e) { threw = e.message }
+  assert(threw, 'Bob archived someone else organisation')
+  as(A)
+  const alices = await G.guestRequest('GET', '/api/orgs')
+  assert((alices.orgs || []).some(o => o.id === created.id), 'Alice lost her own organisation')
+  return 'scoped'
+})
+
+await run('Alice organisation is not in Bob workspace state', async () => {
+  as(B)
+  const st = await state()
+  assert(!(st.organizations || []).some(o => String(o.name).includes('Alice Org')), 'org leaked into Bob state')
+  return 'not in state'
+})
+
 const failed = results.filter(r => !r.ok)
 console.log(`\n=== SECURITY QA: ${results.length - failed.length}/${results.length} passed, ${failed.length} failed ===`)
 for (const f of failed) console.log('FAIL:', f.name, '->', f.error)
