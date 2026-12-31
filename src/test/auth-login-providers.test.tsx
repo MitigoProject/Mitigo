@@ -47,12 +47,29 @@ describe('login page only offers sign-in methods the project enables', () => {
   afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
   it('shows no OAuth buttons when the project has only email enabled', async () => {
-    stubProviders({ email: true, google: false, microsoft: false, passkeys: false })
+    stubProviders({ email: true, google: false, microsoft: false, passkeys: false, codeFlow: true })
     renderLogin()
     await waitFor(() => expect(screen.queryByRole('button', { name: /Continue with Google/ })).toBeNull())
     expect(screen.queryByRole('button', { name: /Continue with Microsoft/ })).toBeNull()
     // the email path is still there
     expect(screen.getByRole('button', { name: /Email me a code/i })).toBeTruthy()
+  })
+
+  it('offers only the magic link when the project cannot email codes', async () => {
+    stubProviders({ email: true, google: false, microsoft: false, passkeys: false, codeFlow: false })
+    renderLogin()
+    // wait for the provider probe to land before asserting on the email buttons
+    await waitFor(() => expect(screen.getByRole('button', { name: /Email me a sign-in link/i })).toBeTruthy())
+    expect(screen.queryByRole('button', { name: /Email me a code/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /sign-in link instead/i })).toBeNull()
+  })
+
+  it('falls back to the magic link alone when the provider probe is unreachable', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
+    renderLogin()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Email me a sign-in link/i })).toBeTruthy())
+    expect(screen.queryByRole('button', { name: /Email me a code/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Continue with Google/ })).toBeNull()
   })
 
   it('shows Google when the project enables it, and hides Microsoft', async () => {

@@ -277,7 +277,7 @@ export function LoginPage({ next }) {
               <button type="button" onClick={() => { setStep('start'); setErr('') }}>Change email</button>
             </div>
           </form>
-        )}
+        ) : null}
         {ctx.bootError && <p role="alert" style={{ color: 'var(--red)', fontSize: 13, marginTop: 12 }}>Account loading hit a problem ({ctx.bootError}). Continue as guest below still works.</p>}
         {err && <p role="alert" style={{ color: 'var(--red)', fontSize: 13, marginTop: 12 }}>{err}</p>}
       </Card>
