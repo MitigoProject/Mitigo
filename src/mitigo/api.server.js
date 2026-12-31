@@ -504,7 +504,8 @@ on('GET', '/api/announcements', async ({ user }) => {
   // account is an active member of.
   const mine = await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active')).catch(() => [])
   const myPids = new Set((mine || []).map(m => m.project_id))
-  const rows = await q(T('announcements').select('*').order('created_at', { ascending: false }).limit(50)).catch(() => [])
+  // Wider pool than the 20 shown, because the project filter runs after this.
+  const rows = await q(T('announcements').select('*').order('created_at', { ascending: false }).limit(200)).catch(() => [])
   const visible = (rows || []).filter(a => !a.project_id || myPids.has(a.project_id))
   return { ok: true, announcements: visible.slice(0, 20) }
 })
@@ -2530,7 +2531,9 @@ on('GET', '/api/state', async ({ user, profile }) => {
     q(T('report_watchers').select('report_id').eq('user_id', user.id)).catch(() => []),
     q(T('project_watchers').select('project_id').eq('user_id', user.id)).catch(() => []),
     q(T('organizations').select('*')).catch(() => []),
-    q(T('announcements').select('*').order('created_at', { ascending: false }).limit(20)).catch(() => [])
+    // Fetch a wider pool than the 20 shown: the project filter runs after this,
+    // so a limit of 20 would let other tenants' project posts crowd out your own.
+    q(T('announcements').select('*').order('created_at', { ascending: false }).limit(200)).catch(() => [])
   ])
   const [profiles, invites, myInvites, auditRows, apiKeys] = await Promise.all([
     userIds.length ? q(T('profiles').select('*').in('id', userIds)) : [],
@@ -2597,7 +2600,7 @@ on('GET', '/api/state', async ({ user, profile }) => {
     // Same scoping as GET /api/announcements: workspace-wide posts (project_id '')
     // plus the ones for projects this account is a member of. Without the pids
     // filter a project's announcement text was readable by every signed-in user.
-    announcements: (announcementRows || []).filter(a => (!a.expires_at || new Date(a.expires_at).getTime() > Date.now()) && (!a.project_id || pids.includes(a.project_id))).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.project_id || '', createdBy: a.created_by, at: a.created_at })),
+    announcements: (announcementRows || []).filter(a => (!a.expires_at || new Date(a.expires_at).getTime() > Date.now()) && (!a.project_id || pids.includes(a.project_id))).slice(0, 20).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.project_id || '', createdBy: a.created_by, at: a.created_at })),
     apiKeys,
     
     
