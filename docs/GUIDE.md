@@ -1,10 +1,10 @@
 # Mitigo guide
 
-This file is the chronological engineering log paired with the in-app guide at `/docs` (164 topics). Current setup first, then feature history.
+This file is the chronological engineering log paired with the in-app guide at `/docs` (165 topics). Current setup first, then feature history.
 
 ## 1. How the app is put together (current, self-hosted)
 
-Mitigo is a TanStack Start app (SSR React) with a plain Vite build: `@tanstack/react-start`, `nitro/vite`, Tailwind and tsconfig-paths plugins configured directly in `vite.config.ts` (Cloudflare Worker output) and `vite.config.docker.ts` (Node server for Docker). There are no build-preset packages and no hosted-service lock-in. A standalone Firebase SPA lives in `firebase-app/`.
+Mitigo is a TanStack Start app (SSR React) with a plain Vite build: `@tanstack/react-start`, `nitro/vite`, Tailwind and tsconfig-paths plugins configured directly in `vite.config.ts`. There are no build-preset packages and no hosted-service lock-in. The app is run locally; public hosting targets (Vercel, Render, Firebase, Docker) were removed.
 
 - **Database and auth:** your own Supabase project (Postgres + Auth). The browser uses `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` (build time); the server additionally requires `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and the secret `SUPABASE_SERVICE_ROLE_KEY`. See `.env.example` and `deployment.md`.
 - **Encryption key:** the API server refuses to boot without `MITIGO_ENCRYPTION_KEY` (used to encrypt asset credential notes). Generate one with `openssl rand -hex 32`, keep it only in your server environment, and back it up somewhere safe: losing it makes existing encrypted notes unreadable.

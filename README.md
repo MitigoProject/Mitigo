@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/alham-rizvi/Mitigo/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/alham-rizvi/Mitigo/actions/workflows/ci.yml/badge.svg" /></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg" /></a>
-  <a href="docs/GUIDE.md"><img alt="Guide topics" src="https://img.shields.io/badge/guide-164%20topics-84cc16" /></a>
+  <a href="docs/GUIDE.md"><img alt="Guide topics" src="https://img.shields.io/badge/guide-165%20topics-84cc16" /></a>
   <a href="CHANGELOG.md"><img alt="Changelog" src="https://img.shields.io/badge/changelog-keep%20a%20changelog-blue" /></a>
 </p>
 
@@ -75,22 +75,12 @@ settings decide who may move a finding at each step.
 - **Guest mode**: try a workspace with no account at all. Everything stays in
   your browser.
 
-The app ships with a **164 topic guide** at `/docs`.
-
-## Try the test builds
-
-These are demo and testing builds, not production deployments. Free hosting can
-be slow on the first load after a quiet period.
-
-| Build             | Link                            |
-| ----------------- | ------------------------------- |
-| Main app (Vercel) | https://mitigo-seven.vercel.app |
-| Main app (Render) | https://mitigo-uat.onrender.com |
-| Firebase edition  | https://mitigo-1bba9.web.app    |
-
-No account needed: open `/login` and choose **Continue as guest**.
+The app ships with a **165 topic guide** at `/docs`.
 
 ## Quick start
+
+This app is meant to be run locally against your own Supabase project. No
+public hosting is required or shipped.
 
 Requires **Node 20+** (22 recommended).
 
@@ -100,12 +90,6 @@ cd Mitigo
 cp .env.example .env     # fill in your own Supabase project values
 npm install
 npm run dev
-```
-
-Or with Docker (main app on port 8080, Firebase edition on port 8081):
-
-```sh
-docker compose up -d --build
 ```
 
 No keys, tokens or credentials are committed to this repository. Include your
@@ -121,7 +105,7 @@ own values in `.env`, and never commit that file.
 | Backend           | Nitro server routes, Supabase (Postgres, Auth, Realtime)        |
 | Documents         | pdfmake for PDF export                                          |
 | Tests             | Vitest                                                          |
-| Hosting           | Cloudflare Workers, Vercel, Render, Docker, Firebase            |
+| Hosting           | Local (Nitro server), your own Supabase project                  |
 
 ## Project structure
 
@@ -137,38 +121,34 @@ src/
 
 supabase/      Database schema
 drizzle/       Incremental database migrations
-firebase-app/  Standalone Firebase edition
-docs/          Guide, deployment notes and screenshots
+docs/          Guide, setup notes and screenshots
 scripts/       Checks and QA helpers
 ```
 
 ## Scripts
 
-| Command                | Purpose                          |
-| ---------------------- | -------------------------------- |
-| `npm run dev`          | Development server               |
-| `npm run build`        | Production build                 |
-| `npm run build:docker` | Build for Docker                 |
-| `npm test`             | Test suite                       |
-| `npm run lint`         | Lint                             |
-| `npm run go-live`      | Check a deployment before launch |
+| Command          | Purpose             |
+| ---------------- | ------------------- |
+| `npm run dev`    | Development server  |
+| `npm run build`  | Production build    |
+| `npm test`       | Test suite          |
+| `npm run lint`   | Lint                |
+| `npm run qa`     | Guest, collab and security QA scripts |
 
-`make install`, `make up` and `make firebase-deploy` are also available.
+`make install`, `make dev`, `make build` and `make test` wrap the same commands.
 
 ## What's next
 
 - Google and Microsoft sign in: buttons are ready, provider setup pending.
-- Email one time codes and magic links: ready, needs a mail sender on the live builds.
+- Email one time codes and magic links: ready, needs a mail sender configured.
 - Invite emails sent automatically, and landing on the invited project after accepting.
-- Firebase edition: turn on the sign in providers and publish the database rules.
-- Custom domain.
 
 The full list lives in [`todo.md`](todo.md).
 
 ## Documentation
 
 - [`docs/GUIDE.md`](docs/GUIDE.md): the in app guide source
-- [`deployment.md`](deployment.md): deployment instructions
+- [`deployment.md`](deployment.md): local setup instructions
 - [`CODEBASE.md`](CODEBASE.md): file by file map of the code
 - [`CHANGELOG.md`](CHANGELOG.md): release history
 - [`SECURITY.md`](SECURITY.md): how to report a vulnerability

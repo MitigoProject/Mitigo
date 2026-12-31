@@ -68,7 +68,7 @@ export const PRIVACY = {
     {
       heading: '5. Who else touches the data (sub-processors)',
       body: [
-        'The set is deliberately small because everything is wired through environment variables you control. On a public test instance these are the services involved:',
+        'The set is deliberately small because everything is wired through environment variables you control. These are the services involved when they are configured:',
       ],
       table: {
         head: ['Service', 'Why it is used', 'What it receives'],
@@ -76,7 +76,7 @@ export const PRIVACY = {
           ['Supabase (or your Postgres provider)', 'Database and authentication. Idle sessions, storage of all tracker tables.', 'All data in your instance'],
           ['Google / Microsoft', 'Optional sign-in providers. Only if you choose them.', 'Your sign-in email and basic profile from your identity provider'],
           ['OSV, NIST NVD, CISA KEV, FIRST EPSS', 'Free public vulnerability feeds for the CVE lookup and recent vulnerabilities section.', 'Only the CVE id or search term sent by the server. Never your findings or account.'],
-          ['Your hosting provider', 'Runs the application (Vercel, Render, Firebase App Hosting, a VPS or your own server).', 'Whatever the application stores, plus normal server logs'],
+          ['Your own machine or server', 'Runs the application. Mitigo is self-hosted: no hosting provider is configured in the code.', 'Whatever the application stores, plus normal server logs'],
           ['Mail provider, if the operator configures one', 'Email OTP codes, invite links and digests.', 'Recipient address and message content'],
           ['Destinations you configure', 'Your own backup endpoint (HTTPS, S3-compatible or WebDAV) and webhook receivers.', 'A copy of the data you chose to send'],
         ],

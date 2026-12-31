@@ -6,9 +6,8 @@ import tsConfigPaths from "vite-tsconfig-paths";
 import { nitro } from "nitro/vite";
 import { fileURLToPath } from "node:url";
 
-// Deploy target is chosen by NITRO_PRESET (e.g. "firebase-app-hosting" for
-// Firebase App Hosting, set in apphosting.yaml). Default stays the Cloudflare
-// Worker used by CI and the docs.
+// Local development and the build both use the default Nitro preset; a target
+// preset can still be chosen with NITRO_PRESET if one is ever needed.
 const nitroPreset = process.env.NITRO_PRESET || "cloudflare-module";
 
 // Same policy src/server.ts sets at runtime, declared here as well so a

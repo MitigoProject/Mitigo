@@ -21,18 +21,14 @@ The API server lives in `src/mitigo/api.server.js` and is imported by the
 and every new server feature must degrade gracefully until its migration is
 applied (wrap new-table queries so failures fall back to empty results).
 
-The standalone Firebase build lives in `firebase-app/` and shares no code
-with the main app; keep changes there self-contained.
-
 ## Tests and builds
 
 ```bash
 npm test                    # Vitest unit tests (pure modules + guest engine)
-npm run build               # production build used by deploys
-npm run build:docker        # node-server build used for smoke tests
+npm run build               # production build
 ```
 
-All tests must pass and both builds must succeed before opening a PR. There
+All tests must pass and the build must succeed before opening a PR. There
 is no live database in CI, so keep tests free of network and database calls;
 test parsers and pure helpers instead (see `src/test/`).
 

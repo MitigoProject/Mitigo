@@ -1,31 +1,31 @@
 # Pre-update QA checks (mandatory gate)
 
-**Rule: no merge, no deploy, no "it works on my machine" until every automated check below passes on the exact commit being shipped.** Browser-only items are checked manually on the UAT preview (or Render URL) before signing off.
+**Rule: no merge, no "it works on my machine" until every automated check below passes on the exact commit being shipped.** Browser-only items are checked manually against a running local server before signing off.
 
 Run the workflow:
 
 ```bash
-npm test                                   # unit tests (must be 116/116 or current count, 0 failures)
-npm run build:docker                       # production build must succeed
-node scripts/qa-guest.mjs                  # guest-mode end-to-end (30 steps)
-node scripts/qa-check.mjs http://localhost:3000   # HTTP sweep + nav integrity vs a running server
-# against your deployed UAT instead:
-node scripts/qa-check.mjs https://mitigo-uat.onrender.com
+npm test                 # unit tests (must be 290/290 or current count, 0 failures)
+npm run build            # production build must succeed
+npm run qa:guest         # guest-mode end-to-end
+npm run qa:collab        # two accounts collaborating
+npm run qa:security      # cross-account confidentiality
 ```
 
-Server for local runs: `npm run build:docker && PORT=3000 node .output/server/index.mjs`.
+Server for local runs: `npm run dev` (port 5173). The QA scripts in
+`scripts/qa-guest.mjs`, `qa-collab.mjs` and `qa-security.mjs` talk to it.
 
 ---
 
 ## 1. Automated gates
 
 - [ ] `npm test` — all suites pass, 0 failures (docs-content rules included: no em/en dashes in topics).
-- [ ] `npm run build` and `npm run build:docker` succeed; `firebase-app` build succeeds if firebase-app was touched.
-- [ ] All YAML/JSON config touched parses (`docker-compose.yml`, workflows, `render.yaml`, devcontainer).
-- [ ] GitHub CI on the PR: test-and-build ✅, Docker build (main + firebase) ✅, CodeQL ✅.
+- [ ] `npm run build` succeeds.
+- [ ] All YAML/JSON config touched parses (workflows, devcontainer, package.json).
+- [ ] GitHub CI on the PR: test-and-build ✅, CodeQL ✅.
 - [ ] `node --check` passes on every edited `.js` server file.
 
-## 2. HTTP route sweep (`scripts/qa-check.mjs`)
+## 2. HTTP route sweep
 
 - [ ] Every page route returns 200 (or a deliberate 404 for unknown paths): `/`, `/login`, `/docs`, `/status`, `/terms`, `/privacy`, `/dashboard`, `/reports`, `/projects`, `/assets`, `/members`, `/analytics`, `/notifications`, `/search`, `/settings`, `/profile`, `/api-center`, `/audit`, `/onboarding`, `/denied`, `/editor`, `/overview`, `/kanban`, `/queue`, `/timeline`, `/graph`, `/export`, `/rules`, `/project-settings`, `/empty`, `/auth/callback`.
 - [ ] Bad-token routes don't crash: `/invite/<bad>`, `/share/<bad>` render their not-found UI.
@@ -53,7 +53,7 @@ Automated (status codes) above, plus **[browser]** manual checks:
 - [ ] Dashboard controls: project filter + Day/Week/Month/Year period toggle update charts/KPIs; Export CSV downloads; New report opens editor.
 - [ ] Every mutating button (save, delete, status change, key create/revoke, webhook test, backup run) shows success/error feedback — no silent no-ops.
 
-## 5. Guest end-to-end (`scripts/qa-guest.mjs` — 30 steps)
+## 5. Guest end-to-end (`npm run qa:guest`)
 
 - [ ] Guest account creation returns a `GUEST-…` ID; session persists and resumes with data intact.
 - [ ] `/api/me` flags `isGuest`; onboarding PATCH sticks.
@@ -63,7 +63,7 @@ Automated (status codes) above, plus **[browser]** manual checks:
 - [ ] Project audit has entries; clone appears in state; assets CSV import (`{text}`) creates rows; `/api/openapi.json` guest = same 43-path spec; login history, notifications read-all, compliance pack all respond.
 - [ ] Guest erase wipes the session completely.
 
-## 6. Nav integrity (automated in `qa-check.mjs`)
+## 6. Nav integrity
 
 - [ ] Every `go="…"` / `nav('…')` target in `src/mitigo/**` maps to a real route file in `src/routes/` (catches dead menu items before users do).
 - [ ] **[browser]** Kebab menu lists every section exactly once, grouped (Workspace / Team / Account / Guide), and the active section is highlighted.
@@ -88,7 +88,7 @@ Automated (status codes) above, plus **[browser]** manual checks:
 
 ## 9. Sign-off
 
-| Date | Commit | Checker | npm test | Build | qa-guest | qa-check (HTTP+nav) | Browser spot-check | Notes |
+| Date | Commit | Checker | npm test | Build | qa-guest | HTTP/nav sweep | Browser spot-check | Notes |
 |---|---|---|---|---|---|---|---|---|
 | 2026-12-30 | `a8ceda1` (pre-merge main `5a3e545`) | assent | 116/116 ✅ | docker ✅ | 30/30 ✅ | 0 failures ✅ (34 routes, headers, statics, assets, APIs, nav targets) | preview restarted; browser items pending human pass | Full workflow executed on current main after PR #28 |
 | 2026-12-30 | landing redesign (`11459bc` base) | assent | 116/116 ✅ | docker ✅ | 30/30 ✅ | 0 failures ✅ (34 routes, headers, statics, assets, APIs, nav targets) + landing CTAs asserted in SSR HTML | preview restarted on new build; browser items pending human pass | Full workflow executed before landing-redesign PR |

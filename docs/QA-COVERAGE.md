@@ -8,12 +8,11 @@ when the behaviour regresses.
 ## Run everything
 
 ```bash
-npm test            # vitest: 43 files, 284 assertions
+npm test            # vitest: 44 files, 290 tests
 npm run qa:guest    # 51 checks - single guest account flows
 npm run qa:collab   # 57 checks - two accounts, invitations, roles
-npm run qa:security # 12 checks - two-account isolation, invites, sessions
-npm run qa:http -- http://localhost:3000   # live HTTP pages + headers (needs a running server)
-npm run go-live -- https://yourdomain      # deployed-environment checklist
+npm run qa:security # 15 checks - two-account isolation, invites, sessions
+npm run qa          # all three QA scripts, against a running dev server
 ```
 
 ## Two-account isolation (the confidentiality brief)
@@ -92,15 +91,12 @@ test asserts that enforcement matches the declared matrix:
 | Surface | Test |
 | --- | --- |
 | Every env var the code reads is documented in `.env.example`; no secret is `VITE_`-prefixed; server reads no secret from `import.meta.env` | `src/test/config-coverage.test.ts` |
-| Vercel / Render / Firebase hosting / GitHub workflows config | `src/test/go-live-config.test.ts` |
 | Response security headers (server) | `src/test/security-headers.test.ts` |
-| The docker nginx SPA sends the same headers as Firebase Hosting | `src/test/nginx-headers.test.ts` |
-| CSP on both the main app and the Firebase SPA | `src/test/security-headers.test.ts`, `src/test/nginx-headers.test.ts` |
+| CSP in the runtime server and in the build config | `src/test/security-headers.test.ts` |
 | Encryption at rest for asset credentials / backup secrets | `src/test/crypto.test.ts` |
 | Every GitHub Action declares a least-privilege `permissions` block, no `write-all`, no `pull_request_target` | `src/test/config-coverage.test.ts` |
+| The removed public-hosting targets stay removed | `src/test/go-live-config.test.ts` |
 | Root tooling configs (`vite`, `drizzle`, `vitest`) read only documented env vars | `src/test/config-coverage.test.ts` |
-| CSP is identical across the runtime server, both Nitro builds, firebase.json and nginx | `src/test/nginx-headers.test.ts` |
-| Firestore rules: profile docs are owner-only; the email directory refuses a list | `src/test/config-coverage.test.ts` |
 | Every Postgres table has RLS enabled and a revoke from anon/authenticated | `src/test/config-coverage.test.ts` |
 | Every migration is listed in the go-live checklist | `src/test/config-coverage.test.ts` |
 
@@ -119,12 +115,12 @@ test asserts that enforcement matches the declared matrix:
 | --- | --- | --- |
 | Guest `/api/state` returned all `blob.audit` rows across accounts, so a second account's dashboard showed the first account's project name | Scope to the caller's projects (`inScope`) | `ui-section-sweep` leak assertion |
 | Evidence manifest (`GET /api/projects/:pid/evidence-zip`) required only `view`, so a read-only Viewer could pull the findings + evidence file list | Require `export` (server + guest mirror) | `role-matrix.test.ts` |
-| Docker-served Firebase SPA (`firebase-app/nginx.conf`) sent no CSP/HSTS/X-Frame-Options, and nginx dropped server-level headers in locations that set `Cache-Control` | Send the full header set at server level and in every location | `nginx-headers.test.ts` |
+| Docker-served Firebase SPA (`firebase-app/nginx.conf`) sent no CSP/HSTS/X-Frame-Options, and nginx dropped server-level headers in locations that set `Cache-Control` | Send the full header set at server level and in every location | retired: the Firebase and Docker targets were removed from the repo |
 | Optional mail/passkey env vars absent from the go-live checklist | Documented in `docs/GOLIVE.md` | `config-coverage.test.ts` |
 | `/api/state` returned every announcement row, leaking a project notice to another tenant (server + guest) | Scope to the caller's projects | `api-endpoint-sweep.test.ts`, `qa-security.mjs` |
 | Announcement `limit(20)` ran before the project filter, so other tenants' posts could crowd out your own | Fetch a wider pool then filter + slice | `api-endpoint-sweep.test.ts` |
-| Firestore `users/{uid}` allowed any signed-in user to list every account's email | Owner-only read; add an `emailDirectory/{email}` exact-match lookup with `list: false` | `config-coverage.test.ts` |
-| `firebase-deploy.yml` had no `permissions:` block (inherits read-write repo default) | `permissions: contents: read` | `config-coverage.test.ts` |
+| Firestore `users/{uid}` allowed any signed-in user to list every account's email | Owner-only read; add an `emailDirectory/{email}` exact-match lookup with `list: false` | retired: the Firebase build was removed from the repo |
+| `firebase-deploy.yml` had no `permissions:` block (inherits read-write repo default) | `permissions: contents: read` | retired: the workflow was removed with the deploy targets |
 | `drizzle.config.ts` read `DATABASE_URL` that `.env.example` never mentioned | Documented under optional config | `config-coverage.test.ts` |
 | `qa-security.mjs` was not wired into `package.json` | Added `qa:security` and into the `qa` chain | `package.json` |
 
@@ -136,4 +132,4 @@ test asserts that enforcement matches the declared matrix:
   headless browser, so pixel layout and actual network round-trips are the
   remaining manual boxes in `docs/GOLIVE.md`.
 - The connector routes to `api.osv.dev`/`nvd` need outbound network and return
-  502 in a sandbox; on a real deployment they are covered by `qa-check.mjs`.
+  502 in a sandbox.

@@ -16,7 +16,7 @@ Please report security issues privately, never as public issues:
 - Open a regular issue asking for a private contact channel, without
   describing the vulnerability, and the maintainer will follow up.
 
-Include: affected component (web app, API, Firebase build, Docker image),
+Include: affected component (web app, API),
 steps to reproduce, impact, and any proof of concept. Real exploit details
 stay private until a fix is available.
 
@@ -28,21 +28,21 @@ advisory after the fix ships. There is no paid bug bounty.
 
 In scope:
 
-- Authentication and session handling (Supabase Auth, Firebase Auth build)
-- Authorization in the API layer and in Firestore Security Rules
+- Authentication and session handling (Supabase Auth)
+- Authorization in the API layer
 - Project access and confidentiality model (visibility ceilings, audit log)
 - File upload/download, exports and backups (secret handling)
 - Outbound request safety (webhooks, backup destinations, CVE connectors)
-- The Docker images and deployment examples in this repo
+- The default build and the local development setup in this repo
 
 Out of scope:
 
 - Issues requiring physical access to a victim's device or browser profile
 - Social engineering, phishing content hosted outside Mitigo
 - Vulnerabilities in third-party services Mitigo depends on (Supabase,
-  Firebase, Cloudflare, OSV/NVD) with no Mitigo-specific impact; report
-  those to the respective vendors
-- Denial of service against public free-tier infrastructure limits
+  OSV/NVD) with no Mitigo-specific impact; report those to the respective
+  vendors
+- Denial of service against your own Supabase project quotas
 - Automated scanner output without a working proof of concept, and
   missing-header/best-practice findings on an instance whose reverse
   proxy or DNS the operator misconfigured (fix the deployment, then
@@ -50,10 +50,9 @@ Out of scope:
 - Problems in the operator's own domain, DNS, email (SPF/DKIM/DMARC), or
   registrar account; these are deployment configuration, documented in
   `todo.md`
-- Public client identifiers: Supabase publishable keys and Firebase web
-  app config values (`apiKey`, `appId`, ...) are not secrets by design.
-  The security boundary is the server authorization layer and the
-  Firestore Security Rules, never the obscurity of those values
+- Public client identifiers: Supabase publishable keys are not secrets by
+  design. The security boundary is the server authorization layer, never
+  the obscurity of those values
 - Reports against expired/abandoned domains or subdomains that point at
   Mitigo but are no longer controlled by the project
 
@@ -98,27 +97,18 @@ Out of scope:
   bundle previously broke hydration on the deployed site.
   Note: obfuscation slows down copying; it is not encryption and not a
   substitute for the controls above.
-- The Firebase build (`firebase-app/`) does all data access from the client
-  SDK, secured by `firestore.rules`: membership-gated reads, manager-gated
-  member changes, immutable report identity fields and comments.
 
 ## Secure deployment checklist
 
 - Keep secrets server-side only: `SUPABASE_SERVICE_ROLE_KEY`, database
-  passwords, Firebase service-account keys. The `VITE_*` / web API keys are
-  public client identifiers by design; the rules and API checks are the
-  boundary.
+  passwords, mail and connector keys. The `VITE_*` / publishable keys are
+  public client identifiers by design; the API checks are the boundary.
 - Never commit `.env` files (`.env.example` is the template; `.env` is
   gitignored). Rotate any key that was ever pasted into a chat, screenshot,
   or public issue.
-- In Supabase: set the Site URL to your real domain and add only your own
-  domains as redirect URLs. Enable only the OAuth providers you use.
-- In Firebase: deploy `firestore.rules` with the app
-  (`firebase deploy --only hosting,firestore:rules`) and restrict the web
-  API key by HTTP referrer in Google Cloud Console if you want an extra
-  layer on top of the rules.
-- Put HTTPS in front of Docker deployments (reverse proxy) and keep image
-  rebuilds current: `docker compose up -d --build` after pulling fixes.
+- In Supabase: set the Site URL to the address you run the app on
+  (`http://localhost:5173` for local work) and add only your own redirect
+  URLs. Enable only the OAuth providers you use.
 - Back up your database on your own schedule; Mitigo's built-in backup
   destinations send snapshots to storage you control.
 
