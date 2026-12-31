@@ -19,7 +19,12 @@ const mergePaths = (...objs) => objs.reduce((acc, o) => {
 
 export const OPENAPI_SPEC = {
   openapi: '3.1.0',
-  info: { title: 'Mitigo API', version: '1.0.0', description: 'Vulnerability tracker API. Authenticate with a session bearer token (browser) or a project API key (mtg_...) scoped to one project. Keys cannot call account endpoints (/api/me, /api/state).' },
+  info: {
+    title: 'Mitigo API',
+    version: '1.0.0',
+    description:
+      'Vulnerability tracker API. Authenticate with a session bearer token (browser) or a project API key (mtg_...) scoped to one project. A key reaches only the routes on its scope allowlist: read = the project data reads, comment = read plus the two comment routes, full = the project data routes (reports, lifecycle, comments, assets, files) with the same per-role permission checks. No key can create or revoke keys, invite or admit members, change roles, transfer or archive a project, create share links, register webhooks, rewrite the rules, or call account endpoints.',
+  },
   servers: [{ url: '/' }],
   security: [{ bearerAuth: [] }, { apiKeyAuth: [] }],
   tags: [{ name: 'api' }, { name: 'public' }],

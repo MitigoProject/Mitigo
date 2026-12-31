@@ -18,6 +18,7 @@ import { OPENAPI_SPEC } from './openapi.js'
 import { buildEvidencePack, evidencePackCsv } from './compliance.js'
 import { buildProjectDigest, buildUserDigest } from './digest.js'
 import { detectAnomalies } from './detect.js'
+import { apiKeyDenial } from './api-key-policy.js'
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status } }
 const fail = (status, message) => { throw new HttpError(status, message) }
@@ -295,7 +296,10 @@ async function ensureProfile(authUser) {
 
 const routes = []
 const on = (method, pattern, handler, opts = {}) =>
-  routes.push({ method, pattern, handler, public: !!opts.public, regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$') })
+  routes.push({
+    method, pattern, handler, public: !!opts.public, key: `${method} ${pattern}`,
+    regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'),
+  })
 
 const baseUrlOf = (urlObj) => `${urlObj.protocol}//${urlObj.host}`
 
@@ -593,7 +597,7 @@ on('GET', '/api/passkeys', async () => {
 })
 
 on('POST', '/api/reports/:ref/comments/:cid/edit', async ({ user, params, body }) => {
-  const r = await loadReport(params.ref, user.id, 'comment')
+  const r = await loadReport(params.ref, user.id, 'comment', { projectId: user.keyProject })
   const c = await one(T('comments').select('*').eq('id', params.cid).eq('report_id', r.id)).catch(() => null)
   if (!c) fail(404, 'Comment not found')
   if (c.who !== user.id && !(await permsOf(r.project_id, user.id)).includes('manage_assets')) fail(403, 'Only the author (or a manager) can edit this comment')
@@ -604,7 +608,7 @@ on('POST', '/api/reports/:ref/comments/:cid/edit', async ({ user, params, body }
 })
 
 on('DELETE', '/api/reports/:ref/comments/:cid', async ({ user, params }) => {
-  const r = await loadReport(params.ref, user.id, 'comment')
+  const r = await loadReport(params.ref, user.id, 'comment', { projectId: user.keyProject })
   const c = await one(T('comments').select('*').eq('id', params.cid).eq('report_id', r.id)).catch(() => null)
   if (!c) fail(404, 'Comment not found')
   if (c.who !== user.id && !(await permsOf(r.project_id, user.id)).includes('manage_assets')) fail(403, 'Only the author (or a manager) can delete this comment')
@@ -613,7 +617,7 @@ on('DELETE', '/api/reports/:ref/comments/:cid', async ({ user, params }) => {
 })
 
 on('POST', '/api/reports/:ref/actions', async ({ user, params, body }) => {
-  const r = await loadReport(params.ref, user.id, 'comment')
+  const r = await loadReport(params.ref, user.id, 'comment', { projectId: user.keyProject })
   const title = String(body.title || '').trim().slice(0, 200)
   if (!title) fail(400, 'Action title required')
   await q(T('comments').insert({ id: uid('c'), project_id: r.project_id, report_id: r.id, who: user.id, text: title, kind: 'action', parent_id: null, reactions: '[]', actions: { owner: String(body.owner || '').slice(0, 64), done: false } })).catch(() => { })
@@ -621,7 +625,7 @@ on('POST', '/api/reports/:ref/actions', async ({ user, params, body }) => {
 })
 
 on('POST', '/api/reports/:ref/share', async ({ user, params, body, url }) => {
-  const r = await loadReport(params.ref, user.id, 'view')
+  const r = await loadReport(params.ref, user.id, 'view', { projectId: user.keyProject })
   // Share only the report loadReport already authorised. Re-selecting by ref_id
   // alone (without the project_id from the authorised row) could return another
   // project's report that happens to share a reference prefix/number, and the
@@ -671,7 +675,7 @@ on('GET', '/api/projects/:pid/reports/:ref/versions', async ({ user, params }) =
 })
 
 on('POST', '/api/reports/:ref/versions', async ({ user, params }) => {
-  const r = await loadReport(params.ref, user.id, 'edit_report')
+  const r = await loadReport(params.ref, user.id, 'edit_report', { projectId: user.keyProject })
   await snapshotReport(r, user.id)
   return { ok: true }
 })
@@ -1361,10 +1365,15 @@ on('POST', '/api/projects/:pid/reports', async ({ user, params: { pid }, body: b
 })
 
 
-async function loadReport(ref, userId, permNeeded = 'view', { includeDeleted = false } = {}) {
+async function loadReport(ref, userId, permNeeded = 'view', { includeDeleted = false, projectId = null } = {}) {
   let rows = await q(T('reports').select('*').eq('ref_id', ref))
   if (!rows.length) rows = await q(T('reports').select('*').eq('id', ref))
   if (!rows.length) fail(404, 'Report not found')
+  // A report ref is only unique inside a project (two projects both have a
+  // MTG-0001). An API key is bound to one project, so its ref lookups are
+  // pinned there and can never resolve to another tenant's report.
+  if (projectId) rows = rows.filter(r => r.project_id === projectId)
+  if (!rows.length) fail(404, 'Report not found in your projects')
   for (const r of rows) {
     if (r.deleted_at && !includeDeleted) continue
     const perms = await permsOf(r.project_id, userId)
@@ -1376,7 +1385,7 @@ async function loadReport(ref, userId, permNeeded = 'view', { includeDeleted = f
 }
 
 on('PATCH', '/api/reports/:ref', async ({ user, params, body: b }) => {
-  const r = await loadReport(params.ref, user.id, 'edit_report')
+  const r = await loadReport(params.ref, user.id, 'edit_report', { projectId: user.keyProject })
   const columns = { title: 'title', assetId: 'asset_id', endpoint: 'endpoint', type: 'type', cwe: 'cwe', owasp: 'owasp', cve: 'cve', cvss: 'cvss', cvssVersion: 'cvss_version', cvssVector: 'cvss_vector', description: 'description', impact: 'impact', steps: 'steps', poc: 'poc', remediation: 'remediation', refs: 'refs', tags: 'tags', discoveryDate: 'discovery_date', dueDate: 'due_date', commentsDisabled: 'comments_disabled', scope: 'scope' }
   const fields = {}
   for (const [key, col] of Object.entries(columns)) if (b[key] !== undefined) fields[col] = String(b[key]).slice(0, key === 'title' ? 140 : 4000)
@@ -1394,7 +1403,7 @@ on('PATCH', '/api/reports/:ref', async ({ user, params, body: b }) => {
 })
 
 on('POST', '/api/reports/:ref/comments', async ({ user, profile, params, body }) => {
-  const r = await loadReport(params.ref, user.id, 'comment')
+  const r = await loadReport(params.ref, user.id, 'comment', { projectId: user.keyProject })
   try { const rr = await one(T('reports').select('comments_disabled,assignee_id,reporter_id,title').eq('id', r.id)); if (rr?.comments_disabled) fail(403, 'Comments are disabled on this report'); } catch (e) { if (e instanceof HttpError) throw e }
   const text = String(body.text || '').trim().slice(0, 4000)
   const kind = body.kind === 'note' ? 'note' : 'comment'
@@ -1433,7 +1442,7 @@ on('POST', '/api/reports/:ref/comments', async ({ user, profile, params, body })
 })
 
 on('POST', '/api/reports/:ref/comments/:cid/react', async ({ user, params, body }) => {
-  const r = await loadReport(params.ref, user.id, 'comment')
+  const r = await loadReport(params.ref, user.id, 'comment', { projectId: user.keyProject })
   const emoji = String(body.emoji || '')
   if (!isAllowedReaction(emoji)) fail(400, 'Unsupported reaction')
   const c = await one(T('comments').select('*').eq('id', params.cid).eq('report_id', r.id))
@@ -1487,7 +1496,7 @@ async function setStatus(r, status, who) {
 }
 
 on('POST', '/api/reports/:ref/fix', async ({ user, profile, params, body }) => {
-  const r = await loadReport(params.ref, user.id, 'change_status')
+  const r = await loadReport(params.ref, user.id, 'change_status', { projectId: user.keyProject })
   const rules = await rulesFor(r.project_id)
   const commit = String(body.commit || '')
   if (rules.commitRequired && !commit.trim()) fail(400, 'Project rules require a commit or PR link')
@@ -1499,7 +1508,7 @@ on('POST', '/api/reports/:ref/fix', async ({ user, profile, params, body }) => {
 })
 
 on('POST', '/api/reports/:ref/closure', async ({ user, profile, params, body }) => {
-  const r = await loadReport(params.ref, user.id, 'change_status')
+  const r = await loadReport(params.ref, user.id, 'change_status', { projectId: user.keyProject })
   const rules = await rulesFor(r.project_id)
   if (rules.retestMandatory && r.status !== 'Fixed' && r.reval?.status !== 'passed') fail(400, 'Project rules require retest before closure')
   const evidence = String(body.evidence || '').trim().slice(0, 2000)
@@ -1514,7 +1523,7 @@ on('POST', '/api/reports/:ref/closure', async ({ user, profile, params, body }) 
 })
 
 on('POST', '/api/reports/:ref/revalidation', async ({ user, profile, params, body }) => {
-  const r = await loadReport(params.ref, user.id, 'comment')
+  const r = await loadReport(params.ref, user.id, 'comment', { projectId: user.keyProject })
   const rules = await rulesFor(r.project_id)
   const reason = String(body.reason || '')
   const note = String(body.note || '').trim()
@@ -1533,7 +1542,7 @@ on('POST', '/api/reports/:ref/revalidation', async ({ user, profile, params, bod
 })
 
 on('POST', '/api/reports/:ref/reval-result', async ({ user, params, body }) => {
-  const r = await loadReport(params.ref, user.id, 'change_status')
+  const r = await loadReport(params.ref, user.id, 'change_status', { projectId: user.keyProject })
   const passed = !!body.passed
   const rules = await rulesFor(r.project_id)
   if (passed && rules.evidenceRequired && !String(body.evidence || '').trim() && !r.reval?.evidence) fail(400, 'Project rules require retest evidence')
@@ -1546,7 +1555,7 @@ on('POST', '/api/reports/:ref/reval-result', async ({ user, params, body }) => {
 })
 
 on('POST', '/api/reports/:ref/approve', async ({ user, profile, params }) => {
-  const r = await loadReport(params.ref, user.id, 'approve_closure')
+  const r = await loadReport(params.ref, user.id, 'approve_closure', { projectId: user.keyProject })
   if (r.status !== 'Closure Requested') fail(400, 'This finding is not awaiting closure')
   const rules = await rulesFor(r.project_id)
   if (rules.preventSelfApprove && [r.assignee_id, r.reporter_id].includes(user.id))
@@ -1568,7 +1577,7 @@ on('POST', '/api/reports/:ref/approve', async ({ user, profile, params }) => {
   return { ok: true, approvals }
 })
 on('POST', '/api/reports/:ref/reject', async ({ user, params, body }) => {
-  const r = await loadReport(params.ref, user.id, 'approve_closure')
+  const r = await loadReport(params.ref, user.id, 'approve_closure', { projectId: user.keyProject })
   const reason = String(body.reason || '').trim()
   if (!reason) fail(400, 'Give a reason for rejection')
   await q(T('reports').update({ approvals: { ...(r.approvals || {}), by: [], needed: (await rulesFor(r.project_id)).approvalQuorum || 1 } }).eq('id', r.id)).catch(() => { })
@@ -1578,7 +1587,7 @@ on('POST', '/api/reports/:ref/reject', async ({ user, params, body }) => {
   return { ok: true }
 })
 on('POST', '/api/reports/:ref/side', async ({ user, params, body }) => {
-  const r = await loadReport(params.ref, user.id, 'approve_closure')
+  const r = await loadReport(params.ref, user.id, 'approve_closure', { projectId: user.keyProject })
   const action = String(body.action || '')
   const rules = await rulesFor(r.project_id)
   const allowed = Array.isArray(rules.customStatuses) ? [...SIDE, ...rules.customStatuses] : SIDE
@@ -1588,7 +1597,7 @@ on('POST', '/api/reports/:ref/side', async ({ user, params, body }) => {
   return { ok: true }
 })
 on('POST', '/api/reports/:ref/assign', async ({ user, params, body }) => {
-  const r = await loadReport(params.ref, user.id, 'assign')
+  const r = await loadReport(params.ref, user.id, 'assign', { projectId: user.keyProject })
   const userId = String(body.userId || '')
   if (userId && !(await memberOf(r.project_id, userId))) fail(400, 'That user is not a member of this project')
   await q(T('reports').update({ assignee_id: userId }).eq('id', r.id))
@@ -1598,7 +1607,7 @@ on('POST', '/api/reports/:ref/assign', async ({ user, params, body }) => {
   return { ok: true }
 })
 on('POST', '/api/reports/:ref/severity', async ({ user, params, body }) => {
-  const r = await loadReport(params.ref, user.id, 'edit_report')
+  const r = await loadReport(params.ref, user.id, 'edit_report', { projectId: user.keyProject })
   const sev = String(body.severity || '')
   if (!SEVS.includes(sev)) fail(400, 'Unknown severity')
   await q(T('reports').update({ severity: sev }).eq('id', r.id))
@@ -1607,7 +1616,7 @@ on('POST', '/api/reports/:ref/severity', async ({ user, params, body }) => {
   return { ok: true }
 })
 on('POST', '/api/reports/:ref/watch', async ({ user, params, body }) => {
-  const r = await loadReport(params.ref, user.id, 'view')
+  const r = await loadReport(params.ref, user.id, 'view', { projectId: user.keyProject })
   const watch = body.watch !== false
   if (watch) await q(T('report_watchers').upsert({ report_id: r.id, user_id: user.id }, { onConflict: 'report_id,user_id', ignoreDuplicates: true }))
   else await q(T('report_watchers').delete().eq('report_id', r.id).eq('user_id', user.id))
@@ -1621,7 +1630,7 @@ const snapshotReport = async (r, by) => {
 }
 
 on('DELETE', '/api/reports/:ref', async ({ user, params }) => {
-  const r = await loadReport(params.ref, user.id, 'delete_report')
+  const r = await loadReport(params.ref, user.id, 'delete_report', { projectId: user.keyProject })
   await snapshotReport(r, user.id)
   await q(T('reports').update({ deleted_at: now(), updated_by: user.id }).eq('id', r.id))
   await audit(r.project_id, user.id, 'Trashed report', r.ref_id)
@@ -1630,7 +1639,7 @@ on('DELETE', '/api/reports/:ref', async ({ user, params }) => {
 })
 
 on('POST', '/api/reports/:ref/restore', async ({ user, params }) => {
-  const r = await loadReport(params.ref, user.id, 'delete_report', { includeDeleted: true })
+  const r = await loadReport(params.ref, user.id, 'delete_report', { includeDeleted: true, projectId: user.keyProject })
   if (!r.deleted_at) fail(400, 'Report is not in trash')
   await q(T('reports').update({ deleted_at: null, updated_by: user.id, updated_at: now() }).eq('id', r.id))
   await audit(r.project_id, user.id, 'Restored report from trash', r.ref_id)
@@ -1652,7 +1661,7 @@ const storageUsage = async (pid) => {
 }
 
 on('POST', '/api/reports/:ref/files', async ({ user, params, body: b }) => {
-  const r = await loadReport(params.ref, user.id, 'comment')
+  const r = await loadReport(params.ref, user.id, 'comment', { projectId: user.keyProject })
   const rules = await rulesFor(r.project_id)
   const maxMb = Number(rules.maxFileSizeMb) > 0 ? Number(rules.maxFileSizeMb) : 25
   const maxFiles = Number(rules.maxFilesPerReport) > 0 ? Number(rules.maxFilesPerReport) : 10
@@ -1699,7 +1708,7 @@ const quotaProblem = async (projectId, extraBytes) => {
 }
 
 on('POST', '/api/reports/:ref/files/ticket', async ({ user, params, body: b }) => {
-  const r = await loadReport(params.ref, user.id, 'comment')
+  const r = await loadReport(params.ref, user.id, 'comment', { projectId: user.keyProject })
   const size = Number(b.size || 0)
   if (!Number.isFinite(size) || size <= 0) fail(400, 'Empty file')
   const { maxFiles } = await attachmentLimits(r.project_id)
@@ -1714,7 +1723,7 @@ on('POST', '/api/reports/:ref/files/ticket', async ({ user, params, body: b }) =
 })
 
 on('POST', '/api/reports/:ref/files/register', async ({ user, params, body: b }) => {
-  const r = await loadReport(params.ref, user.id, 'comment')
+  const r = await loadReport(params.ref, user.id, 'comment', { projectId: user.keyProject })
   const path = String(b.path || '')
   // The ticket that minted this path always starts with "<project>/<report>/".
   if (!path.startsWith(`${r.project_id}/${r.id}/`)) fail(400, 'Unrecognised attachment path')
@@ -2937,7 +2946,7 @@ export async function handleApi(request) {
         keyProfile = await one(T('profiles').select('*').eq('id', key.created_by))
         if (!keyProfile) authFailed = json({ error: 'Invalid API key' }, 401)
         else {
-          authUser = { id: key.created_by, email: keyProfile.email }; keyProject = key.project_id; keyScope = key.scopes || 'full'
+          authUser = { id: key.created_by, email: keyProfile.email, keyProject: key.project_id }; keyProject = key.project_id; keyScope = key.scopes || 'full'
           const lastUsedMs = key.last_used_at ? new Date(key.last_used_at).getTime() : 0
           if (!lastUsedMs || Date.now() - lastUsedMs > 300000) void q(T('api_keys').update({ last_used_at: now() }).eq('id', key.id)).catch(() => {})
         }
@@ -2989,25 +2998,40 @@ export async function handleApi(request) {
     const projectOfRef = async (ref) =>
       (await one(T('reports').select('project_id').eq('id', ref)))?.project_id ||
       (await one(T('reports').select('project_id').eq('ref_id', ref)))?.project_id || null
+    // The report's project, but only when the report is inside `pid`: used for
+    // API keys so a ref shared by two projects can never resolve across them.
+    const projectOfRefPinned = async (ref, pid) =>
+      (await one(T('reports').select('project_id').eq('id', ref).eq('project_id', pid)))?.project_id ||
+      (await one(T('reports').select('project_id').eq('ref_id', ref).eq('project_id', pid)))?.project_id || null
     const projectOfId = async (table, id) => (await one(T(table).select('project_id').eq('id', id)))?.project_id || null
 
     
-    if (keyProject) {
-      if (path === '/api/state' || path === '/api/me' || path.startsWith('/api/me/') || path.startsWith('/api/auth/'))
-        return json({ error: 'API keys cannot use account endpoints - use the project endpoints' }, 403)
-      if (['POST', 'PATCH', 'DELETE'].includes(request.method) && (path === '/api/projects' || path.startsWith('/api/orgs') || path === '/api/announcements'))
-        return json({ error: 'API keys cannot create projects, organisations or announcements - use a session' }, 403)
+    // Public routes answer the same to a key as to anyone else, so the project
+    // allowlist applies to authenticated routes only.
+    if (keyProject && !route.public) {
+      // Default deny: the route must be on the key's scope allowlist, and it
+      // must address the key's own project. The old check only looked at the
+      // HTTP method, so a comment-scoped key could write anything in the
+      // project, and any key could mint or revoke other credentials.
+      const denial = apiKeyDenial(route.key, keyScope)
+      if (denial) return json({ error: denial }, 403)
       let targetPid = params_.pid || null
-      if (!targetPid && params_.ref) targetPid = await projectOfRef(params_.ref)
+      // A report ref is only unique inside one project (two projects both hand
+      // out MTG-0001), so a key's ref lookup is pinned to the key's project
+      // and cannot resolve to another tenant's report. A ref that has no match
+      // inside the key's project leaves the target unresolved and the handler
+      // answers 404, which is what it should do.
+      if (!targetPid && params_.ref) targetPid = await projectOfRefPinned(params_.ref, keyProject)
+      // The project a key addresses either through the path, an object id or
+      // the request body. Anything that resolves to a different project is
+      // refused, whatever route it came in on.
       if (!targetPid && params_.id && path.startsWith('/api/files/')) targetPid = await projectOfId('files', params_.id)
       if (!targetPid && params_.id && path.startsWith('/api/members/')) targetPid = await projectOfId('members', params_.id)
       if (!targetPid && params_.id && path.startsWith('/api/keys/')) targetPid = await projectOfId('api_keys', params_.id)
       if (!targetPid && params_.id && path.startsWith('/api/webhooks/')) targetPid = await projectOfId('webhooks', params_.id)
       if (!targetPid && params_.id && path.startsWith('/api/assets/')) targetPid = await projectOfId('assets', params_.id)
-      if (!targetPid && path === '/api/webhooks' && request.method === 'POST') targetPid = String(body.projectId || '') || null
+      if (!targetPid && body.projectId) targetPid = String(body.projectId) || null
       if (targetPid && targetPid !== keyProject) return json({ error: 'This API key belongs to a different project' }, 403)
-      if (keyScope === 'read' && !['GET'].includes(request.method)) return json({ error: 'This API key is read-only (scope: read)' }, 403)
-      if (keyScope === 'comment' && !['GET', 'POST'].includes(request.method)) return json({ error: 'This API key can only read and comment (scope: comment)' }, 403)
     }
 
     

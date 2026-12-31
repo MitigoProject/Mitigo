@@ -157,7 +157,7 @@ export function ApiCenter() {
                   </p>
                 )}
                 <p className="m" style={{ fontSize: 12, marginBottom: 10 }}>
-                  Keys can expire, carry a scope (full / read-only / read + comment) and an IP allowlist. Expired or out-of-scope calls are rejected by the server.
+                  Keys can expire, carry a scope (full / read-only / read + comment) and an IP allowlist. The server allows each scope a fixed list of routes: read serves the project data reads, comment adds the two comment routes, and full covers the report, asset and file routes. No key can manage keys, members, roles, invitations, transfers, share links, webhooks or project rules. Expired or out-of-scope calls get a 403.
                   Only managers of the selected project can create or revoke its keys, and only while the project allows API keys
                   (Project settings). Keys cannot call account endpoints such as /api/state. Every normal permission and workflow
                   rule still applies to key calls.

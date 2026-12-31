@@ -737,6 +737,24 @@ export const API_ROUTES: ApiRoute[] = [
     ]
   },
   {
+    "method": "POST",
+    "path": "/api/reports/:ref/files/ticket",
+    "key": "POST /api/reports/:ref/files/ticket",
+    "isPublic": false,
+    "params": [
+      "ref"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/reports/:ref/files/register",
+    "key": "POST /api/reports/:ref/files/register",
+    "isPublic": false,
+    "params": [
+      "ref"
+    ]
+  },
+  {
     "method": "GET",
     "path": "/api/files/:id",
     "key": "GET /api/files/:id",
