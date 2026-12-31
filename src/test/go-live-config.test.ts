@@ -211,6 +211,8 @@ describe("live deployment refresh workflows", () => {
     expect(yaml).toContain('cron: "*/5 * * * *"');
     expect(yaml).toContain("/api/public/health");
     expect(yaml).toContain("for minute in 1 2 3 4 5");
+    // pings are spaced a full 60s apart regardless of how long each took
+    expect(yaml).toContain("left=$(( 60 - waited ))")
     expect(yaml).not.toContain("*/10");
   });
 
@@ -225,5 +227,6 @@ describe("live deployment refresh workflows", () => {
     expect(sh).toContain("gh workflow run keep-uat-awake.yml");
     // redeploys once per run, never once per minute
     expect(sh).toContain('if [ "$pass" -eq 1 ]; then vercel_redeploy');
+    expect(sh).toContain('left=$(( 60 - waited ))');
   });
 });

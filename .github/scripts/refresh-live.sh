@@ -90,6 +90,7 @@ else
 fi
 
 for pass in 1 2 3 4 5; do
+  pass_started=$(date +%s)
   say "--- pass $pass of 5 (main ${SHORT})"
 
   if [ "$vercel_ready" -eq 1 ]; then
@@ -118,7 +119,11 @@ for pass in 1 2 3 4 5; do
     say "Firebase: hosting not answering (informational)"
   fi
 
-  if [ "$pass" -lt 5 ]; then sleep 50; fi
+  if [ "$pass" -lt 5 ]; then
+    waited=$(( $(date +%s) - pass_started ))
+    left=$(( 60 - waited ))
+    if [ "$left" -gt 0 ]; then sleep "$left"; fi
+  fi
 done
 say "refresh-live finished"
 exit 0

@@ -4,7 +4,7 @@ name: Keep UAT awake
 # GitHub Actions only guarantees *about* one run per five minutes for the
 # fastest schedule it supports, so this workflow runs the tightest cron GitHub
 # will accept (*/5) and spends the next 5 minutes pinging the health endpoint
-# once a minute inside the job, so the gap between runs is about a minute. Editing this file does not change that: the
+# once every 60 seconds inside the job, so the gap between runs is about a minute. Editing this file does not change that: the
 # every-minute cron string ("* * * * *") is not honoured by GitHub Actions and
 # simply gets downgraded. The job therefore keeps the service hot between runs.
 #
@@ -41,21 +41,25 @@ jobs:
           URL="${BASE%/}/api/public/health"
           echo "Pinging $URL once a minute for 5 minutes"
           ok=0
+          # Space every ping a full 60 seconds apart measured from the previous
+          # ping, whether it took 0.2s or timed out, so the job really covers
+          # the 5-minute window between scheduled runs.
           for minute in 1 2 3 4 5; do
-            for attempt in 1 2 3; do
-              if body=$(curl -fsS --max-time 60 "$URL" 2>/dev/null); then
-                echo "[$minute] awake: $body"
-                ok=$((ok + 1))
-                break
-              fi
-              echo "[$minute] attempt $attempt failed - Render may be waking (cold start ~1 min)"
-              sleep 20
-            done
-            # Keep the service hot: the next run starts about a minute after this one ends.
-            if [ "$minute" -lt 5 ]; then sleep 10; fi
+            started=$(date +%s)
+            if body=$(curl -fsS --max-time 25 "$URL" 2>/dev/null); then
+              echo "[$minute] awake: ${body:0:160}"
+              ok=$((ok + 1))
+            else
+              echo "[$minute] no answer yet - Render may be waking (cold start ~1 min)"
+            fi
+            if [ "$minute" -lt 5 ]; then
+              waited=$(( $(date +%s) - started ))
+              left=$(( 60 - waited ))
+              if [ "$left" -gt 0 ]; then sleep "$left"; fi
+            fi
           done
           if [ "$ok" -eq 0 ]; then
-            echo "::warning::UAT did not respond in any minute window - check the Render dashboard/logs."
+            echo "::warning::UAT did not answer in any of the 5 minute pings - check the Render dashboard/logs."
             exit 1
           fi
-          echo "UAT answered in $ok of 5 minute windows."
+          echo "UAT answered in $ok of 5 minute pings."
