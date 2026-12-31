@@ -83,7 +83,12 @@ function deriveKeyV2Async(passphrase, salt) {
   })
 }
 
+// Legacy (pre-v2) key derivation. This is deliberately SHA-256 because the
+// old ciphertext rows in the database were encrypted under exactly this key
+// and must still open; changing it would strand data that cannot be re-derived.
+// It is decrypt-only: everything written today goes through scrypt (deriveKeyV2).
 function legacyKey(passphrase) {
+  // codeql[js/insufficient-password-hash] compatibility KDF for pre-v2 ciphertext, decrypt-only
   return crypto.createHash('sha256').update(String(passphrase)).digest()
 }
 
