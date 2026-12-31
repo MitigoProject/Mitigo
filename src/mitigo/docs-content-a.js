@@ -165,34 +165,23 @@ Many pages accept an optional project: without one they default to your first pr
 - In Docs, press **/** to focus search, **Esc** to clear
 ` },
       { slug: 'guest-mode', title: 'Guest mode (no account)', body: `
-Guest mode gives you a full Mitigo workspace **without signing up**: no email, no password, and nothing leaves this browser.
+Guest mode is a full Mitigo workspace **without signing up**: no email, no password, and nothing leaves this browser.
 
-## Start a guest workspace, step by step
+## How it works
 
-1. Open the sign-in page (the home page **Continue as guest** button lands here too)
-2. Optionally type a display name, then click **Continue as guest**
-3. Mitigo creates a workspace and shows your **guest ID** (it looks like GUEST-AB12CD) - save it somewhere safe, it is the only key to this workspace in this browser
-4. After a short first-time profile step you land on the dashboard, and everything works as usual: projects, reports, Markdown writing, CVSS, assets, lifecycle actions, exports
+1. Sign-in page: type an optional display name, click **Continue as guest**
+2. Save the **guest ID** (looks like GUEST-AB12CD) - it is the only key to that workspace in this browser
+3. Resume later by pasting the ID into **Resume with a guest ID**
 
-## Where the data lives
+## Limits
 
-Everything is stored in this browser's **local storage** under your guest ID: projects, findings, files, comments, rules, settings and the audit log. Clearing site data, using private browsing, or switching browser or device loses the workspace - a guest ID typed into a different browser starts a fresh, empty workspace there.
+- **3 guest accounts per browser**
+- **3 projects** and **20 findings** per guest account
+- **25 MB of attachments** per guest project, **25 MB per file**
+- Data lives in this browser only (roughly 5 MB of local storage): clearing site data or switching device loses it
+- No invite links, API keys, webhooks or backups for guests
 
-## Resume, sign out, erase
-
-- **Resume**: on the sign-in page, paste your guest ID into **Resume with a guest ID**, optionally set the display name again, then click **Resume guest workspace**
-- **Sign out of guest**: keeps the data in this browser; resume any time with the ID
-- **Erase guest data**: Profile page, **Guest workspace** card - permanently deletes the workspace from this browser
-- **Copy guest ID**: the same Profile card has a copy button (the ID itself stays hidden until you tap View)
-
-## Limits to know
-
-- Backup destinations need a real account: payloads are built and sent server-side
-- Invite links, API keys and webhooks created as a guest exist only in this browser; other people cannot join a guest workspace
-- CVE lookup still works (OSV, KEV, NVD and EPSS are public APIs)
-- Storage is capped by your browser (roughly 5 MB), so attach large evidence sparingly and export often
-
-Guest mode is ideal for trying Mitigo, demos and offline drafting. Create a real account when you need sync, teammates or backups.
+Guest mode is for trying Mitigo, demos and offline drafting. Create a free account for sync, teammates, larger attachments and backups.
 ` },
       { slug: 'magic-link-sign-in', title: 'Sign-in options: magic link', body: `
 Email codes and sign-in links let you get in **without remembering a password**. They sit alongside email + password and the Google/Azure buttons on the sign-in page.
@@ -490,9 +479,14 @@ Attach screenshots, short videos, logs and request/response dumps directly to th
 
 ## Limits
 
-- **2 MB per file** by default (projects can raise this up to 25 MB)
+- **25 MB per file** by default, and 25 MB is the hard ceiling (projects can lower it)
 - **10 files per finding** by default (projects can raise to 50)
+- Optional **project storage quota** (Project settings, under Advanced - limits and integrations): 0 means no total cap, otherwise uploads stop with a message naming the MB left
 - Upload while editing or from the finding page's chat attach button
+
+## How large files stay cheap
+
+Files up to 2 MB are sent inside the API request as base64. Anything bigger goes **straight from the browser to private Supabase Storage** with a short-lived signed ticket, and only the metadata row is saved in the database. That keeps the database small, and \`GET /api/files/:id\` answers with a one-minute signed URL so the bytes never pass through the app server.
 
 ## What travels with exports
 

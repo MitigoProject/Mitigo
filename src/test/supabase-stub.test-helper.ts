@@ -200,8 +200,34 @@ export function makeSupabaseStub(seed: Record<string, Row[]> = {}) {
   const users = new Map<string, { id: string; email: string; user_metadata?: any; expiresAt?: number }>();
   const revoked = new Set<string>();
 
+  // Objects that the code under test PUTs into Storage. Keyed by bucket/path.
+  const objects = new Map<string, { size: number; contentType: string }>();
+
   const client = {
     from: (table: string) => new Query(db, table),
+    storage: {
+      from: (bucket: string) => ({
+        createSignedUploadUrl: async (path: string) => ({
+          data: { path, token: `up-${bucket}-${path}`, signedUrl: `https://storage.test/${bucket}/${path}` },
+          error: null,
+        }),
+        createSignedUrl: async (path: string) => ({
+          data: { signedUrl: `https://storage.test/signed/${bucket}/${path}` },
+          error: null,
+        }),
+        list: async (folder: string, opts?: { search?: string }) => ({
+          data: [...objects.entries()]
+            .filter(([k]) => k.startsWith(`${bucket}/${folder}/`))
+            .map(([k, v]) => ({ name: k.slice(k.lastIndexOf("/") + 1), metadata: { size: v.size, mimetype: v.contentType } }))
+            .filter((x) => !opts?.search || x.name === opts.search),
+          error: null,
+        }),
+        remove: async (paths: string | string[]) => {
+          for (const p of Array.isArray(paths) ? paths : [paths]) objects.delete(`${bucket}/${p}`);
+          return { data: null, error: null };
+        },
+      }),
+    },
     auth: {
       getUser: async (token: string) => {
         const u = users.get(token);
@@ -233,6 +259,10 @@ export function makeSupabaseStub(seed: Record<string, Row[]> = {}) {
   return {
     client,
     db,
+    objects,
+    putObject(bucket: string, path: string, size: number, contentType = "application/octet-stream") {
+      objects.set(`${bucket}/${path}`, { size, contentType });
+    },
     addUser(id: string, email: string, meta: any = {}) {
       revoked.delete(`token-${id}`);
       users.set(`token-${id}`, { id, email, user_metadata: meta });

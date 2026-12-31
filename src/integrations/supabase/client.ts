@@ -88,6 +88,12 @@ function createStubClient(): ReturnType<typeof createClient> {
     channel: () => stubChannel,
     removeChannel: async () => {},
     from: () => queryStub(),
+    storage: {
+      from: () => ({
+        uploadToSignedUrl: async () => ({ data: null, error: notConfigured() }),
+        createSignedUrl: async () => ({ data: null, error: notConfigured() }),
+      }),
+    },
   };
   return stub as unknown as ReturnType<typeof createClient>;
 }

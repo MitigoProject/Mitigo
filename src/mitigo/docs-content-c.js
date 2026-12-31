@@ -482,16 +482,17 @@ The rule layers on top of permissions: a Developer custom role with create-repor
       { slug: 'attachment-limits', title: 'Attachment limits', body: `
 Per-finding upload guardrails live in Project settings → Advanced:
 
-- **Max file size (MB)** - 0 means the default 2 MB; up to 25 MB
+- **Max file size (MB)** - 0 means the default 25 MB; 25 MB is the hard ceiling
 - **Max files per finding** - 0 means 10; up to 50
+- **Storage quota for this project (MB)** - 0 means no total cap; up to 10240
 
 ## Enforced everywhere
 
-Editor picker, chat attach, and API uploads all honour the same limits, with errors naming the project setting.
+Editor picker, chat attach, guest mode and API uploads all honour the same limits, with errors naming the project setting or the MB left in the quota.
 
 ## Sizing guidance
 
-Screenshots compress well under 2 MB; videos often do not. If your evidence is video-heavy, raise the cap and lean on backup destinations (20 MB total file cap per backup is separate).
+The default is 25 MB per file. Screenshots are usually a few hundred KB; videos are the heavy case, so set a project quota when evidence libraries grow and lean on backup destinations for off-site copies (their 20 MB per-backup file cap is separate).
 
 ## Raising limits
 

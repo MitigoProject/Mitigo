@@ -20,6 +20,10 @@ globalThis.localStorage = {
   key: (i) => [...store.keys()][i] ?? null,
 }
 const G = await import(new URL('../src/mitigo/guest.js', import.meta.url).href)
+// This harness drives more than three guest workspaces in one simulated
+// browser; the per-browser cap is enforced in the app and covered by
+// src/test/guest.test.ts, so lift it here for the duration of the run.
+G.GUEST_LIMITS.maxGuestAccounts = 999
 
 const results = []
 const run = async (name, fn) => {

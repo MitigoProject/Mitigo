@@ -102,7 +102,7 @@ const defaultRules = () => ({
   escalateOverdue: true, notifyStatus: true,
   approveBy: 'Project Manager', revalWho: 'Any member', revalCooldownDays: 2,
   slaWarn: true, slaWarnDays: 2,
-  maxFileSizeMb: 2, maxFilesPerReport: 10,
+  maxFileSizeMb: 25, maxFilesPerReport: 10, storageQuotaMb: 0,
   allowApiKeys: true, allowWebhooks: true,
   retentionDays: 0,
   
@@ -1638,14 +1638,33 @@ on('POST', '/api/reports/:ref/restore', async ({ user, params }) => {
 })
 
 
+// Per-project storage usage in bytes. Attachments are stored as base64 in
+// public.files, so the real DB cost is the encoded length, not `size`.
+const projectStorageBytes = async (pid) => {
+  const rows = await q(T('files').select('size').eq('project_id', pid)).catch(() => [])
+  return rows.reduce((n, f) => n + Number(f.size || 0), 0)
+}
+const storageUsage = async (pid) => {
+  const rules = await rulesFor(pid)
+  const usedMb = Math.round((await projectStorageBytes(pid)) / (1024 * 1024) * 100) / 100
+  const quotaMb = Number(rules.storageQuotaMb) > 0 ? Number(rules.storageQuotaMb) : 0
+  return { usedMb, quotaMb, pct: quotaMb ? Math.min(100, Math.round(usedMb / quotaMb * 100)) : 0 }
+}
+
 on('POST', '/api/reports/:ref/files', async ({ user, params, body: b }) => {
   const r = await loadReport(params.ref, user.id, 'comment')
   const rules = await rulesFor(r.project_id)
-  const maxMb = Number(rules.maxFileSizeMb) > 0 ? Number(rules.maxFileSizeMb) : 2
+  const maxMb = Number(rules.maxFileSizeMb) > 0 ? Number(rules.maxFileSizeMb) : 25
   const maxFiles = Number(rules.maxFilesPerReport) > 0 ? Number(rules.maxFilesPerReport) : 10
   const bytes = Buffer.from(String(b.b64 || '').replace(/^data:[^,]*,/, ''), 'base64')
   if (!bytes.length) fail(400, 'Empty file')
   if (bytes.length > maxMb * 1024 * 1024) fail(400, `Files must be under ${maxMb} MB (project setting)`)
+  const quotaMb = Number(rules.storageQuotaMb) > 0 ? Number(rules.storageQuotaMb) : 0
+  if (quotaMb) {
+    const used = await projectStorageBytes(r.project_id)
+    if (used + bytes.length > quotaMb * 1024 * 1024)
+      fail(400, `This project has ${quotaMb} MB of storage and ${(Math.max(0, quotaMb * 1024 * 1024 - used) / 1048576).toFixed(1)} MB is left. Raise the storage quota in Project settings or delete old files.`)
+  }
   if ((await q(T('files').select('id').eq('report_id', r.id))).length >= maxFiles) fail(400, `Max ${maxFiles} files per report (project setting)`)
   await q(T('files').insert({
     id: uid('f'), project_id: r.project_id, report_id: r.id, name: String(b.name || 'file').slice(0, 120),
@@ -1654,25 +1673,103 @@ on('POST', '/api/reports/:ref/files', async ({ user, params, body: b }) => {
   await audit(r.project_id, user.id, 'Uploaded file ' + String(b.name || '').slice(0, 40), r.ref_id)
   return { ok: true }
 })
+// ---------------------------------------------------------------------------
+// Attachments larger than the API request ceiling (Vercel functions reject
+// bodies over 4.5 MB, so a 25 MB file can never arrive as base64 JSON).
+// The browser asks for a signed upload ticket, PUTs the bytes straight into
+// the private "attachments" bucket, then posts the metadata here. The server
+// still owns every limit: file size, per-report count and project quota are
+// checked at mint time and again when the row is written.
+// ---------------------------------------------------------------------------
+const ATTACHMENT_BUCKET = 'attachments'
+const attachmentLimits = async (projectId) => {
+  const rules = await rulesFor(projectId)
+  const maxMb = Math.min(25, Number(rules.maxFileSizeMb) > 0 ? Number(rules.maxFileSizeMb) : 25)
+  const maxFiles = Number(rules.maxFilesPerReport) > 0 ? Number(rules.maxFilesPerReport) : 10
+  const quotaMb = Number(rules.storageQuotaMb) > 0 ? Number(rules.storageQuotaMb) : 0
+  return { maxMb, maxFiles, quotaMb }
+}
+const quotaProblem = async (projectId, extraBytes) => {
+  const { quotaMb, maxMb } = await attachmentLimits(projectId)
+  if (extraBytes > maxMb * 1024 * 1024) return `Files must be under ${maxMb} MB (project setting)`
+  if (!quotaMb) return ''
+  const used = await projectStorageBytes(projectId)
+  if (used + extraBytes <= quotaMb * 1024 * 1024) return ''
+  return `This project has ${quotaMb} MB of storage and ${(Math.max(0, quotaMb * 1024 * 1024 - used) / 1048576).toFixed(1)} MB is left. Raise the storage quota in Project settings or delete old files.`
+}
+
+on('POST', '/api/reports/:ref/files/ticket', async ({ user, params, body: b }) => {
+  const r = await loadReport(params.ref, user.id, 'comment')
+  const size = Number(b.size || 0)
+  if (!Number.isFinite(size) || size <= 0) fail(400, 'Empty file')
+  const { maxFiles } = await attachmentLimits(r.project_id)
+  const problem = await quotaProblem(r.project_id, size)
+  if (problem) fail(400, problem)
+  if ((await q(T('files').select('id').eq('report_id', r.id))).length >= maxFiles) fail(400, `Max ${maxFiles} files per report (project setting)`)
+  const safe = String(b.name || 'file').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60) || 'file'
+  const path = `${r.project_id}/${r.id}/${uid('f')}-${safe}`
+  const { data, error } = await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).createSignedUploadUrl(path)
+  if (error || !data) fail(500, 'Attachment storage is not available - apply the file storage migration and try again')
+  return { ok: true, path: data.path || path, token: data.token, signedUrl: data.signedUrl || '' }
+})
+
+on('POST', '/api/reports/:ref/files/register', async ({ user, params, body: b }) => {
+  const r = await loadReport(params.ref, user.id, 'comment')
+  const path = String(b.path || '')
+  // The ticket that minted this path always starts with "<project>/<report>/".
+  if (!path.startsWith(`${r.project_id}/${r.id}/`)) fail(400, 'Unrecognised attachment path')
+  const folder = path.slice(0, path.lastIndexOf('/'))
+  const file = path.slice(path.lastIndexOf('/') + 1)
+  const { data: listed, error: listErr } = await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).list(folder, { search: file, limit: 1 })
+  const found = (listed || []).find(x => x.name === file)
+  if (listErr || !found) fail(400, 'The upload did not reach storage - try again')
+  const size = Number(found.metadata?.size || 0)
+  if (!size) fail(400, 'The uploaded file is empty')
+  const { maxFiles } = await attachmentLimits(r.project_id)
+  const problem = await quotaProblem(r.project_id, size)
+  if (problem) {
+    await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).remove([path]).catch(() => { })
+    fail(400, problem)
+  }
+  if ((await q(T('files').select('id').eq('report_id', r.id))).length >= maxFiles) {
+    await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).remove([path]).catch(() => { })
+    fail(400, `Max ${maxFiles} files per report (project setting)`)
+  }
+  const id = path.split('/').pop().split('-')[0] || uid('f')
+  await q(T('files').insert({
+    id, project_id: r.project_id, report_id: r.id, name: String(b.name || file).slice(0, 120),
+    mime: String(b.mime || found.metadata?.mimetype || 'application/octet-stream').slice(0, 100),
+    b64: '', size, uploaded_by: user.id, storage_path: path
+  }))
+  await audit(r.project_id, user.id, 'Uploaded file ' + String(b.name || '').slice(0, 40), r.ref_id)
+  return { ok: true, id }
+})
+
 on('GET', '/api/files/:id', async ({ user, params }) => {
   const f = await one(T('files').select('*').eq('id', params.id))
   if (!f) fail(404, 'File not found')
   await need('view', f.project_id, user.id, 'No access')
-  return new Response(Buffer.from(f.b64, 'base64'), {
-    headers: {
-      'Content-Type': 'application/octet-stream',
-      'Content-Disposition': `attachment; filename="${encodeURIComponent(f.name)}"`,
-      'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'private, no-store'
-    }
-  })
+  const headers = {
+    'Content-Type': 'application/octet-stream',
+    'Content-Disposition': `attachment; filename="${encodeURIComponent(f.name)}"`,
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'private, no-store'
+  }
+  // Rows uploaded before the storage migration still carry an inline body.
+  if (!f.storage_path) return new Response(Buffer.from(f.b64, 'base64'), { headers })
+  // Redirect to a one-minute signed URL: the bytes go straight from Storage to
+  // the browser, and Vercel's 4.5 MB response ceiling no longer applies.
+  const { data, error } = await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).createSignedUrl(f.storage_path, 60)
+  if (error || !data?.signedUrl) fail(500, 'Could not read this attachment from storage')
+  return new Response(null, { status: 302, headers: { ...headers, Location: data.signedUrl } })
 })
 on('DELETE', '/api/files/:id', async ({ user, params }) => {
-  const f = await one(T('files').select('id,project_id,uploaded_by').eq('id', params.id))
+  const f = await one(T('files').select('id,project_id,uploaded_by,storage_path').eq('id', params.id))
   if (!f) fail(404, 'File not found')
   const perms = await permsOf(f.project_id, user.id)
   if (!perms.includes('view') || (!perms.includes('manage_assets') && f.uploaded_by !== user.id)) fail(403, 'Only the uploader or a manager can delete files')
   await q(T('files').delete().eq('id', f.id))
+  if (f.storage_path) await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).remove([f.storage_path]).catch(() => { })
   return { ok: true }
 })
 
@@ -1688,7 +1785,8 @@ on('PATCH', '/api/projects/:pid/rules', async ({ user, params: { pid }, body: b 
   if (Array.isArray(b.required)) next.required = b.required.filter(x => typeof x === 'string').slice(0, 20)
   if (b.revalCooldownDays !== undefined) next.revalCooldownDays = num(b.revalCooldownDays, 0, 365, 0)
   if (b.slaWarnDays !== undefined) next.slaWarnDays = num(b.slaWarnDays, 0, 90, 2)
-  if (b.maxFileSizeMb !== undefined) next.maxFileSizeMb = num(b.maxFileSizeMb, 0, 25, 2)
+  if (b.maxFileSizeMb !== undefined) next.maxFileSizeMb = num(b.maxFileSizeMb, 0, 25, 25)
+  if (b.storageQuotaMb !== undefined) next.storageQuotaMb = Math.round(num(b.storageQuotaMb, 0, 10240, 0))
   if (b.maxFilesPerReport !== undefined) next.maxFilesPerReport = Math.round(num(b.maxFilesPerReport, 0, 50, 10))
   if (b.retentionDays !== undefined) next.retentionDays = Math.round(num(b.retentionDays, 0, 3650, 0))
   if (b.staleFixedWarnDays !== undefined) next.staleFixedWarnDays = Math.round(num(b.staleFixedWarnDays, 0, 365, 0))
@@ -2534,7 +2632,10 @@ async function runRetention(reports, rules) {
         const cutoff = nowMs - closedDays * 864e5
         const doomed = byProject[pid].filter(r => r.status === 'Closed' && r.closed_at && new Date(r.closed_at).getTime() < cutoff).slice(0, 200)
         for (const r of doomed) {
+          const gone = await q(T('files').select('id,storage_path').eq('report_id', r.id)).catch(() => [])
           await q(T('files').delete().eq('report_id', r.id)).catch(() => { })
+          const paths = (gone || []).map(x => x.storage_path).filter(Boolean)
+          if (paths.length) await supabaseAdmin.storage.from(ATTACHMENT_BUCKET).remove(paths).catch(() => { })
           await q(T('comments').delete().eq('report_id', r.id)).catch(() => { })
           await q(T('report_history').delete().eq('report_id', r.id)).catch(() => { })
           await q(T('report_watchers').delete().eq('report_id', r.id)).catch(() => { })
@@ -2657,6 +2758,14 @@ on('GET', '/api/state', async ({ user, profile }) => {
     notifications: notifications.map(n => ({ id: n.id, userId: n.user_id, text: n.text, reportId: n.report_id, kind: n.kind, read: n.read, at: n.created_at })),
     watchedIds: (watchedRows || []).map(w => w.report_id),
     watchedProjectIds: (watchedProjRows || []).map(w => w.project_id),
+    storage: {
+      byProject: Object.fromEntries(pids.map(pid => [pid, {
+        bytes: files.filter(f => reports.some(r => r.id === f.report_id && r.project_id === pid)).reduce((n, f) => n + Number(f.size || 0), 0),
+        quotaMb: Number(rules[pid]?.storageQuotaMb) > 0 ? Number(rules[pid].storageQuotaMb) : 0,
+        maxFileSizeMb: Number(rules[pid]?.maxFileSizeMb) > 0 ? Number(rules[pid].maxFileSizeMb) : 25,
+      }])),
+      totalBytes: files.reduce((n, f) => n + Number(f.size || 0), 0),
+    },
     organizations: (orgRows || [])
       .filter(o => o.created_by === user.id || pids.some(pid => (projects || []).some(p => p.id === pid && p.org_id === o.id)))
       .map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.created_by })),

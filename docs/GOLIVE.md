@@ -16,11 +16,14 @@ a real account is listed here as manual steps.
    `0006_webhook_signing_secret.sql`, `0007_indexes.sql`,
    `0008_feature_tables.sql`, `0009_columns.sql`,
    `0010_go_live_columns.sql`, `0011_account_activity.sql`,
-   `0012_rls_lockdown.sql`.
+   `0012_rls_lockdown.sql`, `0013_file_storage.sql`.
    The app degrades gracefully without 0007-0011, but 0012 (RLS lockdown on
    the tables added after the original grant loop) should always be applied:
    without it the browser publishable key can reach those tables through
-   PostgREST.
+   PostgREST. 0013 creates the private `attachments` Storage bucket and makes
+   `files.b64` optional, so uploads up to 25 MB go straight from the browser
+   to Storage instead of through the API. Without 0013, attachments over about
+   3 MB cannot be uploaded (the API request ceiling is the limit).
 2. **Environment**: `.env` filled from `.env.example`, including a long
    `MITIGO_ENCRYPTION_KEY` (`openssl rand -hex 32`) backed up offline.
    Optional blocks worth setting before go-live:

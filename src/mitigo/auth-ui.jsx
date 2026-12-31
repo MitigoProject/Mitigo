@@ -55,6 +55,13 @@ const Mark = ({ id }) => {
       </svg>
     )
   }
+  if (id === 'github') {
+    return (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 .297c-6.63 0-12 5.373-12 12 0 5.303 3.438 9.8 8.205 11.385.6.113.82-.258.82-.577 0-.285-.01-1.04-.015-2.04-3.338.724-4.042-1.61-4.042-1.61C4.422 18.07 3.633 17.7 3.633 17.7c-1.087-.744.084-.729.084-.729 1.205.084 1.838 1.236 1.838 1.236 1.07 1.835 2.809 1.305 3.495.998.108-.776.417-1.305.76-1.605-2.665-.3-5.466-1.332-5.466-5.93 0-1.31.465-2.38 1.235-3.22-.135-.303-.54-1.523.105-3.176 0 0 1.005-.322 3.3 1.23.96-.267 1.98-.399 3-.405 1.02.006 2.04.138 3 .405 2.28-1.552 3.285-1.23 3.285-1.23.645 1.653.24 2.873.12 3.176.765.84 1.23 1.91 1.23 3.22 0 4.61-2.805 5.625-5.475 5.92.42.36.81 1.096.81 2.22 0 1.606-.015 2.896-.015 3.286 0 .315.21.69.825.57C20.565 22.092 24 17.592 24 12.297c0-6.627-5.373-12-12-12" />
+      </svg>
+    )
+  }
   // No brand logos for the long tail: a small letter badge keeps the button
   // recognisable without shipping trademarked artwork we cannot verify.
   const letter = MARK_LETTER[id] ?? '?'
@@ -168,6 +175,10 @@ export function LoginPage({ next }) {
   const [providers, setProviders] = useState([])
   const [codeFlow, setCodeFlow] = useState(false)
   const guestAccounts = ctx.ready && !ctx.user ? ctx.guestAccounts() : []
+  // Name the providers the login page recommends most: Google and GitHub when
+  // they are switched on, otherwise whatever OAuth providers are enabled.
+  const recommended = providers.map(p => p.name).filter(n => ['Google', 'GitHub'].includes(n))
+  const hintNames = recommended.length ? recommended : providers.slice(0, 2).map(p => p.name)
 
   useEffect(() => {
     let alive = true
@@ -257,9 +268,15 @@ export function LoginPage({ next }) {
         {step === 'start' ? (
           <>
             {providers.length > 0 && (
-              <div style={{ display: 'grid', gap: 8, marginBottom: 16 }}>
-                {providers.map(p => <ProviderButton key={p.id} provider={p} onError={setErr} />)}
-              </div>
+              <>
+                <div className="auth-reco">
+                  <span className="dot" aria-hidden="true" />
+                  <span><b>Recommended:</b> sign in with {hintNames.join(' or ')} - faster, and your work follows you to any device.</span>
+                </div>
+                <div style={{ display: 'grid', gap: 8, marginBottom: 16 }}>
+                  {providers.map(p => <ProviderButton key={p.id} provider={p} onError={setErr} />)}
+                </div>
+              </>
             )}
             <form onSubmit={codeFlow ? sendCode : (e) => { e.preventDefault(); sendLink() }}>
               <F label="Email" type="email" value={email} onChange={setEmail} placeholder="you@company.com" />
@@ -275,36 +292,39 @@ export function LoginPage({ next }) {
               )}
             </form>
             <div style={{ borderTop: '1px solid var(--line)', marginTop: 18, paddingTop: 16 }}>
-              <p className="m" style={{ fontSize: 13, marginBottom: 10 }}>
-                <b style={{ color: 'var(--txt)' }}>No account? Continue as guest.</b>{' '}
-                A guest workspace is stored entirely in this browser's local storage - projects, reports,
-                files and settings never leave this device. You get a guest ID to resume with.
-              </p>
-              {!!guestAccounts.length && (
-                <div style={{ marginBottom: 14 }}>
-                  <p className="m" style={{ fontSize: 12.5, marginBottom: 8 }}>
-                    <b style={{ color: 'var(--txt)' }}>Guest accounts in this browser</b> - pick one to switch. Several guest accounts can share a project and invite each other.
-                  </p>
-                  {guestAccounts.map(g => (
-                    <div key={g.id} className="row" style={{ justifyContent: 'space-between', border: '1px solid var(--line)', borderRadius: 10, padding: '6px 10px', marginBottom: 6 }}>
-                      <span style={{ fontSize: 13 }}>{g.name || 'Guest'} <span className="m" style={{ fontSize: 12 }}>{g.id}</span></span>
-                      <Btn onClick={async () => { setGuestBusy(true); try { await ctx.guestSwitch(g.id) } catch (e) { setErr(e?.message || 'Could not switch guest account') } finally { setGuestBusy(false) } }}>Use this</Btn>
-                    </div>
-                  ))}
+              <div className="guest-box">
+                <h3>Just looking around?</h3>
+                <p>A guest workspace lives only in this browser - nothing is uploaded.</p>
+                <div className="guest-meta">
+                  <span>{GUEST_LIMITS.maxProjects} projects</span>
+                  <span>{GUEST_LIMITS.maxReports} reports</span>
+                  <span>{GUEST_LIMITS.maxStoragePerProjectMb} MB per project</span>
+                  <span>{guestAccounts.length}/{GUEST_LIMITS.maxGuestAccounts} guest accounts used</span>
                 </div>
-              )}
-              <F label="Guest display name (optional)" value={guestName} onChange={setGuestName} placeholder="Guest" />
-              <button type="button" disabled={guestBusy} style={{ width: '100%', marginBottom: 14 }} onClick={startGuest}>
-                {guestBusy ? 'Creating guest workspace…' : guestAccounts.length ? 'Add another guest account' : 'Continue as guest'}
-              </button>
-              <F label="Resume with a guest ID" value={guestIdInput} onChange={setGuestIdInput} placeholder="GUEST-AB12CD" />
-              <button type="button" disabled={guestBusy || !guestIdInput.trim()} style={{ width: '100%' }} onClick={resumeGuest}>
-                Resume guest workspace
-              </button>
-              <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-                Your new guest ID is shown right after sign-up. Keep it safe: it is the only key to this workspace in this browser.
-                Guest workspaces are limited to {GUEST_LIMITS.maxProjects} projects and {GUEST_LIMITS.maxReports} reports - create a free account for unlimited work.
-              </p>
+                {!!guestAccounts.length && (
+                  <div style={{ marginBottom: 12 }}>
+                    {guestAccounts.map(g => (
+                      <div key={g.id} className="guest-acct">
+                        <span style={{ fontSize: 13 }}>{g.name || 'Guest'} <code>{g.id}</code></span>
+                        <Btn onClick={async () => { setGuestBusy(true); try { await ctx.guestSwitch(g.id) } catch (e) { setErr(e?.message || 'Could not switch guest account') } finally { setGuestBusy(false) } }}>Use this</Btn>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <F label="Guest display name (optional)" value={guestName} onChange={setGuestName} placeholder="Guest" />
+                <button type="button" disabled={guestBusy || guestAccounts.length >= GUEST_LIMITS.maxGuestAccounts} style={{ width: '100%', marginBottom: 14 }} onClick={startGuest}>
+                  {guestBusy ? 'Creating guest workspace…'
+                    : guestAccounts.length >= GUEST_LIMITS.maxGuestAccounts ? `Guest account limit reached (${GUEST_LIMITS.maxGuestAccounts})`
+                    : guestAccounts.length ? 'Add another guest account' : 'Continue as guest'}
+                </button>
+                <F label="Resume with a guest ID" value={guestIdInput} onChange={setGuestIdInput} placeholder="GUEST-AB12CD" />
+                <button type="button" disabled={guestBusy || !guestIdInput.trim()} style={{ width: '100%' }} onClick={resumeGuest}>
+                  Resume guest workspace
+                </button>
+                <p style={{ marginTop: 8, fontSize: 12 }}>
+                  Keep your guest ID safe - it is the only key to this workspace. Sign in for unlimited projects and storage.
+                </p>
+              </div>
             </div>
           </>
         ) : step === 'link' ? (
