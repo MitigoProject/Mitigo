@@ -50,3 +50,31 @@ describe("firebase SPA security headers", () => {
     }
   });
 });
+
+// The CSP is declared in four places (the runtime server, the two Nitro builds
+// and the static hosts). They must all say the same thing: a policy that
+// drifts lets one deploy be stricter than another and hides a regression.
+describe("CSP consistency across deploy targets", () => {
+  it("vite.config.ts, firebase.json and firebase-app/nginx.conf carry the same CSP", async () => {
+    const vite = await readFile(resolve(ROOT, "vite.config.ts"), "utf8");
+    const m = vite.match(/const CSP_HEADER =\s*((?:\s*"[^"]*"\s*\+?)+);/);
+    expect(m, "CSP_HEADER in vite.config.ts").toBeTruthy();
+    const viteCsp = [...m![1].matchAll(/"([^"]*)"/g)].map((x) => x[1]).join("");
+
+    const cfg = JSON.parse(await readFile(resolve(ROOT, "firebase.json"), "utf8"));
+    const catchAll = cfg.hosting.headers.find((h: any) => h.source === "**");
+    const firebaseCsp = catchAll.headers.find((h: any) => h.key === "Content-Security-Policy")?.value as string;
+    expect(firebaseCsp).toBe(viteCsp);
+
+    const nginx = await readFile(resolve(ROOT, "firebase-app", "nginx.conf"), "utf8");
+    const nginxVals = new Set([...nginx.matchAll(/add_header Content-Security-Policy "([^"]+)" always;/g)].map((x) => x[1]));
+    expect([...nginxVals]).toEqual([viteCsp]);
+
+    // the docker Nitro build must match too
+    const docker = await readFile(resolve(ROOT, "vite.config.docker.ts"), "utf8");
+    const dm = docker.match(/const CSP_HEADER =\s*((?:\s*"[^"]*"\s*\+?)+);/);
+    expect(dm, "CSP_HEADER in vite.config.docker.ts").toBeTruthy();
+    const dockerCsp = [...dm![1].matchAll(/"([^"]*)"/g)].map((x) => x[1]).join("");
+    expect(dockerCsp).toBe(viteCsp);
+  });
+});

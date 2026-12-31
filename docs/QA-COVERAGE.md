@@ -8,7 +8,7 @@ when the behaviour regresses.
 ## Run everything
 
 ```bash
-npm test            # vitest: 40 files, 252 assertions
+npm test            # vitest: 40 files, 260 assertions
 npm run qa:guest    # 51 checks - single guest account flows
 npm run qa:collab   # 57 checks - two accounts, invitations, roles
 npm run qa:security # 12 checks - two-account isolation, invites, sessions
@@ -97,6 +97,10 @@ test asserts that enforcement matches the declared matrix:
 | The docker nginx SPA sends the same headers as Firebase Hosting | `src/test/nginx-headers.test.ts` |
 | CSP on both the main app and the Firebase SPA | `src/test/security-headers.test.ts`, `src/test/nginx-headers.test.ts` |
 | Encryption at rest for asset credentials / backup secrets | `src/test/crypto.test.ts` |
+| Every GitHub Action declares a least-privilege `permissions` block, no `write-all`, no `pull_request_target` | `src/test/config-coverage.test.ts` |
+| Root tooling configs (`vite`, `drizzle`, `vitest`) read only documented env vars | `src/test/config-coverage.test.ts` |
+| CSP is identical across the runtime server, both Nitro builds, firebase.json and nginx | `src/test/nginx-headers.test.ts` |
+| Firestore rules: profile docs are owner-only; the email directory refuses a list | `src/test/config-coverage.test.ts` |
 
 ## The build is clean and low-cost
 
@@ -117,6 +121,9 @@ test asserts that enforcement matches the declared matrix:
 | Optional mail/passkey env vars absent from the go-live checklist | Documented in `docs/GOLIVE.md` | `config-coverage.test.ts` |
 | `/api/state` returned every announcement row, leaking a project notice to another tenant (server + guest) | Scope to the caller's projects | `api-endpoint-sweep.test.ts`, `qa-security.mjs` |
 | Announcement `limit(20)` ran before the project filter, so other tenants' posts could crowd out your own | Fetch a wider pool then filter + slice | `api-endpoint-sweep.test.ts` |
+| Firestore `users/{uid}` allowed any signed-in user to list every account's email | Owner-only read; add an `emailDirectory/{email}` exact-match lookup with `list: false` | `config-coverage.test.ts` |
+| `firebase-deploy.yml` had no `permissions:` block (inherits read-write repo default) | `permissions: contents: read` | `config-coverage.test.ts` |
+| `drizzle.config.ts` read `DATABASE_URL` that `.env.example` never mentioned | Documented under optional config | `config-coverage.test.ts` |
 | `qa-security.mjs` was not wired into `package.json` | Added `qa:security` and into the `qa` chain | `package.json` |
 
 ## What a test can and cannot cover
