@@ -209,3 +209,40 @@ describe("database RLS lockdown", () => {
     expect(sql).toContain("revoke all on public.%I from anon, authenticated");
   });
 });
+
+// The generated schema is pasted into the Supabase SQL editor, including into a
+// project that may already have some of the objects (that is exactly how the
+// first run failed: `relation "profiles" already exists`). Every DDL statement
+// must therefore be re-runnable.
+describe("generated schema is re-runnable", () => {
+  it("every create is idempotent (if not exists / or replace / drop-then-create)", async () => {
+    const sql = await readFile(resolve(ROOT, "supabase", "schema.sql"), "utf8");
+    const lines = sql.split("\n");
+    const bad: string[] = [];
+    lines.forEach((line, i) => {
+      const l = line.trim().toLowerCase();
+      if (/^create table public\./i.test(l)) bad.push(`line ${i + 1}: create table without if not exists`);
+      if (/^create (unique )?index (?!if not exists)/i.test(l)) bad.push(`line ${i + 1}: create index without if not exists`);
+      if (/^create function public\./i.test(l)) bad.push(`line ${i + 1}: create function without or replace`);
+      if (/^create (unique )?index on /i.test(l)) bad.push(`line ${i + 1}: unnamed index`);
+      // a trigger or policy must be preceded by its drop-if-exists (or wrapped)
+      if (/^create trigger /i.test(l)) {
+        const prev = lines.slice(Math.max(0, i - 2), i).join("\n").toLowerCase();
+        if (!/drop trigger if exists/.test(prev)) bad.push(`line ${i + 1}: create trigger without a preceding drop`);
+      }
+      if (/^create policy /i.test(l)) {
+        const prev = lines.slice(Math.max(0, i - 3), i).join("\n").toLowerCase();
+        if (!/drop policy if exists/.test(prev)) bad.push(`line ${i + 1}: create policy without a preceding drop`);
+      }
+      if (/^create table [a-z]/i.test(l) && !/if not exists/.test(l)) bad.push(`line ${i + 1}: create table without if not exists`);
+    });
+    expect(bad).toEqual([]);
+  });
+
+  it("ends with a verification block that fails loudly on missing RLS", async () => {
+    const sql = await readFile(resolve(ROOT, "supabase", "schema.sql"), "utf8");
+    expect(sql).toContain("Mitigo schema verification failed");
+    expect(sql).toContain("pg_class");
+    expect(sql).toContain("relrowsecurity");
+  });
+});
