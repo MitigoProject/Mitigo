@@ -26,39 +26,43 @@ export function passphraseStrength(passphrase) {
   }
 }
 
-// Cache keyed on the derived input, not the secret: an HMAC of the passphrase
-// plus the salt, so the cache never holds the passphrase itself. The HMAC key
-// is random per process and never persisted, so this lookup digest is useless
-// outside this process and cannot be precomputed or reused as a password hash.
-const keyCache = new Map() // cacheKey -> { key, at }
-const CACHE_PEPPER = crypto.randomBytes(32)
-const keyCacheKey = (passphrase, salt) =>
-  crypto.createHmac('sha256', CACHE_PEPPER).update(String(passphrase)).digest('base64') + ':' + salt.toString('base64')
+// Keyed by the passphrase (already resident in process.env for the life of the
+// process) and then by the salt - no digest of the secret is kept anywhere, and
+// nothing is written to disk. Each entry is the scrypt-derived key for one
+// (passphrase, salt) pair, which is fixed, so it is derived once and reused.
+const keyCaches = new Map() // passphrase -> Map(saltKey -> { key, at })
+const passphraseCache = (passphrase) => {
+  const k = String(passphrase)
+  let m = keyCaches.get(k)
+  if (!m) { m = new Map(); keyCaches.set(k, m) }
+  return m
+}
 
-function remember(cacheKey, key) {
+function remember(cache, saltKey, key) {
   // Re-insert so the Map's iteration order stays LRU (oldest first).
-  keyCache.delete(cacheKey)
-  keyCache.set(cacheKey, { key, at: Date.now() })
-  while (keyCache.size > KEY_CACHE_MAX) {
-    const oldest = keyCache.keys().next().value
-    keyCache.delete(oldest)
+  cache.delete(saltKey)
+  cache.set(saltKey, { key, at: Date.now() })
+  while (cache.size > KEY_CACHE_MAX) {
+    const oldest = cache.keys().next().value
+    cache.delete(oldest)
   }
 }
 
-function lookup(cacheKey) {
-  const hit = keyCache.get(cacheKey)
+function lookup(cache, saltKey) {
+  const hit = cache.get(saltKey)
   if (!hit) return null
-  if (Date.now() - hit.at > KEY_CACHE_TTL_MS) { keyCache.delete(cacheKey); return null }
-  remember(cacheKey, hit.key)
+  if (Date.now() - hit.at > KEY_CACHE_TTL_MS) { cache.delete(saltKey); return null }
+  remember(cache, saltKey, hit.key)
   return hit.key
 }
 
 function deriveKeyV2(passphrase, salt) {
-  const k = keyCacheKey(passphrase, salt)
-  const hit = lookup(k)
+  const cache = passphraseCache(passphrase)
+  const saltKey = salt.toString('base64')
+  const hit = lookup(cache, saltKey)
   if (hit) return hit
   const key = crypto.scryptSync(String(passphrase), salt, 32, SCRYPT_PARAMS)
-  remember(k, key)
+  remember(cache, saltKey, key)
   return key
 }
 
@@ -66,13 +70,14 @@ function deriveKeyV2(passphrase, salt) {
 // the libuv thread pool, so one document's assets do not block the event loop
 // for every other request in the same instance.
 function deriveKeyV2Async(passphrase, salt) {
-  const k = keyCacheKey(passphrase, salt)
-  const hit = lookup(k)
+  const cache = passphraseCache(passphrase)
+  const saltKey = salt.toString('base64')
+  const hit = lookup(cache, saltKey)
   if (hit) return Promise.resolve(hit)
   return new Promise((resolve, reject) => {
     crypto.scrypt(String(passphrase), salt, 32, SCRYPT_PARAMS, (err, key) => {
       if (err) return reject(err)
-      remember(k, key)
+      remember(cache, saltKey, key)
       resolve(key)
     })
   })
