@@ -1,19 +1,7 @@
 import crypto from 'node:crypto'
 
-// scrypt is deliberately expensive (N=32768 ~ 90-100 ms of a single CPU core).
-// It is a *key derivation* cost, not a per-value cost: the key for a given
-// (passphrase, salt) is fixed, so the same value is derived again on every
-// page load. Deriving it once and caching it turns /api/state from seconds
-// (one derive per asset credential note) into milliseconds.
 const SCRYPT_PARAMS = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }
 const V2_PREFIX = 'v2.'
-// A derived key is stable for the life of the process, so the cache is bounded
-// by *time* as well as by count: a workspace with more encrypted assets than
-// KEY_CACHE_MAX still pays the derivation cost once per TTL window instead of
-// once per request. Both bounds are generous because the entries are 32-byte
-// strings (no secret is ever stored - only sha256(passphrase)+salt).
-const KEY_CACHE_MAX = 4096
-const KEY_CACHE_TTL_MS = 10 * 60 * 1000
 
 export function passphraseStrength(passphrase) {
   const p = String(passphrase || '')
@@ -26,12 +14,34 @@ export function passphraseStrength(passphrase) {
   }
 }
 
+function deriveKeyV2(passphrase, salt) {
+  return cachedOrDerive(passphrase, salt)
+}
+
+function legacyKey(passphrase) {
+  return crypto.createHash('sha256').update(String(passphrase)).digest()
+}
+
+// scrypt is deliberately expensive (N=32768 ~ 90-100 ms of a single CPU core).
+// It is a *key derivation* cost, not a per-value cost: the key for a given
+// (passphrase, salt) is fixed, so the same value was derived again on every
+// page load. Deriving it once and caching it turns /api/state from seconds
+// (one derive per asset credential note) into milliseconds.
+//
+// A derived key is stable for the life of the process, so the cache is bounded
+// by *time* as well as by count: a workspace with more encrypted assets than
+// KEY_CACHE_MAX still pays the derivation once per TTL window instead of once
+// per request.
+//
 // Keyed by the passphrase (already resident in process.env for the life of the
 // process) and then by the salt - no digest of the secret is kept anywhere, and
 // nothing is written to disk. Each entry is the scrypt-derived key for one
-// (passphrase, salt) pair, which is fixed, so it is derived once and reused.
+// (passphrase, salt) pair.
+const KEY_CACHE_MAX = 4096
+const KEY_CACHE_TTL_MS = 10 * 60 * 1000
 const keyCaches = new Map() // passphrase -> Map(saltKey -> { key, at })
-const passphraseCache = (passphrase) => {
+
+function passphraseCache(passphrase) {
   const k = String(passphrase)
   let m = keyCaches.get(k)
   if (!m) { m = new Map(); keyCaches.set(k, m) }
@@ -56,7 +66,7 @@ function lookup(cache, saltKey) {
   return hit.key
 }
 
-function deriveKeyV2(passphrase, salt) {
+function cachedOrDerive(passphrase, salt) {
   const cache = passphraseCache(passphrase)
   const saltKey = salt.toString('base64')
   const hit = lookup(cache, saltKey)
@@ -81,14 +91,6 @@ function deriveKeyV2Async(passphrase, salt) {
       resolve(key)
     })
   })
-}
-
-// Legacy (pre-v2) key derivation. This is deliberately SHA-256 because the
-// old ciphertext rows in the database were encrypted under exactly this key
-// and must still open; changing it would strand data that cannot be re-derived.
-// It is decrypt-only: everything written today goes through scrypt (deriveKeyV2).
-function legacyKey(passphrase) {
-  return crypto.createHash('sha256').update(String(passphrase)).digest()
 }
 
 export function encryptText(text, passphrase) {
