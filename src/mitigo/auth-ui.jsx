@@ -43,6 +43,12 @@ const Mark = ({ id }) => (
   </svg>
 )
 export const PROVIDERS = [{ id: 'google', identity: 'google', name: 'Google' }, { id: 'microsoft', identity: 'azure', name: 'Microsoft' }]
+// Email sign-in has two shapes. Magic links work on every project. A 6-digit
+// code only arrives when the Supabase templates include {{ .Token }}, which
+// needs custom SMTP on Free-plan projects created after 2026-06-03 - so the
+// code button stays hidden until the API reports codeFlow: true
+// (MITIGO_AUTH_CODE_FLOW=1 after SMTP + templates are set up).
+export const codeFlowEnabled = (status) => status?.codeFlow === true
 
 // Ask the Supabase project which providers are switched on. A provider that
 // is off answers "provider is not enabled" only after the user clicks, so the
@@ -107,11 +113,16 @@ export function LoginPage({ next }) {
   const [guestIdInput, setGuestIdInput] = useState('')
   const [guestBusy, setGuestBusy] = useState(false)
   const [providers, setProviders] = useState([])
+  const [codeFlow, setCodeFlow] = useState(false)
   const guestAccounts = ctx.ready && !ctx.user ? ctx.guestAccounts() : []
 
   useEffect(() => {
     let alive = true
-    fetchAuthProviders().then(st => { if (alive) setProviders(enabledProviders(st)) })
+    fetchAuthProviders().then(st => {
+      if (!alive) return
+      setProviders(enabledProviders(st))
+      setCodeFlow(codeFlowEnabled(st))
+    })
     return () => { alive = false }
   }, [])
 
@@ -197,12 +208,18 @@ export function LoginPage({ next }) {
                 {providers.map(p => <ProviderButton key={p.id} provider={p} onError={setErr} />)}
               </div>
             )}
-            <form onSubmit={sendCode}>
+            <form onSubmit={codeFlow ? sendCode : (e) => { e.preventDefault(); sendLink() }}>
               <F label="Email" type="email" value={email} onChange={setEmail} placeholder="you@company.com" />
-              <button className="pri" type="submit" disabled={busy} style={{ width: '100%' }}>{busy ? 'Sending…' : 'Email me a code'}</button>
-              <button type="button" disabled={busy} onClick={sendLink} style={{ width: '100%', marginTop: 8 }}>
-                Email me a sign-in link instead
-              </button>
+              {codeFlow ? (
+                <>
+                  <button className="pri" type="submit" disabled={busy} style={{ width: '100%' }}>{busy ? 'Sending…' : 'Email me a code'}</button>
+                  <button type="button" disabled={busy} onClick={sendLink} style={{ width: '100%', marginTop: 8 }}>
+                    Email me a sign-in link instead
+                  </button>
+                </>
+              ) : (
+                <button className="pri" type="submit" disabled={busy} style={{ width: '100%' }}>{busy ? 'Sending…' : 'Email me a sign-in link'}</button>
+              )}
             </form>
             <div style={{ borderTop: '1px solid var(--line)', marginTop: 18, paddingTop: 16 }}>
               <p className="m" style={{ fontSize: 13, marginBottom: 10 }}>
@@ -242,11 +259,11 @@ export function LoginPage({ next }) {
             <p className="m" style={{ marginBottom: 12 }}>We emailed a sign-in link to <b style={{ color: 'var(--txt)' }}>{email}</b>. Click it on this device to finish signing in - it expires in an hour.</p>
             <div className="row">
               <button type="button" disabled={wait > 0 || busy} onClick={sendLink}>{wait > 0 ? `Resend in ${wait}s` : 'Resend link'}</button>
-              <button type="button" disabled={busy} onClick={sendCode}>Use a code instead</button>
+              {codeFlow && <button type="button" disabled={busy} onClick={sendCode}>Use a code instead</button>}
               <button type="button" onClick={() => { setStep('start'); setErr('') }}>Change email</button>
             </div>
           </div>
-        ) : (
+        ) : codeFlow ? (
           <form onSubmit={verify}>
             <p className="m" style={{ marginBottom: 12 }}>We emailed a code to <b style={{ color: 'var(--txt)' }}>{email}</b>.</p>
             <label>
