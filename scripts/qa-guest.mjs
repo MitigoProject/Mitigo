@@ -24,7 +24,10 @@ const run = async (name, fn, opts = {}) => {
   try {
     const out = await fn();
     results.push({ name, ok: true, info: out === undefined ? "" : String(out).slice(0, 120) });
-    console.log(`PASS  ${name}${out !== undefined ? "  -> " + String(out).slice(0, 120) : ""}`);
+    // Never echo returned credentials to stdout: some checks return an API key.
+    const safe =
+      out === undefined ? "" : String(out).replace(/mtg_[A-Za-z0-9_\-]{8,}/g, "mtg_[redacted]");
+    console.log(`PASS  ${name}${out !== undefined ? "  -> " + safe.slice(0, 120) : ""}`);
     return out;
   } catch (e) {
     const env = /fetch|network|ENOTFOUND|ECONN|example\.com|getaddrinfo/i.test(e.message || "");

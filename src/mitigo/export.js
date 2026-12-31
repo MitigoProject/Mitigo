@@ -498,7 +498,9 @@ ${blocks(b)
 </body></html>`;
 
 const mdText = (v) => clean(v).replace(/</g, "&lt;");
-const mdCell = (v) => mdText(v).replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
+// Backslashes first: a cell containing "\\|" must not escape the pipe we add,
+// and a trailing backslash must not escape the closing pipe of the cell.
+const mdCell = (v) => mdText(v).replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(/\r?\n/g, " ");
 const toMd = (b) =>
   blocks(b)
     .map((x) => {

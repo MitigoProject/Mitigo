@@ -18,8 +18,13 @@ function deriveKeyV2(passphrase, salt) {
   return cachedOrDerive(passphrase, salt);
 }
 
+// Legacy (pre-v2) ciphertexts were sealed with this plain SHA-256 derivation.
+// It exists ONLY to decrypt rows written by older versions; every new value is
+// sealed with scrypt (deriveKeyV2). Do not use this for new key material.
 function legacyKey(passphrase) {
-  return crypto.createHash("sha256").update(String(passphrase)).digest();
+  const h = crypto.createHash("sha256");
+  h.update(String(passphrase));
+  return h.digest();
 }
 
 // scrypt is deliberately expensive (N=32768 ~ 90-100 ms of a single CPU core).

@@ -147,19 +147,26 @@ export function parseFindingsCsv(text) {
   return out;
 }
 
-const stripTags = (s) =>
-  String(s || "")
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
+// Entities are decoded FIRST and the text is never re-scanned as HTML: a
+// literal "&lt;script&gt;" in an imported file becomes the plain text
+// "<script>", not a tag that the later regexes would strip. Script and style
+// bodies are removed before other tags, and a stray closing tag with
+// whitespace or attributes (<\/script >) is matched too.
+const stripTags = (s) => {
+  const decoded = String(s || "")
     .replace(/&nbsp;/gi, " ")
     .replace(/&amp;/gi, "&")
     .replace(/&lt;/gi, "<")
     .replace(/&gt;/gi, ">")
     .replace(/&quot;/gi, '"')
-    .replace(/&#39;/g, "'")
+    .replace(/&#39;/g, "'");
+  return decoded
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, " ")
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
     .replace(/\s+/g, " ")
     .trim();
+};
 
 const pickTag = (block, tag) => {
   const m = new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, "i").exec(block);
