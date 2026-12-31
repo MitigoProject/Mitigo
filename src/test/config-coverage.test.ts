@@ -27,10 +27,19 @@ async function walk(dir: string, out: string[] = []): Promise<string[]> {
 /** Every env var referenced as process.env.X or process.env['X'] or import.meta.env.X. */
 async function envVarsRead(): Promise<Set<string>> {
   const found = new Set<string>();
-  // Only the application's own code: scripts/ has CLI convenience vars
+  // The application's own code plus root-level tooling configs (vite, drizzle,
+  // tailwind, eslint): these are where an operator looks, so an env var read
+  // there must be documented too. scripts/ has CLI convenience vars
   // (MITIGO_BASE_URL, MITIGO_SESSION_TOKEN) passed on the command line, which
   // are not deployment configuration.
   const files = await walk(resolve(ROOT, "src"));
+  for (const name of ["vite.config.ts", "vite.config.docker.ts", "drizzle.config.ts", "vitest.config.ts"]) {
+    try {
+      files.push(resolve(ROOT, name));
+    } catch {
+      // ignore missing optional configs
+    }
+  }
   for (const f of files) {
     const text = await readFile(f, "utf8");
     for (const m of text.matchAll(/(?:process\.env|import\.meta\.env)\.([A-Z_][A-Z0-9_]*)/g)) {
@@ -73,5 +82,33 @@ describe("configuration coverage", () => {
   it("the server reads no secret from import.meta.env (build-time, public)", async () => {
     const server = await readFile(resolve(ROOT, "src/mitigo/api.server.js"), "utf8");
     expect(server).not.toMatch(/import\.meta\.env/);
+  });
+});
+
+// Every GitHub Actions workflow must declare a least-privilege `permissions`
+// block. A workflow without one inherits the repository default, which can be
+// read-write for all scopes - so a compromised action would get write access
+// to the whole repo. A workflow that needs to write declares it explicitly.
+describe("workflow permissions", () => {
+  it("every workflow declares an explicit permissions block", async () => {
+    const dir = resolve(ROOT, ".github", "workflows");
+    const files = (await readdir(dir)).filter((f) => f.endsWith(".yml") || f.endsWith(".yaml"));
+    expect(files.length).toBeGreaterThan(0);
+    const missing: string[] = [];
+    for (const f of files) {
+      const text = await readFile(resolve(dir, f), "utf8");
+      if (!/^\s*permissions:/m.test(text)) missing.push(f);
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("no workflow grants write-all or uses pull_request_target", async () => {
+    const dir = resolve(ROOT, ".github", "workflows");
+    const files = (await readdir(dir)).filter((f) => f.endsWith(".yml") || f.endsWith(".yaml"));
+    for (const f of files) {
+      const text = await readFile(resolve(dir, f), "utf8");
+      expect(text, `${f}: write-all`).not.toMatch(/permissions:\s*write-all/);
+      expect(text, `${f}: pull_request_target`).not.toContain("pull_request_target");
+    }
   });
 });
