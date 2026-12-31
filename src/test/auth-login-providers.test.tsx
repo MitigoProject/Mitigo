@@ -99,6 +99,49 @@ describe('login page only offers sign-in methods the project enables', () => {
     expect(screen.queryByRole('button', { name: /Continue with Discord/ })).toBeNull()
   })
 
+  it('renders a real GitHub logo (SVG), not a letter badge', async () => {
+    stubProviders({ email: true, oauth: ['github'], passkeys: false })
+    renderLogin()
+    const btn = await waitFor(() => screen.getByRole('button', { name: /Continue with GitHub/ }))
+    const svg = btn.querySelector('svg')
+    expect(svg).toBeTruthy()
+    expect(btn.textContent).not.toMatch(/^G\s*Continue with GitHub$/)
+  })
+
+  it('recommends Google or GitHub above the provider buttons', async () => {
+    stubProviders({ email: true, oauth: ['google', 'github'], passkeys: false })
+    renderLogin()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Continue with GitHub/ })).toBeTruthy())
+    expect(document.querySelector('.auth-reco')?.textContent).toMatch(/Recommended:.*Google or GitHub/)
+  })
+
+  it('names only the recommended providers that are enabled', async () => {
+    stubProviders({ email: true, oauth: ['google'], passkeys: false })
+    renderLogin()
+    await waitFor(() => expect(screen.getByRole('button', { name: /Continue with Google/ })).toBeTruthy())
+    const hint = document.querySelector('.auth-reco')?.textContent || ''
+    expect(hint).toMatch(/Google/)
+    expect(hint).not.toMatch(/GitHub/)
+  })
+
+  it('shows the guest card with the 3-account cap and disables adding a fourth', async () => {
+    stubProviders({ email: true, oauth: ['google'], passkeys: false })
+    const { createGuestSession, clearGuestSession } = await import('../mitigo/guest.js')
+    createGuestSession('One'); createGuestSession('Two'); createGuestSession('Three')
+    clearGuestSession() // stay on the login page: the accounts exist, none is active
+    renderLogin()
+    await waitFor(() => expect(screen.getByText(/3\/3 guest accounts used/)).toBeTruthy())
+    const addBtn = screen.getByRole('button', { name: /Guest account limit reached \(3\)/ })
+    expect((addBtn as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('keeps the guest copy short: no long paragraph about where data lives', async () => {
+    stubProviders({ email: true, oauth: ['google'], passkeys: false })
+    renderLogin()
+    await waitFor(() => expect(screen.getByText(/Just looking around\?/)).toBeTruthy())
+    expect(screen.queryByText(/stored entirely in this browser's local storage - projects, reports/i)).toBeNull()
+  })
+
   it('falls back to the per-provider booleans when oauth is absent', async () => {
     stubProviders({ email: true, google: true, github: true, passkeys: false })
     renderLogin()
