@@ -102,7 +102,7 @@ const defaultRules = () => ({
   escalateOverdue: true, notifyStatus: true,
   approveBy: 'Project Manager', revalWho: 'Any member', revalCooldownDays: 2,
   slaWarn: true, slaWarnDays: 2,
-  maxFileSizeMb: 2, maxFilesPerReport: 10,
+  maxFileSizeMb: 25, maxFilesPerReport: 10, storageQuotaMb: 0,
   allowApiKeys: true, allowWebhooks: true,
   retentionDays: 0,
   
@@ -1638,14 +1638,33 @@ on('POST', '/api/reports/:ref/restore', async ({ user, params }) => {
 })
 
 
+// Per-project storage usage in bytes. Attachments are stored as base64 in
+// public.files, so the real DB cost is the encoded length, not `size`.
+const projectStorageBytes = async (pid) => {
+  const rows = await q(T('files').select('size').eq('project_id', pid)).catch(() => [])
+  return rows.reduce((n, f) => n + Number(f.size || 0), 0)
+}
+const storageUsage = async (pid) => {
+  const rules = await rulesFor(pid)
+  const usedMb = Math.round((await projectStorageBytes(pid)) / (1024 * 1024) * 100) / 100
+  const quotaMb = Number(rules.storageQuotaMb) > 0 ? Number(rules.storageQuotaMb) : 0
+  return { usedMb, quotaMb, pct: quotaMb ? Math.min(100, Math.round(usedMb / quotaMb * 100)) : 0 }
+}
+
 on('POST', '/api/reports/:ref/files', async ({ user, params, body: b }) => {
   const r = await loadReport(params.ref, user.id, 'comment')
   const rules = await rulesFor(r.project_id)
-  const maxMb = Number(rules.maxFileSizeMb) > 0 ? Number(rules.maxFileSizeMb) : 2
+  const maxMb = Number(rules.maxFileSizeMb) > 0 ? Number(rules.maxFileSizeMb) : 25
   const maxFiles = Number(rules.maxFilesPerReport) > 0 ? Number(rules.maxFilesPerReport) : 10
   const bytes = Buffer.from(String(b.b64 || '').replace(/^data:[^,]*,/, ''), 'base64')
   if (!bytes.length) fail(400, 'Empty file')
   if (bytes.length > maxMb * 1024 * 1024) fail(400, `Files must be under ${maxMb} MB (project setting)`)
+  const quotaMb = Number(rules.storageQuotaMb) > 0 ? Number(rules.storageQuotaMb) : 0
+  if (quotaMb) {
+    const used = await projectStorageBytes(r.project_id)
+    if (used + bytes.length > quotaMb * 1024 * 1024)
+      fail(400, `This project has ${quotaMb} MB of storage and ${(Math.max(0, quotaMb * 1024 * 1024 - used) / 1048576).toFixed(1)} MB is left. Raise the storage quota in Project settings or delete old files.`)
+  }
   if ((await q(T('files').select('id').eq('report_id', r.id))).length >= maxFiles) fail(400, `Max ${maxFiles} files per report (project setting)`)
   await q(T('files').insert({
     id: uid('f'), project_id: r.project_id, report_id: r.id, name: String(b.name || 'file').slice(0, 120),
@@ -1688,7 +1707,8 @@ on('PATCH', '/api/projects/:pid/rules', async ({ user, params: { pid }, body: b 
   if (Array.isArray(b.required)) next.required = b.required.filter(x => typeof x === 'string').slice(0, 20)
   if (b.revalCooldownDays !== undefined) next.revalCooldownDays = num(b.revalCooldownDays, 0, 365, 0)
   if (b.slaWarnDays !== undefined) next.slaWarnDays = num(b.slaWarnDays, 0, 90, 2)
-  if (b.maxFileSizeMb !== undefined) next.maxFileSizeMb = num(b.maxFileSizeMb, 0, 25, 2)
+  if (b.maxFileSizeMb !== undefined) next.maxFileSizeMb = num(b.maxFileSizeMb, 0, 25, 25)
+  if (b.storageQuotaMb !== undefined) next.storageQuotaMb = Math.round(num(b.storageQuotaMb, 0, 10240, 0))
   if (b.maxFilesPerReport !== undefined) next.maxFilesPerReport = Math.round(num(b.maxFilesPerReport, 0, 50, 10))
   if (b.retentionDays !== undefined) next.retentionDays = Math.round(num(b.retentionDays, 0, 3650, 0))
   if (b.staleFixedWarnDays !== undefined) next.staleFixedWarnDays = Math.round(num(b.staleFixedWarnDays, 0, 365, 0))
@@ -2657,6 +2677,14 @@ on('GET', '/api/state', async ({ user, profile }) => {
     notifications: notifications.map(n => ({ id: n.id, userId: n.user_id, text: n.text, reportId: n.report_id, kind: n.kind, read: n.read, at: n.created_at })),
     watchedIds: (watchedRows || []).map(w => w.report_id),
     watchedProjectIds: (watchedProjRows || []).map(w => w.project_id),
+    storage: {
+      byProject: Object.fromEntries(pids.map(pid => [pid, {
+        bytes: files.filter(f => reports.some(r => r.id === f.report_id && r.project_id === pid)).reduce((n, f) => n + Number(f.size || 0), 0),
+        quotaMb: Number(rules[pid]?.storageQuotaMb) > 0 ? Number(rules[pid].storageQuotaMb) : 0,
+        maxFileSizeMb: Number(rules[pid]?.maxFileSizeMb) > 0 ? Number(rules[pid].maxFileSizeMb) : 25,
+      }])),
+      totalBytes: files.reduce((n, f) => n + Number(f.size || 0), 0),
+    },
     organizations: (orgRows || [])
       .filter(o => o.created_by === user.id || pids.some(pid => (projects || []).some(p => p.id === pid && p.org_id === o.id)))
       .map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.created_by })),
