@@ -14,7 +14,7 @@ function matches(row: Row, filters: Array<(r: Row) => boolean>) {
 class Query implements PromiseLike<{ data: any; error: null }> {
   private filters: Array<(r: Row) => boolean> = [];
   private op: "select" | "insert" | "upsert" | "update" | "delete" = "select";
-  private single = false;
+  private singleRow = false;
   private maybe = false;
   private limitN: number | null = null;
   private rangeFrom = 0;
@@ -82,7 +82,7 @@ class Query implements PromiseLike<{ data: any; error: null }> {
     return this;
   }
   single() {
-    this.single = true;
+    this.singleRow = true;
     return this;
   }
   maybeSingle() {
@@ -177,9 +177,9 @@ class Query implements PromiseLike<{ data: any; error: null }> {
     onrejected?: ((r: any) => TResult2 | PromiseLike<TResult2>) | null,
   ): PromiseLike<TResult1 | TResult2> {
     let data: any = this.run();
-    if (this.single || this.maybe) {
+    if (this.singleRow || this.maybe) {
       data = data[0] ?? null;
-      if (this.single && data === null) {
+      if (this.singleRow && data === null) {
         return Promise.resolve({ data: null, error: { message: "no rows" } } as any).then(
           onfulfilled as any,
           onrejected as any,
