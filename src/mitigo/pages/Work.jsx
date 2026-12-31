@@ -297,14 +297,24 @@ function ReportsView({ param }) {
       }
     } catch {}
   }, [pid])
-  let rs = ctx.reportsIn(pid).filter(r => showTrash ? !!r.deletedAt : !r.deletedAt)
-  if (who === 'mine-assigned') rs = rs.filter(r => r.assigneeId === ctx.user?.id)
-  else if (who === 'mine-reported') rs = rs.filter(r => r.reporterId === ctx.user?.id)
-  else if (who) rs = rs.filter(r => r.assigneeId === who)
-  if (sev !== 'All severities') rs = rs.filter(r => r.severity === sev)
-  if (status !== 'All statuses') rs = rs.filter(r => r.status === status)
-  if (asset !== 'All assets') rs = rs.filter(r => ctx.assetName(r.assetId) === asset)
-  rs = [...rs].sort((a, b) => b.seq - a.seq)
+  // Filter + sort once per (data, filter) change instead of on every keystroke
+  // in the surrounding form - this list can be hundreds of findings.
+  const rs = useMemo(() => {
+    const wantAsset = asset !== 'All assets' ? asset : ''
+    const out = []
+    for (const r of ctx.reportsIn(pid)) {
+      if (showTrash ? !r.deletedAt : !!r.deletedAt) continue
+      if (who === 'mine-assigned' && r.assigneeId !== ctx.user?.id) continue
+      if (who === 'mine-reported' && r.reporterId !== ctx.user?.id) continue
+      if (who && who !== 'mine-assigned' && who !== 'mine-reported' && r.assigneeId !== who) continue
+      if (sev !== 'All severities' && r.severity !== sev) continue
+      if (status !== 'All statuses' && r.status !== status) continue
+      if (wantAsset && ctx.assetName(r.assetId) !== wantAsset) continue
+      out.push(r)
+    }
+    out.sort((a, b) => b.seq - a.seq)
+    return out
+  }, [ctx.reports, pid, showTrash, who, sev, status, asset, ctx.user?.id])
   const toggleSel = (id) => setSelected(s => s.includes(id) ? s.filter(x => x !== id) : [...s, id])
   const applyBulk = async () => {
     if (!selected.length || bulkBusy) return

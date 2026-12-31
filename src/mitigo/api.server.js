@@ -10,7 +10,7 @@ import { severityOf } from './cvss.js'
 import { addBusinessDays } from './tracker-data.js'
 import { DEFAULT_ACCESS, JOIN_POLICIES, JOIN_POLICY_LABELS, VISIBILITY_LABELS, accessOf, canViewNonMember, normalizeAccess, publicReportSummary, sameAccess } from './access.js'
 import { outboundUrlProblem, ipIsBlocked, isIpLiteral } from './netguard.js'
-import { encryptText, decryptText, passphraseStrength, hmacSha256Hex } from './crypto.server.js'
+import { encryptText, decryptText, decryptTextAsync, passphraseStrength, hmacSha256Hex } from './crypto.server.js'
 import { toggleReaction, normalizeReactions, isAllowedReaction } from './reactions.js'
 import { sendMail, mailConfigured } from './mailer.server.js'
 import { parseNucleiJsonl, parseBurpXml, parseDependabotJson, parseAssetsCsv, parseImportFile, normalizeSeverity } from './importers.js'
@@ -31,6 +31,11 @@ const encrypt = (txt) => encryptText(txt, encPass())
 const decrypt = (blob) => {
   if (!blob) return ''
   try { return decryptText(blob, encPass()) } catch { return '' }
+}
+// Non-blocking variant for request paths that may decrypt many values at once.
+const decryptAsync = async (blob) => {
+  if (!blob) return ''
+  try { return await decryptTextAsync(blob, encPass()) } catch { return '' }
 }
 if (process.env['MITIGO_ENCRYPTION_KEY']) {
   const s = passphraseStrength(process.env['MITIGO_ENCRYPTION_KEY'])
@@ -1776,9 +1781,13 @@ const updateConn = async (userId, list, conn, patch) => {
 
 
 
-const encryptBackupPayload = (text, passphrase) => {
+const encryptBackupPayload = async (text, passphrase) => {
   const salt = crypto.randomBytes(16), iv = crypto.randomBytes(12)
-  const key = crypto.scryptSync(passphrase, salt, 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 })
+  // scrypt is ~100 ms of a core per call; run it on the thread pool so a backup
+  // request does not stall every other request in the instance.
+  const key = await new Promise((resolve, reject) => {
+    crypto.scrypt(passphrase, salt, 32, { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 }, (err, k) => err ? reject(err) : resolve(k))
+  })
   const c = crypto.createCipheriv('aes-256-gcm', key, iv)
   const data = Buffer.concat([c.update(text, 'utf8'), c.final()])
   return JSON.stringify({
@@ -1974,7 +1983,7 @@ on('POST', '/api/me/connections/:id/run', async ({ user, profile, params, body }
   if (!pids.length) return { ok: false, message: 'Nothing to back up: pick at least one project where your role has the Export permission' }
   try {
     const payload = await buildBackupPayload(user, profile, conn, pids)
-    const text = conn.passphraseEnc ? encryptBackupPayload(JSON.stringify(payload), decrypt(conn.passphraseEnc)) : JSON.stringify(payload)
+    const text = conn.passphraseEnc ? await encryptBackupPayload(JSON.stringify(payload), decrypt(conn.passphraseEnc)) : JSON.stringify(payload)
     const stamp = now().slice(0, 19).replace(/[:T]/g, '-')
     await deliverBackup(conn, `mitigo-backup-${stamp}.json`, text)
     await updateConn(user.id, list, conn, { lastRunAt: now(), lastStatus: 'OK', lastError: '' })
@@ -2374,23 +2383,45 @@ on('GET', '/api/state', async ({ user, profile }) => {
     ? await q(T('members').select('*').in('project_id', managePids).eq('status', 'requested'))
     : []
   const userIds = [...new Set(members.map(m => m.user_id).concat(requests.map(r => r.user_id), [user.id]))]
-  const [profiles, invites, myInvites, auditRows, notifications, apiKeys, watchedRows, watchedProjRows, orgRows, announcementRows] = await Promise.all([
-    q(T('profiles').select('*').in('id', userIds)),
-    managePids.length ? q(T('invites').select('*').in('project_id', managePids).eq('status', 'pending')) : [],
-    myEmail ? q(T('invites').select('*').eq('email', myEmail).eq('status', 'pending')) : [],
-    pids.length ? q(T('audit').select('*').in('project_id', pids).order('created_at', { ascending: false }).limit(300)) : [],
-    q(T('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(100)),
-    managePids.length ? q(T('api_keys').select('id,project_id,name,prefix,created_at,last_used_at,expires_at,scopes,allowed_ips').in('project_id', managePids)) : [],
+  // Each of these is a separate HTTP round trip to Postgres. Skip the ones with
+  // nothing to ask for (an empty .in([]) still costs a request; a brand-new
+  // account was paying for seven of them), and let the account-wide lookups run
+  // alongside the project-scoped batch above instead of after it.
+  const accountWide = Promise.all([
+    q(T('notifications').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(100)).catch(() => []),
     q(T('report_watchers').select('report_id').eq('user_id', user.id)).catch(() => []),
     q(T('project_watchers').select('project_id').eq('user_id', user.id)).catch(() => []),
     q(T('organizations').select('*')).catch(() => []),
     q(T('announcements').select('*').order('created_at', { ascending: false }).limit(20)).catch(() => [])
   ])
+  const [profiles, invites, myInvites, auditRows, apiKeys] = await Promise.all([
+    userIds.length ? q(T('profiles').select('*').in('id', userIds)) : [],
+    managePids.length ? q(T('invites').select('*').in('project_id', managePids).eq('status', 'pending')) : [],
+    myEmail ? q(T('invites').select('*').eq('email', myEmail).eq('status', 'pending')) : [],
+    pids.length ? q(T('audit').select('*').in('project_id', pids).order('created_at', { ascending: false }).limit(300)) : [],
+    managePids.length ? q(T('api_keys').select('id,project_id,name,prefix,created_at,last_used_at,expires_at,scopes,allowed_ips').in('project_id', managePids)) : []
+  ])
+  const [notifications, watchedRows, watchedProjRows, orgRows, announcementRows] = await accountWide
 
   const users = Object.fromEntries(profiles.map(p => {
     const u = publicUser(p)
     return [u.id, { id: u.id, name: u.name || u.email, email: u.email, jobRole: u.jobRole, org: u.org, tz: u.tz, skills: u.skills, hasAvatar: u.hasAvatar, avatarUrl: u.avatarUrl }]
   }))
+  // Group child rows once. Filtering the whole history/comments/files array
+  // for every report is quadratic on a busy project and this runs on every
+  // state refresh (60s, visibility change, and after every action).
+  const byReport = (rows) => {
+    const m = new Map()
+    for (const row of rows) {
+      const list = m.get(row.report_id)
+      if (list) list.push(row)
+      else m.set(row.report_id, [row])
+    }
+    return m
+  }
+  const histByReport = byReport(hist)
+  const commentsByReport = byReport(comments)
+  const filesByReport = byReport(files)
   const invite = (i) => ({ id: i.id, projectId: i.project_id, email: i.email, role: i.role, token: i.token, expiresAt: i.expires_at, status: i.status, invitedBy: i.invited_by })
 
   return {
@@ -2399,7 +2430,7 @@ on('GET', '/api/state', async ({ user, profile }) => {
     users,
     
     
-    assets: assets.map(a => ({ id: a.id, projectId: a.project_id, parentId: a.parent_id, name: a.name, type: a.type, url: a.url, env: a.env, ownerId: a.owner_id, criticality: a.criticality, stack: a.stack, scope: a.scope, creds: permsByPid[a.project_id]?.includes('manage_assets') ? decrypt(a.creds) : '' })),
+    assets: await Promise.all(assets.map(async a => ({ id: a.id, projectId: a.project_id, parentId: a.parent_id, name: a.name, type: a.type, url: a.url, env: a.env, ownerId: a.owner_id, criticality: a.criticality, stack: a.stack, scope: a.scope, creds: permsByPid[a.project_id]?.includes('manage_assets') ? await decryptAsync(a.creds) : '' }))),
     reports: reports.map(r => { const pd = parseDetails(r.description); return {
       id: r.id, refId: r.ref_id, seq: r.seq, projectId: r.project_id, title: r.title, assetId: r.asset_id,
       endpoint: r.endpoint, type: r.type, cwe: r.cwe, owasp: r.owasp, cve: r.cve, cvss: r.cvss,
@@ -2408,9 +2439,9 @@ on('GET', '/api/state', async ({ user, profile }) => {
       refs: r.refs, tags: r.tags, reporterId: r.reporter_id, assigneeId: r.assignee_id,
       discoveryDate: r.discovery_date, dueDate: r.due_date, fix: r.fix, reval: r.reval,
       closedAt: r.closed_at, createdAt: r.created_at, deletedAt: r.deleted_at || null, updatedAt: r.updated_at || null, updatedBy: r.updated_by || '', approvals: (r.approvals && !Array.isArray(r.approvals) && typeof r.approvals === 'object') ? r.approvals : null, commentsDisabled: !!r.comments_disabled,
-      history: hist.filter(h => h.report_id === r.id).map(h => ({ status: h.status, who: h.who, at: h.at })),
-      comments: comments.filter(c => c.report_id === r.id).map(c => ({ id: c.id, who: c.who, authorId: c.who, text: c.text, at: c.created_at, reactions: normalizeReactions(c.reactions), kind: c.kind || 'comment', parentId: c.parent_id || null, actions: (c.actions && !Array.isArray(c.actions) && typeof c.actions === 'object') ? c.actions : null, editedAt: c.edited_at || null })),
-      files: files.filter(f => f.report_id === r.id).map(f => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploaded_by, at: f.created_at }))
+      history: (histByReport.get(r.id) || []).map(h => ({ status: h.status, who: h.who, at: h.at })),
+      comments: (commentsByReport.get(r.id) || []).map(c => ({ id: c.id, who: c.who, authorId: c.who, text: c.text, at: c.created_at, reactions: normalizeReactions(c.reactions), kind: c.kind || 'comment', parentId: c.parent_id || null, actions: (c.actions && !Array.isArray(c.actions) && typeof c.actions === 'object') ? c.actions : null, editedAt: c.edited_at || null })),
+      files: (filesByReport.get(r.id) || []).map(f => ({ id: f.id, name: f.name, mime: f.mime, size: f.size, uploadedBy: f.uploaded_by, at: f.created_at }))
     } }),
     rules,
     roles: Object.fromEntries(pids.map(pid => [pid, customRoles.filter(c => c.project_id === pid).map(c => ({ id: c.id, name: c.name, perms: c.perms }))])),

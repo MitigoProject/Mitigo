@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { useApp, slaDaysLeft, SEVS } from '../store.jsx'
 import { Card, Grid, Btn, Head, Table, SevPill, Chart, Heat, List, heatBuckets, download, refCell } from '../comps.jsx'
 import { Kpi, Donut, HBars, VBars, SEV_COLOR } from '../charts.jsx'
@@ -46,12 +46,19 @@ export function Dashboard() {
   }
   
   
-  const scopedReports = projectFilter === 'all' ? reports : reports.filter(r => r.projectId === projectFilter)
-  const scopedProjects = projectFilter === 'all' ? ctx.projects : ctx.projects.filter(p => p.id === projectFilter)
-  const scopedAssets = projectFilter === 'all' ? ctx.assets : ctx.assets.filter(a => a.projectId === projectFilter)
-  const m = dashboardMetrics(scopedReports, ctx.rulesFor, period)
-  const t = trend(scopedReports, period)
-  const heat = heatBuckets(scopedReports)
+  const scopedReports = useMemo(
+    () => (projectFilter === 'all' ? reports : reports.filter(r => r.projectId === projectFilter)),
+    [projectFilter, reports])
+  const scopedProjects = useMemo(
+    () => (projectFilter === 'all' ? ctx.projects : ctx.projects.filter(p => p.id === projectFilter)),
+    [projectFilter, ctx.projects])
+  const scopedAssets = useMemo(
+    () => (projectFilter === 'all' ? ctx.assets : ctx.assets.filter(a => a.projectId === projectFilter)),
+    [projectFilter, ctx.assets])
+  const rulesFor = ctx.rulesFor
+  const m = useMemo(() => dashboardMetrics(scopedReports, rulesFor, period), [scopedReports, rulesFor, period])
+  const t = useMemo(() => trend(scopedReports, period), [scopedReports, period])
+  const heat = useMemo(() => heatBuckets(scopedReports), [scopedReports])
   const per = period.toLowerCase()
 
   const exportCsv = () => {
@@ -70,27 +77,49 @@ export function Dashboard() {
 
   const sevItems = m.bySeverity.map(s => ({ ...s, color: SEV_COLOR[s.label] }))
 
-  const assetRows = scopedAssets.map(a => {
-    const rs = scopedReports.filter(r => r.assetId === a.id && isOpen(r))
-    return { label: a.name, count: rs.length, parts: SEVS.map(s => ({ name: s, color: SEV_COLOR[s], value: rs.filter(r => r.severity === s).length })) }
-  }).filter(a => a.count).sort((a, b) => b.count - a.count).slice(0, 6)
+  // Bucket the open findings once (was: one full scan of the report list per
+  // asset per severity - O(assets x severities x reports) on every render).
+  const assetRows = useMemo(() => {
+    const open = new Map()
+    for (const r of scopedReports) {
+      if (!isOpen(r)) continue
+      let cur = open.get(r.assetId)
+      if (!cur) { cur = { total: 0, sev: Object.create(null) }; open.set(r.assetId, cur) }
+      cur.total += 1
+      cur.sev[r.severity] = (cur.sev[r.severity] || 0) + 1
+    }
+    return scopedAssets.map(a => {
+      const row = open.get(a.id)
+      return { label: a.name, count: row?.total || 0, parts: SEVS.map(s => ({ name: s, color: SEV_COLOR[s], value: row?.sev?.[s] || 0 })) }
+    }).filter(a => a.count).sort((a, b) => b.count - a.count).slice(0, 6)
+  }, [scopedAssets, scopedReports])
 
-  const projectRows = scopedProjects.map(p => {
-    const rs = scopedReports.filter(r => r.projectId === p.id && r.status !== 'Draft')
-    return { label: p.name, parts: [
-      { name: 'Open', color: 'var(--pur)', value: rs.filter(isOpen).length },
-      { name: 'Closed or dismissed', color: 'var(--lime)', value: rs.filter(r => !isOpen(r)).length }
-    ] }
-  })
+  // One pass per render instead of one filter per project and per severity.
+  const projectRows = useMemo(() => {
+    const open = new Map(), closed = new Map()
+    for (const r of scopedReports) {
+      if (r.status === 'Draft') continue
+      const bucket = isOpen(r) ? open : closed
+      bucket.set(r.projectId, (bucket.get(r.projectId) || 0) + 1)
+    }
+    return scopedProjects.map(p => ({ label: p.name, parts: [
+      { name: 'Open', color: 'var(--pur)', value: open.get(p.id) || 0 },
+      { name: 'Closed or dismissed', color: 'var(--lime)', value: closed.get(p.id) || 0 }
+    ] }))
+  }, [scopedProjects, scopedReports])
 
-  const ttcRows = SEVS.map(sev => {
-    const rs = scopedReports.filter(r => r.severity === sev && r.closedAt && r.createdAt)
-    if (!rs.length) return null
-    const avg = rs.reduce((a, r) => a + (new Date(r.closedAt) - new Date(r.createdAt)) / 864e5, 0) / rs.length
-    return { label: sev, parts: [{ name: sev, value: Math.round(avg * 10) / 10, color: SEV_COLOR[sev] }] }
-  }).filter(Boolean)
+  const ttcRows = useMemo(() => SEVS.map(sev => {
+    let total = 0, n = 0
+    for (const r of scopedReports) {
+      if (r.severity !== sev || !r.closedAt || !r.createdAt) continue
+      total += (new Date(r.closedAt) - new Date(r.createdAt)) / 864e5
+      n += 1
+    }
+    if (!n) return null
+    return { label: sev, parts: [{ name: sev, value: Math.round((total / n) * 10) / 10, color: SEV_COLOR[sev] }] }
+  }).filter(Boolean), [scopedReports])
 
-  const exec = executiveSummary(scopedReports, ctx.rulesFor)
+  const exec = useMemo(() => executiveSummary(scopedReports, rulesFor), [scopedReports, rulesFor])
   const slaLabel = (r) => {
     const s = slaDaysLeft(r, ctx.rulesFor(r.projectId))
     if (['Closed', 'Risk Accepted'].includes(r.status)) return 'Done'
@@ -98,11 +127,14 @@ export function Dashboard() {
     return s.left + ' days'
   }
   
-  const { groups: attentionGroups, total: attentionCount } = attentionQueues(scopedReports, ctx.rulesFor, ctx.user.id)
+  const { groups: attentionGroups, total: attentionCount } = useMemo(
+    () => attentionQueues(scopedReports, rulesFor, ctx.user?.id), [scopedReports, rulesFor, ctx.user?.id])
   const visibleGroups = attentionGroups.filter(g => g.rows.length)
 
-  
-  const teamCount = ctx.members.filter(mb => ctx.projects.some(p => p.id === mb.projectId)).length
+  const teamCount = useMemo(() => {
+    const ids = new Set(ctx.projects.map(p => p.id))
+    return ctx.members.filter(mb => ids.has(mb.projectId)).length
+  }, [ctx.members, ctx.projects])
   const startSteps = [
     { label: 'Create your first project', done: ctx.projects.length > 0, go: 'projects', cta: 'Projects' },
     { label: 'Invite your team', done: teamCount > 1, go: 'members', cta: 'Invite member' },
@@ -110,9 +142,15 @@ export function Dashboard() {
   ]
   const showStarted = !startedDismissed && startSteps.some(s => !s.done)
 
-  const recent = [...scopedReports].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 6)
-  const notes = ctx.notifications.filter(n => n.userId === ctx.user.id).slice(0, 5)
-  const teamActivity = (ctx.audit || []).filter(a => projectFilter === 'all' || a.projectId === projectFilter).slice(0, 6)
+  const recent = useMemo(
+    () => [...scopedReports].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, 6),
+    [scopedReports])
+  const notes = useMemo(
+    () => ctx.notifications.filter(n => n.userId === ctx.user?.id).slice(0, 5),
+    [ctx.notifications, ctx.user?.id])
+  const teamActivity = useMemo(
+    () => (ctx.audit || []).filter(a => projectFilter === 'all' || a.projectId === projectFilter).slice(0, 6),
+    [ctx.audit, projectFilter])
 
   return (
     <>
