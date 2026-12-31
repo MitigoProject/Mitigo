@@ -47,6 +47,13 @@ export function Status() {
             </b>
             {data?.at && <span className="m" style={{ marginLeft: 10 }}>last probe {new Date(data.at).toLocaleString('en-GB')}</span>}
           </p>
+          {data?.misconfigured && (
+            <p role="alert" style={{ color: 'var(--amber)', fontSize: 13, marginTop: 10 }}>
+              <b>Deployment is missing server settings:</b> {data.missing?.join(', ')}. Pages load but database-backed
+              actions fail until these environment variables are set on the host, then redeployed.
+            </p>
+          )}
+          {data?.note && !data?.misconfigured && <p className="m" style={{ fontSize: 12.5, marginTop: 8 }}>{data.note}</p>}
         </Card>
         <Card title="Checks" className="wide">
           {!services.length && !err && <p className="m">Probing services…</p>}

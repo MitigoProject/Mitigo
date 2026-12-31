@@ -355,9 +355,20 @@ export default function StoreProvider({ children }) {
     createJoinLink(pid, role) { return run(a => a.post(`/api/projects/${pid}/invite`, { role, openLink: true }), 'Join link created - anyone signed in can use it') },
     inviteLinkFor(token) { return `${location.origin}/invite/${token}` },
     copyInviteLink(pid, email) {
-      const inv = (data?.invites || []).find(i => i.projectId === pid && i.email === email && i.status === 'pending')
-      const link = `${location.origin}/invite/${inv ? inv.token : 'invalid'}`
+      // The email box is cleared after "Create invite", so the Live row is the
+      // reliable place to find the token; only fall back to the email match
+      // when there is exactly one pending invite.
+      const mine = (data?.invites || []).filter(i => i.projectId === pid && i.status === 'pending')
+      const want = String(email || '').trim().toLowerCase()
+      const byEmail = want ? mine.find(i => String(i.email || '').toLowerCase() === want) : null
+      const inv = byEmail || (mine.length === 1 ? mine[0] : null)
+      if (!inv || !inv.token) {
+        say('No pending invite to copy - create one first, or use the Copy button on its row')
+        return null
+      }
+      const link = `${location.origin}/invite/${inv.token}`
       navigator.clipboard?.writeText(link).then(() => say('Invite link copied'), () => say('Copy failed', true))
+      return link
     },
     acceptInvite(token) {
       return run(a => a.post('/api/invites/accept', { token }), 'Invite accepted - welcome aboard')

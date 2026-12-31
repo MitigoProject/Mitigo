@@ -1,8 +1,14 @@
 name: Keep UAT awake
 
 # Render free web services spin down after ~15 minutes without traffic.
-# This scheduled workflow pings the UAT health endpoint every 10 minutes
-# so the demo stays awake. Override the URL with a repo variable:
+# GitHub Actions only guarantees *about* one run per five minutes for the
+# fastest schedule it supports, so this workflow runs the tightest cron GitHub
+# will accept (*/5) and spends the next 5 minutes pinging the health endpoint
+# once a minute inside the job, so the gap between runs is about a minute. Editing this file does not change that: the
+# every-minute cron string ("* * * * *") is not honoured by GitHub Actions and
+# simply gets downgraded. The job therefore keeps the service hot between runs.
+#
+# Override the URL with a repo variable:
 # Settings -> Secrets and variables -> Actions -> Variables -> UAT_URL
 # (default: https://mitigo-uat.onrender.com).
 # Note: GitHub may delay scheduled runs at peak times and auto-disables
@@ -10,34 +16,46 @@ name: Keep UAT awake
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: keep-uat-awake
+  cancel-in-progress: false
+
 jobs:
   ping:
-    name: Ping UAT health endpoint
+    name: Ping UAT every minute for 5 minutes
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
-      - name: Ping /api/public/health (with cold-start retries)
+      - name: Ping /api/public/health (once a minute, cold-start retries)
         shell: bash
         env:
           UAT_URL: ${{ vars.UAT_URL }}
         run: |
           BASE="${UAT_URL:-https://mitigo-uat.onrender.com}"
           URL="${BASE%/}/api/public/health"
-          echo "Pinging $URL"
-          for i in 1 2 3 4; do
-            if curl -fsS --max-time 90 "$URL"; then
-              echo ""
-              echo "UAT is awake (attempt $i)."
-              exit 0
-            fi
-            echo "Attempt $i failed - Render may be waking (cold start ~1 min); retrying in 30s..."
-            sleep 30
+          echo "Pinging $URL once a minute for 5 minutes"
+          ok=0
+          for minute in 1 2 3 4 5; do
+            for attempt in 1 2 3; do
+              if body=$(curl -fsS --max-time 60 "$URL" 2>/dev/null); then
+                echo "[$minute] awake: $body"
+                ok=$((ok + 1))
+                break
+              fi
+              echo "[$minute] attempt $attempt failed - Render may be waking (cold start ~1 min)"
+              sleep 20
+            done
+            # Keep the service hot: the next run starts about a minute after this one ends.
+            if [ "$minute" -lt 5 ]; then sleep 10; fi
           done
-          echo "::warning::UAT did not respond after retries - check the Render dashboard/logs."
-          exit 1
+          if [ "$ok" -eq 0 ]; then
+            echo "::warning::UAT did not respond in any minute window - check the Render dashboard/logs."
+            exit 1
+          fi
+          echo "UAT answered in $ok of 5 minute windows."

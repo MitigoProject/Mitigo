@@ -137,6 +137,21 @@ describe("two accounts: invite links", () => {
     const bogus = await call("GET", "/api/public/invite/not-a-real-token", null);
     expect(bogus.status).toBe(404);
   });
+
+  it("a database outage is reported as 503, not as an invalid link", async () => {
+    const client = stub.client as any;
+    const from = client.from;
+    client.from = () => {
+      throw new Error("connection refused");
+    };
+    try {
+      const r = await call("GET", "/api/public/invite/whatever", null);
+      expect(r.status).toBe(503);
+      expect(r.json.error).toMatch(/unavailable/i);
+    } finally {
+      client.from = from;
+    }
+  });
 });
 
 describe("join policy", () => {
