@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 
 // Local development and the build both use the default Nitro preset; a target
 // preset can still be chosen with NITRO_PRESET if one is ever needed.
-const nitroPreset = process.env.NITRO_PRESET || "cloudflare-module";
+const nitroPreset = process.env["NITRO_PRESET"] || "cloudflare-module";
 
 // Same policy src/server.ts sets at runtime, declared here as well so a
 // deployment that serves static assets through the preset (no per-request
