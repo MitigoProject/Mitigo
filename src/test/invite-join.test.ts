@@ -47,6 +47,10 @@ function seedAccount(id: string, email: string, name: string) {
 let tokenA = "";
 let tokenB = "";
 
+// Each test gets its own client address: the server rate-limits per-IP
+// (10 invite accepts/min), and without this every test in the file shares one
+// bucket, so the later ones would 429 on each other's traffic.
+let clientSeq = 0;
 async function call(
   method: string,
   path: string,
@@ -56,6 +60,7 @@ async function call(
   const headers: Record<string, string> = {};
   if (token) headers.authorization = `Bearer ${token}`;
   if (body) headers["content-type"] = "application/json";
+  headers["x-forwarded-for"] = `198.51.100.${(clientSeq % 60) + 1}`;
   const res = await handleApi(
     new Request(`http://localhost${path}`, {
       method,
@@ -68,6 +73,9 @@ async function call(
 }
 
 beforeEach(() => {
+  // Fresh client address per test file entry so the per-IP limits never carry
+  // state across tests in this file.
+  clientSeq += 1;
   for (const k of Object.keys(stub.db)) delete stub.db[k];
   sentMail.length = 0;
   tokenA = seedAccount("user-a", EMAIL_A, "Alice");
@@ -428,5 +436,81 @@ describe("project ownership and the two-account collaboration flow", () => {
     const stateB = await call("GET", "/api/state", tokenB);
     const notes = stateB.json.notifications.map((n: any) => n.text);
     expect(notes.some((t: string) => /replied to your comment/i.test(t))).toBe(true);
+  });
+});
+
+describe("join endpoint enforces manager decisions", () => {
+  it("a suspended member cannot re-admit themselves through the join link route", async () => {
+    const pid = await createProject(tokenA);
+    await call("PATCH", `/api/projects/${pid}/rules`, tokenA, {
+      access: { visibility: "private", guestAccess: false, confidentiality: "internal", joinPolicy: "link" },
+    });
+    const joined = await call("POST", `/api/projects/${pid}/join`, tokenB, {});
+    expect(joined.json.status).toBe("member");
+
+    // A manager suspends the seat
+    const stateA = await call("GET", "/api/state", tokenA);
+    const bob = stateA.json.members.find((m: any) => m.userId === "user-b");
+    const suspended = await call("PATCH", `/api/members/${bob.id}`, tokenA, { status: "suspended" });
+    expect(suspended.status).toBe(200);
+
+    // Bob must not be able to undo it himself, join policy or not
+    const again = await call("POST", `/api/projects/${pid}/join`, tokenB, {});
+    expect(again.status).toBe(403);
+    expect(again.json.error).toMatch(/suspended/i);
+
+    // ...and the seat stays suspended
+    const stateA2 = await call("GET", "/api/state", tokenA);
+    expect(stateA2.json.members.find((m: any) => m.userId === "user-b").status).toBe("suspended");
+  });
+
+  it("a rejected join request cannot be re-queued by the same account", async () => {
+    const pid = await createProject(tokenA);
+    await call("PATCH", `/api/projects/${pid}/rules`, tokenA, {
+      access: { visibility: "private", guestAccess: false, confidentiality: "internal", joinPolicy: "request" },
+    });
+    await call("POST", `/api/projects/${pid}/join`, tokenB, {});
+    const stateA = await call("GET", "/api/state", tokenA);
+    const pending = stateA.json.joinRequests.find((r: any) => r.userId === "user-b");
+    await call("POST", `/api/invites/${pending.id}/reject`, tokenA, {});
+
+    const retry = await call("POST", `/api/projects/${pid}/join`, tokenB, {});
+    expect(retry.status).toBe(403);
+    const stateA2 = await call("GET", "/api/state", tokenA);
+    expect(stateA2.json.joinRequests.some((r: any) => r.userId === "user-b")).toBe(false);
+  });
+
+  it("a suspended Owner seat does not become an escalation path", async () => {
+    const pid = await createProject(tokenA);
+    await call("PATCH", `/api/projects/${pid}/rules`, tokenA, {
+      access: { visibility: "private", guestAccess: false, confidentiality: "internal", joinPolicy: "link" },
+    });
+    // A second Owner joins through the link, then is suspended by the first.
+    const invite = await call("POST", `/api/projects/${pid}/invite`, tokenA, { role: "Owner", openLink: true });
+    expect(invite.status).toBe(200);
+    await call("POST", "/api/invites/accept", tokenB, { token: invite.json.token });
+    const stateA = await call("GET", "/api/state", tokenA);
+    const bob = stateA.json.members.find((m: any) => m.userId === "user-b");
+    expect(bob.role).toBe("Owner");
+
+    // Owner prevents anyone from suspending an Owner unless they are the creator
+    const suspended = await call("PATCH", `/api/members/${bob.id}`, tokenA, { status: "suspended" });
+    expect(suspended.status).toBe(200);
+
+    // Bob cannot rejoin and regain Owner through the join policy
+    const again = await call("POST", `/api/projects/${pid}/join`, tokenB, {});
+    expect(again.status).toBe(403);
+  });
+
+  it("uses up the invite token on acceptance so it cannot be replayed", async () => {
+    const pid = await createProject(tokenA);
+    const invite = await call("POST", `/api/projects/${pid}/invite`, tokenA, {
+      email: EMAIL_B,
+      role: "Developer",
+    });
+    const first = await call("POST", "/api/invites/accept", tokenB, { token: invite.json.token });
+    expect(first.status).toBe(200);
+    const replay = await call("POST", "/api/invites/accept", tokenB, { token: invite.json.token });
+    expect(replay.status).toBe(400);
   });
 });
