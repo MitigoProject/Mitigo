@@ -37,6 +37,20 @@ here as manual steps.
      (5120 MB with the Tigris driver, 9000 MB with Backblaze B2).
      They are enforced by the API and cannot be raised from project settings;
      nothing is deleted for being over a ceiling.
+   - **Fair-use ceilings** (`MITIGO_DAILY_REPORTS_PER_USER` default 30,
+     `MITIGO_SIGNUPS_PER_IP_PER_DAY` default 4, plus `MITIGO_REPORT_CAP_ALLOWLIST`
+     and `MITIGO_SIGNUP_ALLOWLIST` for comma separated addresses or `@domain`
+     entries). Both windows are rolling 24 hours and drafts count towards the
+     report cap. Guest workspaces are capped at 3 per browser in the client.
+     None of these numbers appear in the app UI: the refusals explain what ran
+     out and what to do, and the numbers live in the docs only.
+     For the sign-up cap, add a Vercel Firewall rule on the project
+     (Dashboard -> Firewall -> Custom rules) that rate-limits `POST` requests to
+     `/api/auth/signup-check` by client IP, for example 4 per 24 hours, so a
+     flood is stopped at the edge before it reaches the function. Note that the
+     account itself is created by the browser against Supabase Auth, which
+     Vercel cannot see: the app-level check in the signup form is the gate for
+     the count, and the edge rule is the backstop against hammering.
    - **Attachment storage** (Supabase holds the database and user data only;
      attachment bytes belong in object storage). Pick one driver:
      - **Tigris** (recommended, 5 GB free, no egress charge):
@@ -50,15 +64,15 @@ here as manual steps.
      - **Backblaze B2**: `MITIGO_STORAGE_DRIVER=b2` together with `B2_KEY_ID`,
        `B2_APP_KEY`, `B2_BUCKET`, `B2_ENDPOINT` and `B2_REGION`, using a
        bucket-scoped application key (never a master key).
-     A driver only activates when all of its settings are present; until then
-     uploads keep using the legacy Supabase Storage bucket, and
-     `/api/public/health` names the missing settings. Only new uploads go to
-     the object store; attachments already in Supabase Storage stay readable
-     where they are. Before switching on, add a bucket CORS rule allowing
-     `s3_put,s3_get,s3_head,s3_delete` from the app origin (the exact
-     `b2 bucket update --cors-rules ...` command is in the pull request that
-     added the B2 driver), and confirm one test upload works. Restart the dev
-     server after any env change.
+       A driver only activates when all of its settings are present; until then
+       uploads keep using the legacy Supabase Storage bucket, and
+       `/api/public/health` names the missing settings. Only new uploads go to
+       the object store; attachments already in Supabase Storage stay readable
+       where they are. Before switching on, add a bucket CORS rule allowing
+       `s3_put,s3_get,s3_head,s3_delete` from the app origin (the exact
+       `b2 bucket update --cors-rules ...` command is in the pull request that
+       added the B2 driver), and confirm one test upload works. Restart the dev
+       server after any env change.
 3. **Supabase Auth** (Dashboard → Authentication):
    - Site URL = `http://localhost:5173`; redirect URLs include
      `http://localhost:5173/auth/callback` and `http://localhost:5173/invite/*`.

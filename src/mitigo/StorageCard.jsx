@@ -104,24 +104,53 @@ export function StorageCard() {
   const [cloud, setCloud] = useState("s3");
   const projects = ctx.projects || [];
   const usedTotal = Number(storage.totalBytes || 0);
+  const caps = storage.caps || null;
   const withQuota = projects.filter(
     (p) => Number(storage.byProject?.[p.id]?.quotaMb || 0) > 0,
   ).length;
-  const caps = storage.caps || null;
 
   return (
     <Card title="Storage" className="wide">
       <p className="m" style={{ fontSize: 12.5, marginBottom: 12 }}>
-        Attachments are stored with the project and count towards its quota. Each project can set
-        its own quota and per-file limit in Project settings, under Advanced - limits and
-        integrations.
+        Files you attach to findings live with the project and count towards its allowance. A folder
+        below shows what it holds. Quotas and per-file caps are in{" "}
+        <button
+          type="button"
+          className="linklike"
+          onClick={() => projects[0] && ctx.nav("project-settings/" + projects[0].id)}
+        >
+          Project settings
+        </button>
+        .
       </p>
-      {caps && (
-        <p className="m" style={{ fontSize: 12.5, marginBottom: 12 }}>
-          Server limits: {caps.projectMb} MB per project, {caps.ownerMb} MB per owner,{" "}
-          {caps.totalMb} MB in total for this deployment. They are set by the operator and cannot be
-          raised from project settings. Files already stored are always kept and stay downloadable -
-          a limit only refuses new uploads.
+      <p className="m" style={{ fontSize: 12.5, marginBottom: 12 }}>
+        This deployment also has an operator ceiling across projects and accounts. It cannot be
+        raised from project settings, and reaching it never deletes anything: files already stored
+        stay downloadable and only new uploads are refused. When that happens, share the evidence as
+        a link instead - paste a Google Drive or OneDrive URL into a finding&apos;s{" "}
+        <b>Proof-of-concept file links</b> field.
+      </p>
+      {/* A full store is not a dead end: the same evidence can live in the
+          reporter's own free drive, and Mitigo keeps the link. Say so here,
+          where the space is shown, and not only in the error toast. */}
+      {caps && usedTotal >= caps.totalMb * 1048576 && (
+        <p
+          role="alert"
+          style={{
+            background: "rgba(245,158,11,0.12)",
+            border: "1px solid rgba(245,158,11,0.45)",
+            borderRadius: 12,
+            padding: "10px 14px",
+            fontSize: 13,
+            marginBottom: 12,
+            lineHeight: 1.5,
+          }}
+        >
+          <b>Attachment storage is full.</b> New uploads are refused until a file is deleted; files
+          already stored stay downloadable. You can still attach evidence as a link: paste a Google
+          Drive (drive.google.com) or OneDrive (1drv.ms) link into{" "}
+          <b>Proof-of-concept file links</b> on any report, or any free https host you control. A
+          link costs no storage and Mitigo never downloads the file.
         </p>
       )}
       <div className="st-totals">

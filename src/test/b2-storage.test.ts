@@ -269,7 +269,7 @@ describe("uploads and downloads with the B2 driver", () => {
       name: "liar.bin",
     });
     expect(reg.status).toBe(400);
-    expect(reg.json.error).toMatch(/one project can hold 1 MB/);
+    expect(reg.json.error).toMatch(/storage is full for this project/);
     expect((stub.db.files || []).length).toBe(0);
     const deleteCall = fetchMock.mock.calls.find(
       (c: any[]) => (c[0] as Request).method === "DELETE",

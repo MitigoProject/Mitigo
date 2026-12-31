@@ -451,9 +451,11 @@ Uploads refuse when they cross project limits (defaults: 25 MB each, 10 per find
 
 - “Files must be under N MB (project setting)” - shrink or ask a manager to raise the cap (up to 25 MB)
 - “This project has N MB of storage and X MB is left” - delete old attachments or raise the storage quota in Project settings
-- “Storage limit: one project can hold ...” - the operator ceiling of 50 MB per project (server setting, a project manager cannot raise it); delete a file, or share a link instead (below)
-- “Storage limit: one owner can hold ...” - the operator ceiling of 100 MB across every project the account created
-- “Storage limit: this deployment can hold ...” - the operator ceiling of 900 MB for the whole install (5120 MB with Tigris storage, 9000 MB with Backblaze storage)
+- “Attachment storage is full for this project ...” - the operator ceiling of 50 MB per project (a server setting, a project manager cannot raise it); delete a file, or share a link instead (below)
+- “Attachment storage is full for this account ...” - the operator ceiling of 100 MB across every project the account created
+- “Attachment storage is full on this deployment ...” - the operator ceiling of 900 MB for the whole install (5120 MB with Tigris storage, 9000 MB with Backblaze storage)
+
+Those three refusals deliberately do not print the numbers: the message names what ran out and what to do, and the numbers are the table above. A refusal that comes from a quota a project manager set does print its own MB, because that is a setting they chose and can change.
 - “Max N files per report” - remove old files (uploader or managers can delete) or consolidate evidence into fewer, better files
 
 A storage limit never deletes anything: files already stored stay downloadable, and only the new upload is refused until a file is deleted.
@@ -578,6 +580,41 @@ By design: Mitigo needs zero configuration to be useful. Power users can still s
 ## Project switches
 
 If the project disabled webhooks in settings, new hooks cannot be added and events stop - check Project settings → Advanced before debugging your receiver.
+`,
+      },
+      {
+        slug: "err-abuse-caps",
+        title: "Fair-use ceilings: reports, sign-ups, guest workspaces",
+        body: `
+Mitigo is a small shared deployment, so it has three fair-use ceilings that no project setting can lift. They do not appear in the app - the refusal explains what happened and what to do next, and this page is the reference for the numbers.
+
+## Reports per person
+
+- **30 reports a day** per account, counted over a **rolling 24 hours** (not a calendar day)
+- **Drafts count.** A draft is a real row, so saving twenty drafts in an hour spends twenty of the thirty
+- Only your own reports count, and only the last 24 hours - the window moves with the clock
+- Over the ceiling the API answers **429** with the cap in the sentence, and drafting is refused before anything is written
+
+Operators can change the ceiling with \`MITIGO_DAILY_REPORTS_PER_USER\` and exempt addresses with \`MITIGO_REPORT_CAP_ALLOWLIST\` (comma separated addresses, or \`@domain\` entries). See \`.env.example\`.
+
+## New accounts per address
+
+- **4 new accounts a day** from one client address, also over a rolling 24 hours
+- A **returning account is never refused** - the check looks for an existing profile first, so signing back in from a shared office or a coffee shop always works
+- The browser asks the server (\`POST /api/auth/signup-check\`) before it creates anything, so a refused attempt leaves no half-made account
+- The address is stored only as a salted hash in \`login_events\` - the raw address is never kept
+- For a shared office NAT or a company rollout, add the domain to \`MITIGO_SIGNUP_ALLOWLIST\`, or raise \`MITIGO_SIGNUPS_PER_IP_PER_DAY\`
+- The Vercel project can also enforce the same number at the edge with a firewall rule, which stops the request before it reaches the app
+
+## Guest workspaces per browser
+
+- **3 guest accounts per browser profile.** A fourth is refused with the same plain-language panel and a prompt to sign in instead
+- Guest data lives in that browser profile only - clearing site data removes it
+- Signing in with a real account is always the better path: projects, invites and exports follow the account
+
+## Checking what is left
+
+\`GET /api/limits\` returns the ceilings in force with \`used\` and \`remaining\` for the caller. Signed-in accounts can read their own numbers; the app does not display them.
 `,
       },
       {

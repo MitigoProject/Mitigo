@@ -96,17 +96,42 @@ const directUpload = async (refId, file) => {
     mime: file.type || "application/octet-stream",
   });
 };
+// Upload a file, or return `null` (and explain why) when the deployment is
+// out of attachment space. A 4xx refusal that mentions storage is not a bug:
+// the report can still carry a Google Drive / OneDrive link instead, so the
+// caller shows the storage-full help rather than a bare red error.
 export const uploadAttachment = async (refId, file) => {
-  if (getGuestSession() || file.size <= DIRECT_UPLOAD_OVER) {
-    const dataUrl = await fileToB64(file);
-    return send("POST", `/api/reports/${refId}/files`, {
-      name: file.name,
-      mime: file.type || "application/octet-stream",
-      b64: dataUrl.split(",")[1] || "",
-    });
+  try {
+    if (getGuestSession() || file.size <= DIRECT_UPLOAD_OVER) {
+      const dataUrl = await fileToB64(file);
+      return await send("POST", `/api/reports/${refId}/files`, {
+        name: file.name,
+        mime: file.type || "application/octet-stream",
+        b64: dataUrl.split(",")[1] || "",
+      });
+    }
+    return await directUpload(refId, file);
+  } catch (e) {
+    if (isStorageFull(e)) return null;
+    throw e;
   }
-  return directUpload(refId, file);
 };
+
+/** True when an upload error is a storage ceiling rather than a failed upload. */
+export const isStorageFull = (e) =>
+  /storage (limit|is full)|of storage|storage quota|storage is full|deployment can hold|owner can hold|project can hold/i.test(
+    String(e?.message || ""),
+  );
+
+/** The one place the "storage is full, share a link instead" advice lives, so
+ *  the report editor and the chat attach button say the same thing. */
+export const STORAGE_FULL_ADVICE =
+  "Storage is full, so new uploads are blocked - existing files stay stored and downloadable. " +
+  "Share the evidence as a link instead: paste a Google Drive (drive.google.com) or OneDrive " +
+  "(1drv.ms / onedrive.live.com) link into the Proof-of-concept file links field on the report, " +
+  "or any free https host you control (Dropbox, Mega, a private S3 bucket with a presigned link). " +
+  "Mitigo stores the link only and never downloads the file. Deleting old attachments in the " +
+  "Storage card frees space straight away.";
 export const fileToB64 = (file) =>
   new Promise((resolve, reject) => {
     const reader = new FileReader();

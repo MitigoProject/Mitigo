@@ -207,6 +207,20 @@ export const API_ROUTES: ApiRoute[] = [
     "params": []
   },
   {
+    "method": "POST",
+    "path": "/api/auth/signup-check",
+    "key": "POST /api/auth/signup-check",
+    "isPublic": true,
+    "params": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/limits",
+    "key": "GET /api/limits",
+    "isPublic": false,
+    "params": []
+  },
+  {
     "method": "GET",
     "path": "/api/passkeys",
     "key": "GET /api/passkeys",

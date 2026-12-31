@@ -164,3 +164,17 @@ Do these in order. Each one is a single check, not a project.
       green on `main`.
 - [ ] The Supabase auth URLs and migrations 0012 / 0013 are confirmed.
 - [ ] No feature PR was opened.
+
+## Limits and settings sections (this round)
+
+- [ ] `npm test`, `npm run build` and `node scripts/route-catalog.mjs --check` are green
+- [ ] Confirm the four limits behave as documented and never print a number in the app:
+  - 30 reports per account per rolling 24 h, drafts included (POST report answers 429 with the plain-language message)
+  - 4 new accounts per client address per rolling 24 h (POST `/api/auth/signup-check` returns `allowed: false`; a returning email is always allowed)
+  - 3 guest workspaces per browser (a fourth create AND a fourth resume both refuse)
+  - storage-full refusals name the ceiling, keep existing files downloadable, and point at Google Drive / OneDrive links
+- [ ] Optional: add the Vercel Firewall rule on `POST /api/auth/signup-check` (4 per 24 h per IP) described in `docs/GOLIVE.md`
+- [ ] Optional: set `MITIGO_DAILY_REPORTS_PER_USER`, `MITIGO_SIGNUPS_PER_IP_PER_DAY`, `MITIGO_REPORT_CAP_ALLOWLIST`, `MITIGO_SIGNUP_ALLOWLIST` in the Vercel project env
+- [ ] Click through the Settings section strip (6 sections) and the Project settings strip (5 sections) in the deployed preview; check a reload keeps the section (Settings keeps it in `?tab=`)
+- [ ] Read `GET /api/limits` signed in and confirm `used` / `remaining` match the caps
+- [ ] Docs topics "Fair-use ceilings" and "Settings, one section at a time" render at `/docs`

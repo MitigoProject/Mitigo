@@ -209,6 +209,16 @@ export const OPENAPI_SPEC = {
       "get",
       "Which sign-in methods the Supabase project has enabled (email, oauth[], passkeys, codeFlow). Public; the login page reads it so it never offers a provider the project rejects.",
     ),
+    op(
+      "/api/auth/signup-check",
+      "post",
+      "Per-address signup cap. Called before the browser creates an account: returns allowed=false with the cap message once the deployment's new-account allowance for that client address is used for the day. Returning accounts are always allowed.",
+    ),
+    op(
+      "/api/limits",
+      "get",
+      "The server-side ceilings in force for the caller: the daily report cap and the signup cap, with how much is used and how much is left in the rolling 24 hour window.",
+    ),
   ),
   components: {
     securitySchemes: {

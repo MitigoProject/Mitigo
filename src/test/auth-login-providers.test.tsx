@@ -195,7 +195,7 @@ describe("login page only offers sign-in methods the project enables", () => {
     expect(hint).not.toMatch(/GitHub/);
   });
 
-  it("shows the guest card with the 3-account cap and disables adding a fourth", async () => {
+  it("shows the guest card, disables adding a fourth, and keeps the cap out of the copy", async () => {
     stubProviders({ email: true, oauth: ["google"], passkeys: false });
     const { createGuestSession, clearGuestSession } = await import("../mitigo/guest.js");
     createGuestSession("One");
@@ -203,9 +203,15 @@ describe("login page only offers sign-in methods the project enables", () => {
     createGuestSession("Three");
     clearGuestSession(); // stay on the login page: the accounts exist, none is active
     renderLogin();
-    await waitFor(() => expect(screen.getByText(/3\/3 guest accounts used/)).toBeTruthy());
-    const addBtn = screen.getByRole("button", { name: /Guest account limit reached \(3\)/ });
+    const addBtn = await waitFor(() =>
+      screen.getByRole("button", { name: /Guest workspace allowance reached/ }),
+    );
     expect((addBtn as HTMLButtonElement).disabled).toBe(true);
+    // The cap belongs in docs: the login page never prints it.
+    const card = document.querySelector(".guest-box")?.textContent || "";
+    expect(card).not.toMatch(/\b3\b/);
+    expect(card).not.toMatch(/3\/3/);
+    expect(card).not.toMatch(/limit reached \(/);
   });
 
   it("keeps the guest copy short: no long paragraph about where data lives", async () => {

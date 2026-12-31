@@ -13,7 +13,7 @@ import {
 import { toggleReaction } from "./reactions.js";
 import { normalizeWebhookFormat } from "./webhook-format.js";
 import { detectAnomalies } from "./detect.js";
-import { normalizePocLinks } from "./poc-links.js";
+import { normalizePocLinks, STORAGE_FULL_HELP } from "./poc-links.js";
 import { storageCapsSummary } from "./storage-caps.js";
 
 let connectorsMod = null;
@@ -253,6 +253,9 @@ function addGuestUser(guestId, name) {
 // storage, which multiplies both the storage footprint and the trial
 // allowance. Three per browser is the cap; the id itself still transfers
 // (resuming an existing id on another device creates it there).
+const GUEST_CAP_MESSAGE = (action) =>
+  `This browser has reached its guest workspace allowance for now. Sign in with a real account to keep working, or erase a guest workspace on the Profile page before ${action}.`;
+
 const guestUserCount = (blob) => {
   if (!blob) return 0;
   if (blob.users) return Object.keys(blob.users).length;
@@ -262,9 +265,7 @@ const guestUserCount = (blob) => {
 export function createGuestSession(name) {
   const blob = loadBlob();
   if (guestUserCount(blob) >= GUEST_LIMITS.maxGuestAccounts)
-    throw new Error(
-      `This browser already has ${GUEST_LIMITS.maxGuestAccounts} guest workspaces. Sign in with a real account, or erase a guest workspace on the Profile page before creating another.`,
-    );
+    throw new Error(GUEST_CAP_MESSAGE("creating another"));
   const guestId = newGuestId();
   addGuestUser(guestId, name);
   setSession(guestId);
@@ -282,6 +283,10 @@ export function resumeGuestSession(input, name) {
     setSession(guestId);
     return { guestId, resumed: true, created: false };
   }
+  // A resumed id that is not already in this browser's workspace is a new
+  // workspace here: it counts against the same per-browser cap as a fresh one.
+  if (guestUserCount(blob) >= GUEST_LIMITS.maxGuestAccounts)
+    throw new Error(GUEST_CAP_MESSAGE("resuming another"));
   addGuestUser(guestId, name);
   setSession(guestId);
   return { guestId, resumed: false, created: true };
@@ -2095,7 +2100,8 @@ export async function guestRequest(method, url, body = {}) {
           .reduce((n, x) => n + (x.files || []).reduce((m, f) => m + Number(f.size || 0), 0), 0);
         if (usedBytes + size > quotaMb * 1024 * 1024)
           fail(
-            `Guest projects hold ${quotaMb} MB of attachments. Delete a file, or sign in with a real account for larger storage.`,
+            `Guest projects hold ${quotaMb} MB of attachments. Delete a file, or sign in with a real account for larger storage. ` +
+              STORAGE_FULL_HELP,
           );
         if ((r.files || []).length >= maxFiles)
           fail(`Max ${maxFiles} files per report (project setting)`);

@@ -573,6 +573,13 @@ body[data-theme="light"] pre {
   background: var(--red);
   color: #000;
 }
+/* A refusal that explains a limit is a paragraph, not a word. */
+.toast.long {
+  max-width: min(520px, calc(100vw - 36px));
+  line-height: 1.45;
+  white-space: normal;
+  word-break: break-word;
+}
 @keyframes pop {
   from {
     transform: translateY(8px);
@@ -4071,4 +4078,54 @@ body[data-theme="light"] .guest-box {
 .st-cloud-opt.on {
   border-color: var(--pur);
   box-shadow: 0 0 0 1px var(--pur) inset;
+}
+
+/* Settings section strip: one selectable group per row instead of a page-long
+   scroll. Wraps on narrow screens; each tab is a real button so keyboard and
+   screen-reader navigation work without extra code. */
+.set-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 6px 0 4px;
+}
+.set-tab {
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--txt, inherit);
+  border-radius: 999px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.set-tab:hover {
+  border-color: var(--lil);
+}
+.set-tab.on {
+  background: var(--lil);
+  border-color: var(--lil);
+  color: #0b0b12;
+  font-weight: 600;
+}
+.set-note {
+  font-size: 12.5px;
+  margin: 0 0 12px;
+}
+
+/* An inline text button that reads as a link but behaves like a button (no
+   navigation, no reload): used for "Project settings" inside a sentence. */
+.linklike {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--lime);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.linklike:hover {
+  opacity: 0.85;
 }

@@ -183,7 +183,18 @@ export const NoProject = ({
 export const Toast = () => {
   const { toast } = useApp();
   if (!toast) return null;
-  return <div className={"toast" + (toast.err ? " err" : "")}>{toast.msg}</div>;
+  // Long refusals (a limit, a storage ceiling) wrap and stay readable instead
+  // of being cut to one line; short confirmations look exactly as before.
+  const long = String(toast.msg || "").length > 90;
+  return (
+    <div
+      className={"toast" + (toast.err ? " err" : "") + (long ? " long" : "")}
+      role={toast.err ? "alert" : "status"}
+      aria-live={toast.err ? "assertive" : "polite"}
+    >
+      {toast.msg}
+    </div>
+  );
 };
 export const Modal = ({ title, children, onClose }) => (
   <div
