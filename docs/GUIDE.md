@@ -245,3 +245,23 @@ On phones the in-app header no longer hides anything: the nav wraps onto its own
 **UI**: the Members page gained a **Join requests** card (approve/reject with names and emails) and a **How people join** card (create/copy/revoke join links, or explain the current policy). New pages `/join` (public project list with Join now / Request to join) and `/join/:id` (single project). Invite links now render a real public description, work without an account, and tell you when the link is expired or used.
 
 **Tests**: `src/test/invite-join.test.ts` drives the real server handlers with two seeded accounts over an in-memory Supabase stub (`src/test/supabase-stub.test-helper.ts`): email invite acceptance, token mismatch refusal, replay refusal, public link description, invite-only blocking self-join, join links joining instantly and going dead when the policy flips back, request queueing, approvals, rejections and non-manager refusal. `scripts/qa-guest.mjs` grew from 30 to 50 checks covering the same flows across three guest accounts in one browser. Docs gained a `join-policy` topic (163 -> 164).
+
+## 17. Two-account collaboration QA, and the ownership dead end it found
+
+**A harness that drives two guest accounts through every workflow** (`scripts/qa-collab.mjs`, 57 checks, `npm run qa:collab`, also part of `npm run qa`). Two guest accounts share the browser workspace; Alice creates a project, invites Bob, promotes him, and then the pair run the whole collaboration surface from opposite sides:
+
+- membership: invite, accept, role change, suspend, reactivate, remove, ownership transfer
+- findings: create, edit, comment, threaded reply, reaction, assign, severity, watch/unwatch
+- lifecycle: fix with a commit, failed retest back to Reopened, passed retest, closure request, approval quorum, rejection, revalidation request and result, side statuses
+- attachments: upload, download, delete, and the guarantee that file bodies never reach the UI state
+- trash and restore, share links, notification isolation, the audit trail from two hands, project clone, compliance pack
+
+**The bug it found: Owner-only actions were unreachable.** The member who creates a project gets the `Project Manager` seat, but transfer-ownership and delete-report are gated on the `Owner` role, and no member ever held it. Nobody could hand ownership to a colleague and nobody could delete a finding. The fix makes the project creator the **owner of record** (`projects.owner_id`): the two Owner-only powers and the last-owner protections follow the creator until they transfer ownership, and the server, guest engine, client `can()` check and Project settings UI all agree. A red team can now invite the project's owner in as a Pentester and their Owner powers still work.
+
+**Three smaller collaboration bugs fixed on the way**:
+
+- a threaded reply notified nobody; it now reaches the replied-to author first, then the assignee and reporter, on both server and guest
+- a guest closure request was not written to the audit log (`setStatus` already audited it on the server)
+- a guest trash action snapshotted the whole report including its version history, so every trash doubled the blob and eventually filled browser storage; snapshots now exclude the history and are capped
+
+**Tests**: `src/test/collab.test.ts` pins eight two-account invariants in CI (invite and report, comment and reply notifications, fix notification, creator Owner powers, share link, suspend and reactivate, cross-account attachment, last-owner protection); `src/test/invite-join.test.ts` gained five server-side ownership and collaboration tests over the in-memory Supabase stub. Suite total: 30 files / 180 tests, guest QA 50/50, collab QA 57/57.

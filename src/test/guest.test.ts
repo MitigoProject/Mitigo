@@ -217,10 +217,20 @@ describe("guest project access & confidentiality", () => {
   });
 
   it("blocks Owner self-promotion and Owner invites for non-Owners", async () => {
-    createGuestSession("Sam");
+    // The member who creates the project is its Owner of record, so the guard
+    // is exercised by a second member who is only a Project Manager.
+    const creator = createGuestSession("Sam").guestId;
     const proj = await guestRequest("POST", "/api/projects", { name: "Alpha" });
+    const invite = await guestRequest("POST", `/api/projects/${proj.id}/invite`, {
+      email: "pat@example.com",
+      role: "Project Manager",
+    });
+    const pat = createGuestSession("Pat").guestId;
+    await guestRequest("POST", "/api/invites/accept", { token: invite.token });
+
     const st = await guestRequest("GET", "/api/state");
-    const mine = st.members.find((m) => m.projectId === proj.id);
+    const mine = st.members.find((m) => m.projectId === proj.id && m.userId === pat);
+    expect(mine.role).toBe("Project Manager");
     await expect(
       guestRequest("PATCH", `/api/members/${mine.id}`, { role: "Owner" }),
     ).rejects.toThrow(/Owner/);
@@ -230,6 +240,21 @@ describe("guest project access & confidentiality", () => {
         role: "Owner",
       }),
     ).rejects.toThrow(/Owner/);
+
+    // The creator still holds the Owner powers.
+    resumeGuestSession(creator);
+    const stA = await guestRequest("GET", "/api/state");
+    const own = stA.members.find((m) => m.projectId === proj.id && m.userId === creator);
+    expect(own.role).toBe("Project Manager");
+    const inv = await guestRequest("POST", `/api/projects/${proj.id}/invite`, {
+      email: "o@example.com",
+      role: "Owner",
+    });
+    expect(inv.token).toBeTruthy();
+    const transfer = await guestRequest("POST", `/api/projects/${proj.id}/transfer`, {
+      userId: pat,
+    });
+    expect(transfer.ok).toBe(true);
   });
 });
 

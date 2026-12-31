@@ -287,7 +287,7 @@ export function Rules({ param }) {
   const setSla = (s) => (v) => setRules(o => ({ ...o, sla: { ...o.sla, [s]: Number(v) || 0 } }))
   const setB = (k) => (v) => setBasic(o => ({ ...o, [k]: v }))
   const setAdmin = (k) => (v) => setRules(o => ({ ...o, admin: { ...(o.admin || {}), [k]: v } }))
-  const isOwner = ctx.memberOf(pid)?.role === 'Owner'
+  const isOwner = ctx.isProjectOwner(pid)
   return (
     <>
       <Head title="Project settings" muted={ctx.projectOf(pid).name} actions={<Btn onClick={() => ctx.nav('overview/' + pid)}>{ctx.projectOf(pid).name}</Btn>} />
@@ -306,7 +306,7 @@ export function Rules({ param }) {
             <Sel label="Transfer ownership to" value={transferTo} onChange={setTransferTo}
               options={['', ...ctx.projectMembers(pid).filter(m => m.userId !== ctx.user.id).map(m => m.userId + '|' + ctx.userByName(m.userId).name)]} />
             <Btn className="danger" disabled={!transferTo} onClick={() => { if (confirm('Transfer ownership? You become Project Manager and the other member becomes Owner with full control.')) ctx.transferOwnership(pid, transferTo) }}>Transfer ownership</Btn>
-            <p className="m" style={{ fontSize: 12, marginTop: 8 }}>Only the current Owner sees this. The project’s Owner is the only built-in role that can delete reports.</p>
+            <p className="m" style={{ fontSize: 12, marginTop: 8 }}>Only the project Owner sees this - the member who created the project, or whoever the Owner role was transferred to. The Owner is the only built-in role that can delete reports.</p>
           </Card>
         )}
         <Card title="SLA days">
