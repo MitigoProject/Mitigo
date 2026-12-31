@@ -35,14 +35,61 @@ export const Retry = ({ title = 'Something went wrong', note, onRetry, cta = 'Tr
   </div>
 )
 
-const Mark = ({ id }) => (
-  <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-    {id === 'google'
-      ? <path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z" />
-      : <path d="M2 2h9.5v9.5H2zM12.5 2H22v9.5h-9.5zM2 12.5h9.5V22H2zM12.5 12.5H22V22h-9.5z" />}
-  </svg>
-)
-export const PROVIDERS = [{ id: 'google', identity: 'google', name: 'Google' }, { id: 'microsoft', identity: 'azure', name: 'Microsoft' }]
+const MARK_LETTER = {
+  github: 'G', gitlab: 'G', bitbucket: 'B', apple: '', linkedin: 'in', discord: 'D',
+  facebook: 'f', twitch: 'T', twitter: 'X', slack: 'S', spotify: 'S', notion: 'N',
+  kakao: 'K', keycloak: 'K', zoom: 'Z', workos: 'W', figma: 'F',
+}
+const Mark = ({ id }) => {
+  if (id === 'google') {
+    return (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z" />
+      </svg>
+    )
+  }
+  if (id === 'microsoft') {
+    return (
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M2 2h9.5v9.5H2zM12.5 2H22v9.5h-9.5zM2 12.5h9.5V22H2zM12.5 12.5H22V22h-9.5z" />
+      </svg>
+    )
+  }
+  // No brand logos for the long tail: a small letter badge keeps the button
+  // recognisable without shipping trademarked artwork we cannot verify.
+  const letter = MARK_LETTER[id] ?? '?'
+  return (
+    <span aria-hidden="true" className="provider-mark" style={{ display: 'inline-flex', width: 17, height: 17, alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, lineHeight: 1 }}>
+      {letter}
+    </span>
+  )
+}
+// Every provider Supabase Auth can switch on. `id` is what the API and the
+// login page use; `identity` is the provider name Supabase stores on
+// user.identities and expects in signInWithOAuth. The page renders whatever
+// /api/auth/providers says is enabled, so adding a provider in the Supabase
+// dashboard is enough - no code change.
+export const PROVIDERS = [
+  { id: 'google', identity: 'google', name: 'Google' },
+  { id: 'microsoft', identity: 'azure', name: 'Microsoft' },
+  { id: 'github', identity: 'github', name: 'GitHub' },
+  { id: 'gitlab', identity: 'gitlab', name: 'GitLab' },
+  { id: 'bitbucket', identity: 'bitbucket', name: 'Bitbucket' },
+  { id: 'apple', identity: 'apple', name: 'Apple' },
+  { id: 'linkedin', identity: 'linkedin_oidc', name: 'LinkedIn' },
+  { id: 'discord', identity: 'discord', name: 'Discord' },
+  { id: 'facebook', identity: 'facebook', name: 'Facebook' },
+  { id: 'twitch', identity: 'twitch', name: 'Twitch' },
+  { id: 'twitter', identity: 'twitter', name: 'X (Twitter)' },
+  { id: 'slack', identity: 'slack_oidc', name: 'Slack' },
+  { id: 'spotify', identity: 'spotify', name: 'Spotify' },
+  { id: 'notion', identity: 'notion', name: 'Notion' },
+  { id: 'kakao', identity: 'kakao', name: 'Kakao' },
+  { id: 'keycloak', identity: 'keycloak', name: 'Keycloak' },
+  { id: 'zoom', identity: 'zoom', name: 'Zoom' },
+  { id: 'workos', identity: 'workos', name: 'WorkOS' },
+  { id: 'figma', identity: 'figma', name: 'Figma' },
+]
 // Email sign-in has two shapes. Magic links work on every project. A 6-digit
 // code only arrives when the Supabase templates include {{ .Token }}, which
 // needs custom SMTP on Free-plan projects created after 2026-06-03 - so the
@@ -62,7 +109,10 @@ export const fetchAuthProviders = async () => {
 }
 export const enabledProviders = (status) => {
   if (!status) return []
-  return PROVIDERS.filter(p => status[p.id] === true)
+  const ids = Array.isArray(status.oauth) && status.oauth.length
+    ? new Set(status.oauth)
+    : new Set(PROVIDERS.filter(p => status[p.id] === true).map(p => p.id))
+  return PROVIDERS.filter(p => ids.has(p.id))
 }
 
 const describe = (msg = '') => {
@@ -85,7 +135,10 @@ export function ProviderButton({ provider, onError, label }) {
         provider: provider.identity,
         options: {
           redirectTo: `${window.location.origin}/auth/callback`,
+          // Microsoft and the OIDC providers need the email scope spelled out;
+          // the plain OAuth2 providers reject an unknown scope.
           ...(provider.id === 'microsoft' ? { scopes: 'openid email profile' } : {}),
+          ...(provider.id === 'linkedin' || provider.id === 'slack' ? { scopes: 'openid email profile' } : {}),
         },
       })
       if (error) { onError(describe(error.message)); setBusy(false) }

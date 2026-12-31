@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react'
 import { supabase } from '@/integrations/supabase/client'
 import { useApp } from './store.jsx'
 import { Card, Btn } from './comps.jsx'
-import { PROVIDERS, ProviderButton, rememberNext } from './auth-ui.jsx'
+import { PROVIDERS, ProviderButton, rememberNext, fetchAuthProviders, enabledProviders } from './auth-ui.jsx'
 
 const useAuthUser = (dep) => {
   const [state, setState] = useState({ loading: true, user: null, error: '' })
@@ -38,7 +38,13 @@ export function SecurityCard() {
 export function AccountsCard() {
   const { user, loading, error, reload } = useAuthUser()
   const [err, setErr] = useState('')
+  const [providers, setProviders] = useState([])
   useEffect(() => { rememberNext('/settings') }, [])
+  useEffect(() => {
+    let alive = true
+    fetchAuthProviders().then(st => { if (alive) setProviders(enabledProviders(st)) })
+    return () => { alive = false }
+  }, [])
   const have = new Set((user?.identities || []).map(i => i.provider))
   return (
     <Card title="Connected accounts">
@@ -46,10 +52,10 @@ export function AccountsCard() {
         <><p role="alert" className="m">{error}</p><Btn onClick={reload}>Try again</Btn></>
       ) : (
         <div style={{ display: 'grid', gap: 8 }}>
-          {PROVIDERS.map(p => have.has(p.identity)
+          {(providers.length ? providers : PROVIDERS.filter(p => have.has(p.identity))).map(p => have.has(p.identity)
             ? <p className="folder" key={p.id}>{p.name} <span className="p">Connected</span></p>
             : <div key={p.id} onClick={() => setTimeout(reload, 4000)}><ProviderButton provider={p} onError={setErr} label={`Connect ${p.name}`} /></div>)}
-          <p className="folder">Email code <span className="p">{user?.email}</span></p>
+          <p className="folder">Email sign-in <span className="p">{user?.email}</span></p>
           <p className="m" style={{ fontSize: 12.5 }}>Connect with the same email address. A different email signs you into a separate account.</p>
           {err && <p role="alert" style={{ color: 'var(--red)', fontSize: 13 }}>{err}</p>}
         </div>

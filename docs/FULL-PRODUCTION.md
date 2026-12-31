@@ -127,9 +127,17 @@ Dashboard → **Authentication**:
    (`codeFlow: false` on `/api/auth/providers`) and sends a magic link. After
    SMTP plus the template edit, set `MITIGO_AUTH_CODE_FLOW=true` and redeploy.
 4. **Security**: refresh-token rotation on (the app tolerates either).
-5. **Google / Microsoft** (optional): enable the provider and paste your own
-   OAuth client IDs. Redirect URI is
-   `https://<PROJECT_REF>.supabase.co/auth/v1/callback`.
+5. **OAuth providers** (optional): enable any provider in
+   Authentication > Sign In / Providers and paste your own client ID and
+   secret. Redirect URI is always
+   `https://<PROJECT_REF>.supabase.co/auth/v1/callback`. The login page renders
+   every provider `/api/auth/providers` reports in its `oauth` list, so a
+   provider added in Supabase appears there with no code change. Supported in
+   the button catalog: Google, Microsoft (Azure), GitHub, GitLab, Bitbucket,
+   Apple, LinkedIn, Discord, Facebook, Twitch, X (Twitter), Slack, Spotify,
+   Notion, Kakao, Keycloak, Zoom, WorkOS, Figma. Each provider needs its own
+   OAuth app in that provider's console; Apple and X in particular also need
+   a verified domain or a paid developer tier.
 6. **Anonymous sign-ins**: leave off - guest mode is 100% local, it does not
    use Supabase anonymous users.
 
