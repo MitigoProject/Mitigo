@@ -1300,6 +1300,10 @@ export async function guestRequest(method, url, body = {}) {
     if (method === 'POST' && hookTest) {
       const h = blob.webhooks.find(x => x.id === hookTest[0])
       if (!h) fail('Webhook not found')
+      // Same gate as the server: only the webhook's creator or a manager may
+      // test it. Response is a "not delivered" note for guests, but the
+      // authorization must still hold so a stranger cannot probe it.
+      if (h.createdBy !== me && !permsOf(h.projectId).some(p => p === 'manage_integrations' || p === 'manage_members')) fail('Not allowed')
       return { ok: false, latencyMs: 0, message: 'Webhook test needs a real account - guest webhooks are saved in this browser only and are not delivered.' }
     }
   }
@@ -1491,7 +1495,7 @@ export async function guestRequest(method, url, body = {}) {
       return { ok: true, ...pack }
     }
     const pBranding = seg(/^\/api\/projects\/([^/]+)\/branding$/)
-    if (method === 'GET' && pBranding) return { ok: true, branding: rulesOf(pBranding[0]).branding || {} }
+    if (method === 'GET' && pBranding) { need('view', pBranding[0], 'No access'); return { ok: true, branding: rulesOf(pBranding[0]).branding || {} } }
     if (method === 'POST' && pBranding) {
       need('manage_settings', pBranding[0], 'Only managers can change branding')
       const rr = { ...rulesOf(pBranding[0]) }

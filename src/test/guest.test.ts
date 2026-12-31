@@ -343,6 +343,22 @@ describe("guest watch, reactions and webhook signing", () => {
     expect((bobState.invites || []).some((i: any) => i.token === secretInvite)).toBe(false);
   });
 
+  it("a stranger cannot read a project's branding or test its webhook", async () => {
+    const alice = createGuestSession("Alice Branding");
+    const proj = await guestRequest("POST", "/api/projects", { name: "Brand Project" });
+    const pid = proj.id;
+    await guestRequest("POST", `/api/projects/${pid}/branding`, { name: "Acme Inc", color: "#123456" });
+    const hook = await guestRequest("POST", "/api/webhooks", {
+      url: "https://hooks.example/brand", projectId: pid, events: ["status change"],
+    });
+
+    // Bob is a separate account with no membership.
+    createGuestSession("Bob Stranger");
+    await expect(guestRequest("GET", `/api/projects/${pid}/branding`)).rejects.toThrow();
+    await expect(guestRequest("POST", `/api/webhooks/${hook.id}/test`, {})).rejects.toThrow();
+    void alice;
+  });
+
   it("stores webhook format and signing secret without leaking the secret in state", async () => {
     const { pid } = await setupReport();
     await guestRequest("POST", "/api/webhooks", {
