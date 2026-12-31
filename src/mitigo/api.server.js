@@ -61,6 +61,20 @@ const all = async (make) => {
 const uid = (p) => p + '_' + crypto.randomBytes(8).toString('hex')
 const now = () => new Date().toISOString()
 const EMAIL_OK = (e) => /^\S+@\S+\.\S+$/.test(e || '')
+
+// Branding values end up interpolated into HTML (digest emails, exports) and
+// as an <img> src. Keep them to shapes that cannot carry a script or a
+// data-URL payload: a hex colour, and an http(s) URL (or empty).
+const SAFE_COLOR = (c) => (/^#[0-9a-fA-F]{3,8}$/.test(String(c || '').trim()) ? String(c).trim() : '')
+const SAFE_IMG_URL = (u) => {
+  const v = String(u || '').trim()
+  if (!v) return ''
+  try {
+    const p = new URL(v)
+    if (p.protocol !== 'https:' && p.protocol !== 'http:') return ''
+    return p.toString().slice(0, 500)
+  } catch { return '' }
+}
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex')
 
 
@@ -613,7 +627,7 @@ on('GET', '/api/projects/:pid/branding', async ({ user, params: { pid } }) => {
 on('POST', '/api/projects/:pid/branding', async ({ user, params: { pid }, body }) => {
   await need('manage_settings', pid, user.id, 'Only managers can change branding')
   const rules = await rulesFor(pid)
-  rules.branding = { name: String(body.name || '').slice(0, 80), color: String(body.color || '').slice(0, 20), footer: String(body.footer || '').slice(0, 200), logoUrl: String(body.logoUrl || '').slice(0, 500) }
+  rules.branding = { name: String(body.name || '').slice(0, 80), color: SAFE_COLOR(body.color), footer: String(body.footer || '').slice(0, 200), logoUrl: SAFE_IMG_URL(body.logoUrl) }
   await q(T('rules').upsert({ project_id: pid, data: rules }, { onConflict: 'project_id' }))
   rulesCache.delete(pid)
   return { ok: true }
@@ -1557,7 +1571,7 @@ on('PATCH', '/api/projects/:pid/rules', async ({ user, params: { pid }, body: b 
   if (Array.isArray(b.customStatuses)) next.customStatuses = b.customStatuses.map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 12)
   if (Array.isArray(b.autoAssignRules)) next.autoAssignRules = b.autoAssignRules.slice(0, 20).map(r => ({ severity: String(r?.severity || '').slice(0, 20), type: String(r?.type || '').slice(0, 60), userId: String(r?.userId || '').slice(0, 64) })).filter(r => r.userId)
   if (b.requiredByStatus && typeof b.requiredByStatus === 'object') next.requiredByStatus = Object.fromEntries(Object.entries(b.requiredByStatus).slice(0, 20).map(([k, v]) => [String(k).slice(0, 40), Array.isArray(v) ? v.map(x => String(x).slice(0, 40)).slice(0, 12) : []]))
-  if (b.branding && typeof b.branding === 'object') next.branding = { name: String(b.branding.name || '').slice(0, 80), color: String(b.branding.color || '').slice(0, 20), footer: String(b.branding.footer || '').slice(0, 200), logoUrl: String(b.branding.logoUrl || '').slice(0, 500) }
+  if (b.branding && typeof b.branding === 'object') next.branding = { name: String(b.branding.name || '').slice(0, 80), color: SAFE_COLOR(b.branding.color), footer: String(b.branding.footer || '').slice(0, 200), logoUrl: SAFE_IMG_URL(b.branding.logoUrl) }
   if (b.digest && typeof b.digest === 'object') next.digest = { to: String(b.digest.to || '').slice(0, 200), every: ['weekly', 'monthly', ''].includes(b.digest.every) ? b.digest.every : '', lastSent: String(b.digest.lastSent || '').slice(0, 40) }
   if (b.integrations && typeof b.integrations === 'object') next.integrations = { ...(cur.integrations || {}), ...(b.integrations.jira !== undefined ? { jira: !!b.integrations.jira } : {}), ...(b.integrations.githubIssues !== undefined ? { githubIssues: !!b.integrations.githubIssues } : {}) }
   if (Array.isArray(b.customFields)) {

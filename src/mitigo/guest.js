@@ -690,7 +690,7 @@ export async function guestRequest(method, url, body = {}) {
       if (Array.isArray(b.customStatuses)) next.customStatuses = b.customStatuses.map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 12)
       if (Array.isArray(b.autoAssignRules)) next.autoAssignRules = b.autoAssignRules.slice(0, 20).map(r => ({ severity: String(r?.severity || '').slice(0, 20), type: String(r?.type || '').slice(0, 60), userId: String(r?.userId || '').slice(0, 64) })).filter(r => r.userId)
       if (b.requiredByStatus && typeof b.requiredByStatus === 'object') next.requiredByStatus = Object.fromEntries(Object.entries(b.requiredByStatus).slice(0, 20).map(([kk, v]) => [String(kk).slice(0, 40), Array.isArray(v) ? v.map(x => String(x).slice(0, 40)).slice(0, 12) : []]))
-      if (b.branding && typeof b.branding === 'object') next.branding = { name: String(b.branding.name || '').slice(0, 80), color: String(b.branding.color || '').slice(0, 20), footer: String(b.branding.footer || '').slice(0, 200), logoUrl: String(b.branding.logoUrl || '').slice(0, 500) }
+      if (b.branding && typeof b.branding === 'object') next.branding = { name: String(b.branding.name || '').slice(0, 80), color: /^#[0-9a-fA-F]{3,8}$/.test(String(b.branding.color || '').trim()) ? String(b.branding.color).trim() : '', footer: String(b.branding.footer || '').slice(0, 200), logoUrl: /^https?:\/\//i.test(String(b.branding.logoUrl || '')) ? String(b.branding.logoUrl).slice(0, 500) : '' }
       if (b.digest && typeof b.digest === 'object') next.digest = { to: String(b.digest.to || '').slice(0, 200), every: ['weekly', 'monthly', ''].includes(b.digest.every) ? b.digest.every : '', lastSent: String(b.digest.lastSent || '').slice(0, 40) }
       if (Array.isArray(b.customFields)) next.customFields = b.customFields.slice(0, 30).map(f => ({
         key: String(f.key || '').slice(0, 30), label: String(f.label || f.key || '').slice(0, 60),
@@ -1403,7 +1403,7 @@ export async function guestRequest(method, url, body = {}) {
     if (method === 'POST' && pBranding) {
       need('manage_settings', pBranding[0], 'Only managers can change branding')
       const rr = { ...rulesOf(pBranding[0]) }
-      rr.branding = { name: String(b.name || '').slice(0, 80), color: String(b.color || '').slice(0, 20), footer: String(b.footer || '').slice(0, 200), logoUrl: String(b.logoUrl || '').slice(0, 500) }
+      rr.branding = { name: String(b.name || '').slice(0, 80), color: /^#[0-9a-fA-F]{3,8}$/.test(String(b.color || '').trim()) ? String(b.color).trim() : '', footer: String(b.footer || '').slice(0, 200), logoUrl: /^https?:\/\//i.test(String(b.logoUrl || '')) ? String(b.logoUrl).slice(0, 500) : '' }
       blob.rules[pBranding[0]] = rr
       saveBlob(blob)
       return { ok: true }

@@ -590,3 +590,34 @@ describe("cross-tenant directory leaks", () => {
     expect(cross.status).toBe(404);
   });
 });
+
+describe("branding input validation", () => {
+  it("drops a script-carrying colour and a non-http logo URL", async () => {
+    const pid = await createProject(tokenA, "Branding Guard");
+    const bad = await call("POST", `/api/projects/${pid}/branding`, tokenA, {
+      name: "Acme",
+      color: 'red" onload="alert(1)',
+      footer: "ok",
+      logoUrl: "javascript:alert(1)",
+    });
+    expect(bad.status).toBe(200);
+    const read = await call("GET", `/api/projects/${pid}/branding`, tokenA);
+    expect(read.json.branding.color).toBe("");
+    expect(read.json.branding.logoUrl).toBe("");
+
+    // A data: URL (which can embed an SVG script) is also rejected.
+    await call("POST", `/api/projects/${pid}/branding`, tokenA, {
+      name: "Acme", color: "#ff8800", logoUrl: "data:image/svg+xml,<svg onload=alert(1)>",
+    });
+    const read2 = await call("GET", `/api/projects/${pid}/branding`, tokenA);
+    expect(read2.json.branding.logoUrl).toBe("");
+    expect(read2.json.branding.color).toBe("#ff8800");
+
+    // A normal https logo survives.
+    await call("POST", `/api/projects/${pid}/branding`, tokenA, {
+      name: "Acme", color: "#123abc", logoUrl: "https://acme.example/logo.svg",
+    });
+    const read3 = await call("GET", `/api/projects/${pid}/branding`, tokenA);
+    expect(read3.json.branding.logoUrl).toBe("https://acme.example/logo.svg");
+  });
+});
