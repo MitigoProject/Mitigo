@@ -23,12 +23,11 @@ const results = [];
 const run = async (name, fn, opts = {}) => {
   try {
     const out = await fn();
-    // Output of a check is only ever a short status line here. Anything that
-    // could be a credential (or a long token-like string) is dropped rather
-    // than printed: a test that returns an API key must not leak it to logs.
-    const shown = out === undefined ? "" : String(out).slice(0, 60);
-    console.log(`PASS  ${name}${shown ? "  -> " + shown : ""}`);
-    results.push({ name, ok: true, info: shown });
+    // The returned value is never printed or stored: a check that returns a
+    // token or API key must not put it in the log. Only the check name and
+    // the pass/fail status are reported.
+    console.log(`PASS  ${name}`);
+    results.push({ name, ok: true, info: "" });
     return out;
   } catch (e) {
     const env = /fetch|network|ENOTFOUND|ECONN|example\.com|getaddrinfo/i.test(e.message || "");
