@@ -25,6 +25,7 @@ A TanStack Start (SSR React) application for security finding management, plus a
 | `deployment.md` | platform deploy guides (Docker, Firebase, Supabase/Cloudflare) |
 | `todo.md` | operator to-do list: domain purchase, DNS, dashboard configuration, go-live checks, future-feature roadmap |
 | `docs/GUIDE.md` | chronological change log paired with the in-app 151-topic guide |
+| `docs/QA-COVERAGE.md` | maps every QA area (routes, roles, sessions, buttons, config, confidentiality) to the test/script that proves it |
 | `scripts/obfuscate.mjs` | optional post-build obfuscator (not run by default; kept as opt-in tooling) |
 
 ## Frontend (`src/mitigo`, plain JSX)

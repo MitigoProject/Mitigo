@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { db } from './firebase.js'
 import {
-  collection, doc, query, where, limit, onSnapshot,
-  addDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp, getDocs,
+  collection, doc, query, where, onSnapshot,
+  addDoc, updateDoc, deleteDoc, runTransaction, serverTimestamp, getDoc,
 } from 'firebase/firestore'
 import { SEVERITIES, STATUSES, SevPill, StatusPill, Field, TextArea, SelectField, Loading, fmtDate } from './ui.jsx'
 
@@ -95,9 +95,11 @@ export function ProjectView({ user, projectId, onBack, onOpenReport }) {
     setMemberMsg('')
     setErr('')
     try {
-      const snap = await getDocs(query(collection(db, 'users'), where('email', '==', email), limit(1)))
-      if (snap.empty) { setMemberMsg(`No Mitigo account with email ${email} yet. They must sign up first, then you can add them.`); return }
-      const target = snap.docs[0]
+      // Exact-match lookup through the email directory (the rules refuse a scan
+      // of the users collection, which would expose every account's email).
+      const dirSnap = await getDoc(doc(db, 'emailDirectory', email))
+      if (!dirSnap.exists()) { setMemberMsg(`No Mitigo account with email ${email} yet. They must sign up first, then you can add them.`); return }
+      const target = { id: dirSnap.data().uid }
       if ((project.memberIds || []).includes(target.id)) { setMemberMsg('That user is already a member of this project.'); return }
       const newMembers = [...members, { id: target.id, email, role: 'Member' }]
       await updateDoc(doc(db, 'projects', projectId), {

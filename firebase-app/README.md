@@ -27,7 +27,8 @@ a separate deployable app with its own `package.json`.
 
 Data model:
 
-- `users/{uid}` — email, displayName, photoURL, createdAt
+- `users/{uid}` — email, displayName, photoURL, createdAt (private to the owner)
+- `emailDirectory/{email}` — `{ uid }`; exact-match lookup for adding a member by email, list disabled
 - `projects/{pid}` — name, description, prefix (MTG), ownerId, memberIds[],
   managers[], members[{id,email,role}], nextRef counter, timestamps
 - `reports/{rid}` — projectId, refId (MTG-0001…), title, severity, status,

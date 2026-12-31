@@ -400,6 +400,15 @@ on('POST', '/api/projects/:pid/share-links', async ({ user, params: { pid }, bod
   const expires = new Date(Date.now() + days * 864e5).toISOString()
   const kind = body.kind === 'project' ? 'project' : 'report'
   const refId = kind === 'report' ? String(body.refId || '').slice(0, 40) : ''
+  // A report-scoped link with no report id used to be stored with an empty
+  // report_id, which the public reader then treated as a project-wide link -
+  // the manager asked for one finding and published the whole project index.
+  // Require the report, and require it to belong to this project.
+  if (kind === 'report') {
+    if (!refId) fail(400, 'Pick a report to share, or create a project link instead')
+    const owned = await one(T('reports').select('id').eq('ref_id', refId).eq('project_id', pid)).catch(() => null)
+    if (!owned) fail(404, 'Report not found in this project')
+  }
   await q(T('share_links').insert({ id: uid('sl'), token_hash: sha256(token), project_id: pid, scope: kind, report_id: refId, created_by: user.id, expires_at: expires })).catch(() => { })
   await audit(pid, user.id, 'Created share link', refId || 'project')
   return { ok: true, token, url: `${baseUrlOf(url)}/share/${token}`, expires }
@@ -488,8 +497,17 @@ on('POST', '/api/orgs/:id/archive', async ({ user, params, body }) => {
 })
 
 on('GET', '/api/announcements', async ({ user }) => {
-  const rows = await q(T('announcements').select('*').order('created_at', { ascending: false }).limit(20)).catch(() => [])
-  return { ok: true, announcements: rows || [] }
+  // Announcements are either workspace-wide (project_id = '') or belong to one
+  // project. The query used to return every row to every account, so a
+  // project's announcement text was readable by any signed-in user from any
+  // other tenant. Show the workspace-wide ones plus the ones for projects this
+  // account is an active member of.
+  const mine = await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active')).catch(() => [])
+  const myPids = new Set((mine || []).map(m => m.project_id))
+  // Wider pool than the 20 shown, because the project filter runs after this.
+  const rows = await q(T('announcements').select('*').order('created_at', { ascending: false }).limit(200)).catch(() => [])
+  const visible = (rows || []).filter(a => !a.project_id || myPids.has(a.project_id))
+  return { ok: true, announcements: visible.slice(0, 20) }
 })
 
 on('POST', '/api/announcements', async ({ user, body }) => {
@@ -504,7 +522,7 @@ on('POST', '/api/announcements', async ({ user, body }) => {
     if (!okAny) fail(403, 'Only project managers can post workspace-wide announcements')
   }
   const id = uid('an')
-  await q(T('announcements').insert({ id, text, kind: String(body.kind || 'info').slice(0, 20), project_id: String(body.projectId || '').slice(0, 64), created_by: user.id })).catch(() => { })
+  await q(T('announcements').insert({ id, text, kind: String(body.kind || 'info').slice(0, 20), project_id: targetPid, created_by: user.id })).catch(() => { })
   await audit(String(body.projectId || '') || null, user.id, 'Posted announcement', text.slice(0, 60))
   return { ok: true, id }
 })
@@ -599,25 +617,44 @@ on('POST', '/api/reports/:ref/versions', async ({ user, params }) => {
   return { ok: true }
 })
 
-on('POST', '/api/importers/nuclei', async ({ user, params, body }) => {
-  const pid = String(body.projectId || '')
-  const rows = parseNucleiJsonl(String(body.text || ''))
+// Parsing an uploaded export is a client-input operation: a malformed file is
+// the caller's mistake, so it must come back as 400 with the parser's message,
+// not as an unhandled error. The pure parsers in importers.js throw plain
+// Errors for bad input, which the router's catch would otherwise turn into a
+// 500 "Server error" - misleading, and it logs an error for every bad upload.
+const parseOr400 = (fn, text) => {
+  try { return fn(text) }
+  catch (e) { fail(400, e?.message || 'Could not read that file') }
+}
+
+// When a project is named, the caller has to be able to see it - otherwise the
+// endpoint would confirm arbitrary project ids exist for any signed-in account.
+const assertImportProject = async (projectId, userId) => {
+  const pid = String(projectId || '')
+  if (pid) await need('view', pid, userId, 'No access to that project')
+}
+
+on('POST', '/api/importers/nuclei', async ({ user, body }) => {
+  await assertImportProject(body.projectId, user.id)
+  const rows = parseOr400(t => parseNucleiJsonl(String(t)), String(body.text || ''))
   return { ok: true, count: rows.length, rows }
 })
 
 on('POST', '/api/importers/burp', async ({ user, body }) => {
-  const rows = parseBurpXml(String(body.text || ''))
+  await assertImportProject(body.projectId, user.id)
+  const rows = parseOr400(t => parseBurpXml(String(t)), String(body.text || ''))
   return { ok: true, count: rows.length, rows }
 })
 
 on('POST', '/api/importers/dependabot', async ({ user, body }) => {
-  const rows = parseDependabotJson(String(body.text || ''))
+  await assertImportProject(body.projectId, user.id)
+  const rows = parseOr400(t => parseDependabotJson(String(t)), String(body.text || ''))
   return { ok: true, count: rows.length, rows }
 })
 
 on('POST', '/api/projects/:pid/assets-import', async ({ user, params: { pid }, body }) => {
   await need('manage_assets', pid, user.id, 'Only asset managers can import assets')
-  const rows = parseAssetsCsv(String(body.text || ''))
+  const rows = parseOr400(t => parseAssetsCsv(String(t)), String(body.text || ''))
   let created = 0
   for (const a of rows) {
     await q(T('assets').insert({ id: uid('as'), project_id: pid, name: a.name, env: a.env, criticality: a.criticality, owner_name: a.ownerName, type: a.type, url: a.url, parent_id: '' })).catch(() => { })
@@ -694,7 +731,11 @@ on('POST', '/api/me/digest/test', async ({ user, profile }) => {
 })
 
 on('GET', '/api/projects/:pid/evidence-zip', async ({ user, params: { pid } }) => {
-  await need('view', pid, user.id, 'No access')
+  // The evidence manifest is an export artefact: the Export page shows it only
+  // to a role with the export permission, so the endpoint must enforce the
+  // same thing. Requiring just 'view' let a read-only Viewer pull the full
+  // list of findings and evidence file names.
+  await need('export', pid, user.id, 'Your role cannot export evidence')
   const reports = await q(T('reports').select('*').eq('project_id', pid).is('deleted_at', null)).catch(() => q(T('reports').select('*').eq('project_id', pid)))
   const files = await q(T('files').select('*').eq('project_id', pid)).catch(() => [])
   const manifest = (reports || []).map(r => ({ ref: r.ref_id, title: r.title, severity: r.severity, status: r.status, files: (files || []).filter(f => f.report_id === r.id).map(f => f.name) }))
@@ -917,6 +958,18 @@ on('GET', '/api/projects/:pid/join', async ({ user, profile, params: { pid } }) 
   if (!proj) fail(404, 'Project not found')
   const access = accessOf(await rulesFor(pid))
   const mine = await one(T('members').select('*').eq('project_id', pid).eq('user_id', user.id)).catch(() => null)
+
+  // A member (or someone with a pending/rejected request row) may see the
+  // project's identity. Anyone else only when the access rules already let
+  // them see it, or when the project is open to join requests - they need to
+  // know what they are asking to join. Everything else (invite-only, private
+  // or Confidential) must not confirm a project id: the name and description
+  // are the confidential part, and any signed-in account could read them by
+  // guessing an id.
+  const canSee = !!mine || canViewNonMember(access, { signedIn: true }) || access.joinPolicy !== 'invite'
+  if (!canSee) {
+    return { ok: true, project: { id: pid, name: '', description: '' }, joinPolicy: 'invite', status: 'none', hidden: true }
+  }
   return {
     ok: true, project: { id: pid, name: proj.name, description: proj.description || '' },
     joinPolicy: access.joinPolicy, status: mine?.status || 'none',
@@ -2478,7 +2531,9 @@ on('GET', '/api/state', async ({ user, profile }) => {
     q(T('report_watchers').select('report_id').eq('user_id', user.id)).catch(() => []),
     q(T('project_watchers').select('project_id').eq('user_id', user.id)).catch(() => []),
     q(T('organizations').select('*')).catch(() => []),
-    q(T('announcements').select('*').order('created_at', { ascending: false }).limit(20)).catch(() => [])
+    // Fetch a wider pool than the 20 shown: the project filter runs after this,
+    // so a limit of 20 would let other tenants' project posts crowd out your own.
+    q(T('announcements').select('*').order('created_at', { ascending: false }).limit(200)).catch(() => [])
   ])
   const [profiles, invites, myInvites, auditRows, apiKeys] = await Promise.all([
     userIds.length ? q(T('profiles').select('*').in('id', userIds)) : [],
@@ -2542,7 +2597,10 @@ on('GET', '/api/state', async ({ user, profile }) => {
     organizations: (orgRows || [])
       .filter(o => o.created_by === user.id || pids.some(pid => (projects || []).some(p => p.id === pid && p.org_id === o.id)))
       .map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.created_by })),
-    announcements: (announcementRows || []).filter(a => !a.expires_at || new Date(a.expires_at).getTime() > Date.now()).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.project_id || '', createdBy: a.created_by, at: a.created_at })),
+    // Same scoping as GET /api/announcements: workspace-wide posts (project_id '')
+    // plus the ones for projects this account is a member of. Without the pids
+    // filter a project's announcement text was readable by every signed-in user.
+    announcements: (announcementRows || []).filter(a => (!a.expires_at || new Date(a.expires_at).getTime() > Date.now()) && (!a.project_id || pids.includes(a.project_id))).slice(0, 20).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.project_id || '', createdBy: a.created_by, at: a.created_at })),
     apiKeys,
     
     
@@ -2667,7 +2725,7 @@ on('GET', '/api/rate-limit/policy', async () => ({
   activeBuckets: rateBuckets.size,
   policy: RATE_POLICY,
   note: 'Counters are in-memory per server instance: a fleet of N instances allows up to N x these limits.',
-}), { public: true })
+}))
 
 const json = (body, status = 200) => Response.json(body, {
   status,

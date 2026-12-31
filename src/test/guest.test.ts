@@ -306,6 +306,59 @@ describe("guest watch, reactions and webhook signing", () => {
     expect(r3.reactions).toHaveLength(1);
   });
 
+  it("a Viewer cannot read pending invite tokens from state, but a manager can", async () => {
+    // Alice owns a project and invites a Viewer; Bob accepts.
+    const alice = createGuestSession("Alice Owner");
+    const proj = await guestRequest("POST", "/api/projects", { name: "Scoped Invites" });
+    const pid = proj.id;
+    const inv = await guestRequest("POST", `/api/projects/${pid}/invite`, {
+      email: "viewer@example.com",
+      role: "Viewer",
+    });
+    expect(inv.token).toBeTruthy();
+
+    // Bob joins as the Viewer.
+    createGuestSession("Bob Viewer");
+    // Give Bob the same email so the invite matches him.
+    await guestRequest("PATCH", "/api/me", { email: "viewer@example.com" });
+    await guestRequest("POST", "/api/invites/accept", { token: inv.token });
+
+    // A fresh invite that Bob (a Viewer) must not be able to see the token of.
+    const secretInvite = await (async () => {
+      // Switch to Alice (the manager) to create another invite.
+      const store = JSON.parse(localStorage.getItem("mitigo-guest-session") as string);
+      localStorage.setItem("mitigo-guest-session", JSON.stringify({ guestId: alice.guestId, at: new Date().toISOString() }));
+      const created = await guestRequest("POST", `/api/projects/${pid}/invite`, {
+        email: "someone@example.com",
+        role: "Developer",
+      });
+      localStorage.setItem("mitigo-guest-session", JSON.stringify(store));
+      return created.token as string;
+    })();
+    expect(secretInvite).toBeTruthy();
+
+    // Bob (Viewer) state must not carry the invite token.
+    const bobState = await guestRequest("GET", "/api/state");
+    expect(JSON.stringify(bobState)).not.toContain(secretInvite);
+    expect((bobState.invites || []).some((i: any) => i.token === secretInvite)).toBe(false);
+  });
+
+  it("a stranger cannot read a project's branding or test its webhook", async () => {
+    const alice = createGuestSession("Alice Branding");
+    const proj = await guestRequest("POST", "/api/projects", { name: "Brand Project" });
+    const pid = proj.id;
+    await guestRequest("POST", `/api/projects/${pid}/branding`, { name: "Acme Inc", color: "#123456" });
+    const hook = await guestRequest("POST", "/api/webhooks", {
+      url: "https://hooks.example/brand", projectId: pid, events: ["status change"],
+    });
+
+    // Bob is a separate account with no membership.
+    createGuestSession("Bob Stranger");
+    await expect(guestRequest("GET", `/api/projects/${pid}/branding`)).rejects.toThrow();
+    await expect(guestRequest("POST", `/api/webhooks/${hook.id}/test`, {})).rejects.toThrow();
+    void alice;
+  });
+
   it("stores webhook format and signing secret without leaking the secret in state", async () => {
     const { pid } = await setupReport();
     await guestRequest("POST", "/api/webhooks", {

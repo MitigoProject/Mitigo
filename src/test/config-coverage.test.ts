@@ -1,0 +1,211 @@
+// Configuration coverage: the app is only deployable if every knob it reads is
+// written down somewhere an operator will look, and no secret is mislabelled a
+// public build-time value.
+//
+// Derives the list of environment variables from the source itself (not a
+// hand-written list) so a new `process.env.X` cannot ship undocumented, and a
+// new `VITE_` prefix on something sensitive cannot quietly ship to the browser.
+import { describe, expect, it } from "vitest";
+import { readFile, readdir } from "node:fs/promises";
+import { resolve } from "node:path";
+
+const ROOT = resolve(__dirname, "..", "..");
+
+async function walk(dir: string, out: string[] = []): Promise<string[]> {
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    const p = resolve(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (["node_modules", "test", "dist", ".git"].includes(entry.name)) continue;
+      await walk(p, out);
+    } else if (/\.(js|jsx|ts|tsx|mjs)$/.test(entry.name)) {
+      out.push(p);
+    }
+  }
+  return out;
+}
+
+/** Every env var referenced as process.env.X or process.env['X'] or import.meta.env.X. */
+async function envVarsRead(): Promise<Set<string>> {
+  const found = new Set<string>();
+  // The application's own code plus root-level tooling configs (vite, drizzle,
+  // tailwind, eslint): these are where an operator looks, so an env var read
+  // there must be documented too. scripts/ has CLI convenience vars
+  // (MITIGO_BASE_URL, MITIGO_SESSION_TOKEN) passed on the command line, which
+  // are not deployment configuration.
+  const files = await walk(resolve(ROOT, "src"));
+  for (const name of ["vite.config.ts", "vite.config.docker.ts", "drizzle.config.ts", "vitest.config.ts"]) {
+    try {
+      files.push(resolve(ROOT, name));
+    } catch {
+      // ignore missing optional configs
+    }
+  }
+  for (const f of files) {
+    const text = await readFile(f, "utf8");
+    for (const m of text.matchAll(/(?:process\.env|import\.meta\.env)\.([A-Z_][A-Z0-9_]*)/g)) {
+      found.add(m[1]);
+    }
+    for (const m of text.matchAll(/(?:process\.env|import\.meta\.env)\[['"]([A-Z_][A-Z0-9_]*)['"]\]/g)) {
+      found.add(m[1]);
+    }
+  }
+  return found;
+}
+
+describe("configuration coverage", () => {
+  it("every environment variable the code reads is documented in .env.example", async () => {
+    const example = await readFile(resolve(ROOT, ".env.example"), "utf8");
+    const vars = await envVarsRead();
+    // Test-only and platform-injected variables do not belong in the template.
+    const ignored = new Set(["NODE_ENV", "VERCEL", "CI", "NITRO_PRESET"]);
+    const undocumented = [...vars].filter((v) => !ignored.has(v) && !example.includes(v));
+    expect(undocumented).toEqual([]);
+  });
+
+  it("no server-only secret is exposed through a VITE_ variable", async () => {
+    const example = await readFile(resolve(ROOT, ".env.example"), "utf8");
+    // A VITE_ prefix is compiled into the browser bundle, so anything secret
+    // carrying it is a disclosure. Service-role, encryption and SMTP keys must
+    // never be VITE_.
+    const dangerous = /VITE_[A-Z0-9_]*(SERVICE_ROLE|SECRET|ENCRYPTION|SMTP|RESEND|NVD|PASSWORD|PRIVATE)/;
+    expect(example).not.toMatch(dangerous);
+
+    const files = await walk(resolve(ROOT, "src"));
+    for (const f of files) {
+      const text = await readFile(f, "utf8");
+      for (const m of text.matchAll(/import\.meta\.env(?:\.|\[['"])(VITE_[A-Z0-9_]+)/g)) {
+        expect(m[1], f).not.toMatch(dangerous);
+      }
+    }
+  });
+
+  it("the server reads no secret from import.meta.env (build-time, public)", async () => {
+    const server = await readFile(resolve(ROOT, "src/mitigo/api.server.js"), "utf8");
+    expect(server).not.toMatch(/import\.meta\.env/);
+  });
+});
+
+// Every GitHub Actions workflow must declare a least-privilege `permissions`
+// block. A workflow without one inherits the repository default, which can be
+// read-write for all scopes - so a compromised action would get write access
+// to the whole repo. A workflow that needs to write declares it explicitly.
+describe("workflow permissions", () => {
+  it("every workflow declares an explicit permissions block", async () => {
+    const dir = resolve(ROOT, ".github", "workflows");
+    const files = (await readdir(dir)).filter((f) => f.endsWith(".yml") || f.endsWith(".yaml"));
+    expect(files.length).toBeGreaterThan(0);
+    const missing: string[] = [];
+    for (const f of files) {
+      const text = await readFile(resolve(dir, f), "utf8");
+      if (!/^\s*permissions:/m.test(text)) missing.push(f);
+    }
+    expect(missing).toEqual([]);
+  });
+
+  it("no workflow grants write-all or uses pull_request_target", async () => {
+    const dir = resolve(ROOT, ".github", "workflows");
+    const files = (await readdir(dir)).filter((f) => f.endsWith(".yml") || f.endsWith(".yaml"));
+    for (const f of files) {
+      const text = await readFile(resolve(dir, f), "utf8");
+      expect(text, `${f}: write-all`).not.toMatch(/permissions:\s*write-all/);
+      expect(text, `${f}: pull_request_target`).not.toContain("pull_request_target");
+    }
+  });
+});
+
+// The Firestore rules are the security boundary for the static SPA, so the
+// collection that holds account emails must not be readable by every signed-in
+// user (a directory harvest) and the replacement lookup must refuse a list.
+describe("firestore rules (static SPA)", () => {
+  it("profile documents are private to their owner, not readable by any signed-in user", async () => {
+    const rules = await readFile(resolve(ROOT, "firebase-app", "firestore.rules"), "utf8");
+    const users = rules.match(/match \/users\/\{uid\}\s*\{([\s\S]*?)\n    \}/);
+    expect(users, "users/{uid} match block").toBeTruthy();
+    const body = users![1];
+    // the read rule must be scoped to the owner uid
+    expect(body).toContain("request.auth.uid == uid");
+    expect(body).not.toMatch(/allow read:\s*if\s+signedIn\(\)\s*;/);
+  });
+
+  it("the email directory answers an exact lookup but refuses a collection list", async () => {
+    const rules = await readFile(resolve(ROOT, "firebase-app", "firestore.rules"), "utf8");
+    const dir = rules.match(/match \/emailDirectory\/\{email\}\s*\{([\s\S]*?)\n    \}/);
+    expect(dir, "emailDirectory match block").toBeTruthy();
+    expect(dir![1]).toMatch(/allow get:\s*if\s+signedIn\(\)/);
+    expect(dir![1]).toMatch(/allow list:\s*if\s+false/);
+    // only your own email may be written
+    expect(dir![1]).toContain("request.auth.token.email.lower()");
+  });
+
+  it("the SPA writes its own directory entry and looks members up by that path", async () => {
+    const app = await readFile(resolve(ROOT, "firebase-app", "src", "App.jsx"), "utf8");
+    expect(app).toContain("emailDirectory");
+    const pv = await readFile(resolve(ROOT, "firebase-app", "src", "ProjectView.jsx"), "utf8");
+    expect(pv).toContain("emailDirectory");
+    // it must no longer scan the whole users collection
+    expect(pv).not.toContain("collection(db, 'users')");
+  });
+});
+
+// Supabase's `public` schema default privileges expose new tables to the
+// publishable (anon) key through PostgREST. Every table the app creates must
+// therefore explicitly enable RLS *and* revoke anon/authenticated, leaving only
+// service_role (the API server) with access. This derives the table list from
+// the schema itself so a new table cannot be added without locking it down.
+describe("go-live checklist stays in sync with the migrations", () => {
+  it("every migration file is named in docs/GOLIVE.md", async () => {
+    const dir = resolve(ROOT, "drizzle", "migrations");
+    const files = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
+    const doc = await readFile(resolve(ROOT, "docs", "GOLIVE.md"), "utf8");
+    const missing = files.filter((f) => !doc.includes(f));
+    expect(missing, "migrations not listed in the go-live checklist").toEqual([]);
+  });
+});
+
+describe("database RLS lockdown", () => {
+  it("every table has RLS enabled and a revoke from anon and authenticated", async () => {
+    const sql = await readFile(resolve(ROOT, "supabase", "schema.sql"), "utf8");
+
+    // every table created anywhere in the schema
+    const created = new Set<string>();
+    for (const m of sql.matchAll(/create table (?:if not exists )?public\.(\w+)/g)) {
+      created.add(m[1]);
+    }
+    expect(created.size).toBeGreaterThan(15);
+
+    // RLS enabled: direct statement or a loop that executes it for a list
+    const rls = new Set<string>();
+    for (const m of sql.matchAll(/alter table public\.(\w+) enable row level security/g)) {
+      rls.add(m[1]);
+    }
+    // revoked: direct statement or a loop that revokes for a list
+    const revoked = new Set<string>();
+    for (const m of sql.matchAll(/revoke all on public\.(\w+) from anon, authenticated/gi)) {
+      revoked.add(m[1]);
+    }
+    for (const m of sql.matchAll(/foreach t in array array\[([^\]]+)\]/g)) {
+      const after = sql.slice(m.index!);
+      const hasEnable = /execute format\('alter table public\.%I enable row level security', t\)/.test(after);
+      const hasRevoke = /execute format\('revoke all on public\.%I from anon, authenticated', t\)/.test(after);
+      for (const t of m[1].matchAll(/'(\w+)'/g)) {
+        if (hasEnable) rls.add(t[1]);
+        if (hasRevoke) revoked.add(t[1]);
+      }
+    }
+
+    const noRls = [...created].filter((t) => !rls.has(t));
+    const noRevoke = [...created].filter((t) => !revoked.has(t));
+    expect(noRls, "tables with no RLS enabled").toEqual([]);
+    expect(noRevoke, "tables with no revoke from anon/authenticated").toEqual([]);
+  });
+
+  it("report_watchers is locked down (it was the one table with no RLS at all)", async () => {
+    const sql = await readFile(resolve(ROOT, "supabase", "schema.sql"), "utf8");
+    // Either a direct enable/revoke pair or inclusion in a revoke loop.
+    const direct = /alter table public\.report_watchers enable row level security/.test(sql);
+    const inLoop = (sql.match(/foreach t in array array\[([^\]]+)\]/g) || []).some((block) => block.includes("'report_watchers'"));
+    expect(direct || inLoop, "report_watchers is not covered by an RLS lockdown").toBe(true);
+    // and a browser role can no longer read it
+    expect(sql).toContain("revoke all on public.%I from anon, authenticated");
+  });
+});

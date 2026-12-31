@@ -225,6 +225,53 @@ await run('Alice organisation is not in Bob workspace state', async () => {
   return 'not in state'
 })
 
+await run('a project-scoped announcement never appears in the other account state', async () => {
+  as(A)
+  const st = await state()
+  const pid = st.projects.find(p => p.id === PA)?.id
+  assert(pid, 'Alice project missing')
+  await req('POST', '/api/announcements', { text: 'Alice-only notice ANNOUNCE_SECRET', projectId: pid })
+  as(B)
+  const bobState = await state()
+  assert(!JSON.stringify(bobState).includes('ANNOUNCE_SECRET'), 'project announcement leaked into Bob state')
+  const bobList = await req('GET', '/api/announcements')
+  assert(!JSON.stringify(bobList).includes('ANNOUNCE_SECRET'), 'project announcement leaked into Bob announcements route')
+  as(A)
+  const aliceState = await state()
+  assert(JSON.stringify(aliceState).includes('ANNOUNCE_SECRET'), 'Alice lost her own announcement')
+  return 'scoped in state and route'
+})
+
+await run('GET /api/audit never returns another account audit rows', async () => {
+  as(B)
+  const bobAudit = await req('GET', '/api/audit')
+  const leaked = (bobAudit.audit || []).filter(a => a.projectId === PA)
+  assert(leaked.length === 0, 'Bob read Alice project audit rows: ' + leaked.length)
+  // Bob is not even a member of Alice's project; the whole call must refuse a
+  // projectId he cannot see.
+  const scoped = await expectFail(() => req('GET', `/api/audit?projectId=${PA}`), 'Bob scoped audit to Alice project')
+  as(A)
+  const aliceAudit = await req('GET', '/api/audit')
+  assert((aliceAudit.audit || []).some(a => a.projectId === PA), 'Alice lost her own audit rows')
+  return 'scoped (' + scoped.slice(0, 40) + ')'
+})
+
+await run('the share-link list does not expose the link token to a visitor', async () => {
+  as(A)
+  const created = await req('POST', `/api/projects/${PA}/share-links`, { kind: 'project' })
+  assert(created.ok, 'Alice could not create a share link')
+  // Bob is not a member: the whole list must be refused.
+  as(B)
+  const denied = await expectFail(() => req('GET', `/api/projects/${PA}/share-links`), 'Bob listed Alice share links')
+  // Even a member must not see the raw token in the list (matches the server).
+  as(A)
+  const list = await req('GET', `/api/projects/${PA}/share-links`)
+  const links = list.links || []
+  assert(links.length > 0, 'Alice sees no share links')
+  assert(links.every(l => !l.token), 'share-link list exposed a raw token')
+  return 'token withheld (' + String(denied).slice(0, 30) + ')'
+})
+
 const failed = results.filter(r => !r.ok)
 console.log(`\n=== SECURITY QA: ${results.length - failed.length}/${results.length} passed, ${failed.length} failed ===`)
 for (const f of failed) console.log('FAIL:', f.name, '->', f.error)

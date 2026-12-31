@@ -28,6 +28,12 @@ export function App() {
               createdAt: serverTimestamp(),
             })
           }
+          // Email -> uid directory entry, so a manager can add a member by
+          // email without being able to list every profile. Keyed by the
+          // lower-cased email; the rules only allow writing your own.
+          if (u.email) {
+            await setDoc(doc(db, 'emailDirectory', u.email.toLowerCase()), { uid: u.uid }, { merge: true })
+          }
         } catch {
         }
       }

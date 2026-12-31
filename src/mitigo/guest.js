@@ -189,6 +189,18 @@ export function guestStateForUi(blob, activeUserId) {
   const teammateIds = [...new Set(blob.members.filter(m => m.status === 'active' && m.userId !== me).map(m => m.userId))]
   const pids = blob.members.filter(m => m.userId === me && m.status === 'active').map(m => m.projectId)
   const inScope = (rows) => rows.filter(r => pids.includes(r.projectId))
+  // Mirrors the server's managePids: only a manager/integration role sees the
+  // invite list (tokens), API key metadata, webhooks and join requests. A read-
+  // only Viewer must not be able to read an invite token and self-escalate.
+  const permsForMe = (pid) => {
+    const m = blob.members.find(x => x.projectId === pid && x.userId === me && x.status === 'active')
+    if (!m) return []
+    return m.role === 'custom'
+      ? ((blob.roles[pid] || []).find(r => r.name === m.customRole)?.perms || [])
+      : (ROLE_PERMS[m.role] || [])
+  }
+  const managePids = pids.filter(pid => { const p = permsForMe(pid); return p.includes('manage_members') || p.includes('manage_integrations') })
+  const managed = (rows) => rows.filter(r => managePids.includes(r.projectId))
   const userCard = (u, id) => ({ id, name: u.name || u.email || id, email: u.email || '', jobRole: u.jobRole || '', org: u.org || '', tz: u.tz || '', skills: u.skills || '', hasAvatar: !!u.avatarUrl, avatarUrl: u.avatarUrl || '' })
   const meUser = userOf(blob, me)
   return {
@@ -211,17 +223,27 @@ export function guestStateForUi(blob, activeUserId) {
     }),
     rules: Object.fromEntries(pids.map(pid => [pid, { ...defaultGuestRules(), ...(blob.rules[pid] || {}) }])),
     roles: Object.fromEntries(pids.map(pid => [pid, blob.roles[pid] || []])),
-    invites: inScope(blob.invites).filter(i => i.status === 'pending').map(i => ({ id: i.id, projectId: i.projectId, email: i.email, role: i.role, token: i.token, expiresAt: i.expiresAt, status: i.status, invitedBy: i.invitedBy, kind: i.email ? 'invite' : 'link', forMe: !!meUser && !!i.email && String(i.email).toLowerCase() === String(meUser.email || '').toLowerCase() })),
-    joinRequests: inScope(blob.members).filter(m => m.status === 'requested' && (ROLE_PERMS[blob.members.find(x => x.projectId === m.projectId && x.userId === me && x.status === 'active')?.role] || []).includes('manage_members'))
+    invites: [
+      ...managed(blob.invites).filter(i => i.status === 'pending'),
+      ...blob.invites.filter(i => i.status === 'pending' && meUser && i.email && String(i.email).toLowerCase() === String(meUser.email || '').toLowerCase() && !managePids.includes(i.projectId)),
+    ].map(i => ({ id: i.id, projectId: i.projectId, email: i.email, role: i.role, token: i.token, expiresAt: i.expiresAt, status: i.status, invitedBy: i.invitedBy, kind: i.email ? 'invite' : 'link', forMe: !!meUser && !!i.email && String(i.email).toLowerCase() === String(meUser.email || '').toLowerCase() })),
+    joinRequests: managed(blob.members).filter(m => m.status === 'requested' && permsForMe(m.projectId).includes('manage_members'))
       .map(m => ({ id: m.id, projectId: m.projectId, userId: m.userId, role: m.role, status: 'requested', at: m.invitedAt })),
-    audit: blob.audit.slice().reverse().slice(0, 300).map(a => ({ id: a.id, at: a.at, who: a.who, action: a.action, item: a.item, projectId: a.projectId })),
+    // Audit rows are per-project and carry report titles and project names, so
+    // they must be scoped like every other project-scoped list. Returning the
+    // whole log showed one guest account another's activity on the dashboard.
+    // Same role gate as the server: only projects whose role grants view_audit
+    // or export show their audit rows in state.
+    audit: blob.audit.filter(a => { const p = permsForMe(a.projectId); return p.includes('view_audit') || p.includes('export') }).slice().reverse().slice(0, 300).map(a => ({ id: a.id, at: a.at, who: a.who, action: a.action, item: a.item, projectId: a.projectId })),
     notifications: blob.notifications.filter(n => n.userId === me).slice().reverse().slice(0, 100).map(n => ({ id: n.id, userId: n.userId, text: n.text, reportId: n.reportId, kind: n.kind, read: n.read, at: n.at })),
-    apiKeys: inScope(blob.apiKeys).map(k => ({ id: k.id, project_id: k.projectId, name: k.name, prefix: k.prefix, created_at: k.createdAt, last_used_at: k.lastUsedAt || null, expires_at: k.expiresAt || null, scopes: k.scopes || 'full', allowed_ips: k.allowedIps || '' })),
-    webhooks: inScope(blob.webhooks).map(w => ({ id: w.id, url: w.url, events: w.events, projectId: w.projectId, format: w.format || 'generic', hasSigningSecret: !!w.signingSecret })),
+    apiKeys: managed(blob.apiKeys).map(k => ({ id: k.id, project_id: k.projectId, name: k.name, prefix: k.prefix, created_at: k.createdAt, last_used_at: k.lastUsedAt || null, expires_at: k.expiresAt || null, scopes: k.scopes || 'full', allowed_ips: k.allowedIps || '' })),
+    webhooks: managed(blob.webhooks).map(w => ({ id: w.id, url: w.url, events: w.events, projectId: w.projectId, format: w.format || 'generic', hasSigningSecret: !!w.signingSecret })),
     watchedIds: (blob.watchers || []).filter(w => w.userId === me).map(w => w.reportId),
     watchedProjectIds: (blob.projectWatchers || []).filter(w => w.userId === me).map(w => w.projectId),
     organizations: (blob.orgs || []).filter(o => o.createdBy === me || blob.projects.some(pr => pids.includes(pr.id) && pr.orgId === o.id)).map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.createdBy })),
-    announcements: (blob.announcements || []).slice().reverse().slice(0, 20).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.projectId || '', createdBy: a.createdBy, at: a.at }))
+    // Same scoping as GET /api/announcements: workspace-wide posts plus the ones
+    // for projects this account belongs to.
+    announcements: (blob.announcements || []).filter(a => !a.projectId || pids.includes(a.projectId)).slice().reverse().slice(0, 20).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.projectId || '', createdBy: a.createdBy, at: a.at }))
   }
 }
 
@@ -815,7 +837,18 @@ export async function guestRequest(method, url, body = {}) {
       const p = blob.projects.find(x => x.id === pJoin[0])
       if (!p) fail('Project not found')
       const mineRow = blob.members.find(m => m.projectId === p.id && m.userId === me)
-      return { ok: true, project: { id: p.id, name: p.name, description: p.description || '' }, joinPolicy: accessOf(rulesOf(p.id)).joinPolicy, status: mineRow?.status || 'none' }
+      const access = accessOf(rulesOf(p.id))
+      // Mirror the server: a non-member only learns an invite-only project's
+      // name if the access rules already expose the project or it is open to
+      // join requests.
+      const canSee = !!mineRow || canViewNonMember(access, { signedIn: true }) || access.joinPolicy !== 'invite'
+      return {
+        ok: true,
+        project: canSee ? { id: p.id, name: p.name, description: p.description || '' } : { id: p.id, name: '', description: '' },
+        joinPolicy: access.joinPolicy,
+        status: mineRow?.status || 'none',
+        ...(canSee ? {} : { hidden: true }),
+      }
     }
     if (method === 'POST' && pJoin) {
       const pid = pJoin[0]
@@ -1204,10 +1237,20 @@ export async function guestRequest(method, url, body = {}) {
 
   
   if (method === 'GET' && path === '/api/audit') {
+    // Mirror the server: the audit log is only visible for projects this account
+    // is a member of AND whose role grants view_audit or export. Returning the
+    // whole blob let any guest account read every other tenant's activity.
+    const mine = blob.members.filter(m => m.userId === me && m.status === 'active').map(m => m.projectId)
+    const allowed = mine.filter(pid => { const p = permsOf(pid); return p.includes('view_audit') || p.includes('export') })
+    const only = parsed.searchParams.get('projectId') || ''
+    if (only) {
+      if (!mine.includes(only)) fail('Not a member of this project')
+      if (!allowed.includes(only)) fail('Your role cannot view the audit log for this project')
+    }
+    const scope = only ? [only] : allowed
     const limit = Math.min(10000, Math.max(1, Number(parsed.searchParams.get('limit')) || 2000))
     const offset = Math.max(0, Number(parsed.searchParams.get('offset')) || 0)
-    const pid = parsed.searchParams.get('projectId') || ''
-    const rows = blob.audit.filter(a => !pid || a.projectId === pid).slice().reverse().slice(offset, offset + limit)
+    const rows = blob.audit.filter(a => scope.includes(a.projectId)).slice().reverse().slice(offset, offset + limit)
     return { audit: rows.map(a => ({ id: a.id, at: a.at, who: a.who, action: a.action, item: a.item, projectId: a.projectId })) }
   }
   if (method === 'POST' && path === '/api/notifications/read-all') {
@@ -1257,6 +1300,10 @@ export async function guestRequest(method, url, body = {}) {
     if (method === 'POST' && hookTest) {
       const h = blob.webhooks.find(x => x.id === hookTest[0])
       if (!h) fail('Webhook not found')
+      // Same gate as the server: only the webhook's creator or a manager may
+      // test it. Response is a "not delivered" note for guests, but the
+      // authorization must still hold so a stranger cannot probe it.
+      if (h.createdBy !== me && !permsOf(h.projectId).some(p => p === 'manage_integrations' || p === 'manage_members')) fail('Not allowed')
       return { ok: false, latencyMs: 0, message: 'Webhook test needs a real account - guest webhooks are saved in this browser only and are not delivered.' }
     }
   }
@@ -1332,7 +1379,18 @@ export async function guestRequest(method, url, body = {}) {
       saveBlob(blob)
       return { ok: true, archived: o.archived }
     }
-    if (method === 'GET' && path === '/api/announcements') return { ok: true, announcements: blob.announcements.slice().reverse().slice(0, 20) }
+    if (method === 'GET' && path === '/api/announcements') {
+      // Mirror the server's scoping: workspace-wide posts plus the ones for
+      // projects this account is an active member of.
+      const myPids = new Set(blob.members.filter(m => m.userId === me && m.status === 'active').map(m => m.projectId))
+      return {
+        ok: true,
+        announcements: blob.announcements
+          .filter(a => !a.projectId || myPids.has(a.projectId))
+          .reverse()
+          .slice(0, 20),
+      }
+    }
     if (method === 'POST' && path === '/api/announcements') {
       const text = String(b.text || '').trim().slice(0, 500)
       if (!text) fail('Announcement text required')
@@ -1365,7 +1423,12 @@ export async function guestRequest(method, url, body = {}) {
       return { ok: true, watch }
     }
     const pShares = seg(/^\/api\/projects\/([^/]+)\/share-links$/)
-    if (pShares && method === 'GET') { need('view', pShares[0], 'No access'); return { ok: true, links: blob.shareLinks.filter(x => x.projectId === pShares[0]) } }
+    if (pShares && method === 'GET') {
+      need('view', pShares[0], 'No access')
+      // Mirror the server: the share-link token is deliberately not listed,
+      // otherwise a read-only member could copy a link and use it externally.
+      return { ok: true, links: blob.shareLinks.filter(x => x.projectId === pShares[0]).map(l => ({ id: l.id, projectId: l.projectId, kind: l.kind, refId: l.refId, createdBy: l.createdBy, expiresAt: l.expiresAt, createdAt: l.createdAt })) }
+    }
     if (pShares && method === 'POST') {
       needAny(['manage_settings', 'manage_assets'], pShares[0], 'Only managers can create share links')
       const token = randFrom(24, 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789-_')
@@ -1437,7 +1500,7 @@ export async function guestRequest(method, url, body = {}) {
       return { ok: true, ...pack }
     }
     const pBranding = seg(/^\/api\/projects\/([^/]+)\/branding$/)
-    if (method === 'GET' && pBranding) return { ok: true, branding: rulesOf(pBranding[0]).branding || {} }
+    if (method === 'GET' && pBranding) { need('view', pBranding[0], 'No access'); return { ok: true, branding: rulesOf(pBranding[0]).branding || {} } }
     if (method === 'POST' && pBranding) {
       need('manage_settings', pBranding[0], 'Only managers can change branding')
       const rr = { ...rulesOf(pBranding[0]) }
@@ -1450,7 +1513,7 @@ export async function guestRequest(method, url, body = {}) {
     if (method === 'POST' && pDigestSend) return { ok: true, mail: { skipped: true, reason: 'Guest mode has no mailer configured' } }
     const pEvidence = seg(/^\/api\/projects\/([^/]+)\/evidence-zip$/)
     if (method === 'GET' && pEvidence) {
-      need('view', pEvidence[0], 'No access')
+      need('export', pEvidence[0], 'Your role cannot export evidence')
       const reports = blob.reports.filter(r => r.projectId === pEvidence[0] && !r.deletedAt)
       return { ok: true, manifest: reports.map(r => ({ ref: r.refId, title: r.title, severity: r.severity, status: r.status, files: (r.files || []).map(f => f.name) })), note: 'Evidence manifest (guest).' }
     }

@@ -16,7 +16,8 @@
     "qa:http": "node scripts/qa-check.mjs",
     "qa:guest": "node scripts/qa-guest.mjs",
     "qa:collab": "node scripts/qa-collab.mjs",
-    "qa": "node scripts/qa-guest.mjs && node scripts/qa-collab.mjs && node scripts/qa-check.mjs",
+    "qa:security": "node scripts/qa-security.mjs",
+    "qa": "node scripts/qa-guest.mjs && node scripts/qa-collab.mjs && node scripts/qa-security.mjs && node scripts/qa-check.mjs",
     "build:docker": "vite build --config vite.config.docker.ts"
   },
   "overrides": {

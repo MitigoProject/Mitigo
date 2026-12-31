@@ -283,20 +283,37 @@ describe("join policy", () => {
     expect(used.status).toBeGreaterThanOrEqual(400);
   });
 
-  it("a signed-in non-member can read the project's join policy before joining", async () => {
+  it("a signed-in non-member can read the join policy, but not an invite-only project's name", async () => {
     const pid = await createProject(tokenA);
     const info = await call("GET", `/api/projects/${pid}/join`, tokenB);
     expect(info.status).toBe(200);
+    // The policy itself is safe to show - the join page needs it to say
+    // "invite only". What it must not do is confirm the project's identity:
+    // an invite-only, private project's name and description are the
+    // confidential part, and any signed-in account used to be able to read
+    // them by guessing a project id.
     expect(info.json).toMatchObject({
       ok: true,
       joinPolicy: "invite",
       status: "none",
-      project: { id: pid, name: "Acme" },
+      hidden: true,
+      project: { id: pid, name: "" },
     });
 
-    // a member sees their own active status instead
+    // a member sees their own active status and the real name instead
     const mine = await call("GET", `/api/projects/${pid}/join`, tokenA);
     expect(mine.json.status).toBe("active");
+    expect(mine.json.project.name).toBe("Acme");
+
+    // a project that is open to requests does show its name - the visitor has
+    // to know what they are asking to join
+    const open = await createProject(tokenA, "Open Project");
+    await call("PATCH", `/api/projects/${open}/rules`, tokenA, {
+      access: { visibility: "private", guestAccess: false, confidentiality: "internal", joinPolicy: "request" },
+    });
+    const preview = await call("GET", `/api/projects/${open}/join`, tokenB);
+    expect(preview.json.project.name).toBe("Open Project");
+    expect(preview.json.hidden).toBeUndefined();
 
     // and a stranger cannot read an unknown project
     const missing = await call("GET", "/api/projects/p_nope/join", tokenB);
