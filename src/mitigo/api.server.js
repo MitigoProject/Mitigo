@@ -529,8 +529,42 @@ on('POST', '/api/announcements', async ({ user, body }) => {
 
 on('GET', '/api/openapi.json', async () => OPENAPI_SPEC, { public: true })
 
+// Which sign-in methods this Supabase project actually has switched on. The
+// login page must not offer a provider the project rejects: Supabase answers
+// "provider is not enabled" only after the user clicks. /auth/v1/settings is
+// public and needs the publishable key, so the answer is cached for a minute.
+const authProvidersCache = { at: 0, value: null }
+async function authProviderStatus() {
+  const fallback = { email: true, google: false, microsoft: false, passkeys: false, signup: true, known: false }
+  if (authProvidersCache.value && Date.now() - authProvidersCache.at < 60000) return authProvidersCache.value
+  const base = String(process.env['SUPABASE_URL'] || '').replace(/\/+$/, '')
+  const key = String(process.env['SUPABASE_PUBLISHABLE_KEY'] || '').trim()
+  if (!base || !key) return fallback
+  try {
+    const res = await fetch(`${base}/auth/v1/settings`, { headers: { apikey: key }, signal: AbortSignal.timeout(4000) })
+    if (!res.ok) return fallback
+    const s = await res.json()
+    const ext = s?.external || {}
+    authProvidersCache.value = {
+      email: ext.email !== false,
+      google: ext.google === true,
+      microsoft: ext.azure === true,
+      passkeys: s?.passkeys_enabled === true,
+      signup: s?.disable_signup !== true,
+      known: true,
+    }
+    authProvidersCache.at = Date.now()
+    return authProvidersCache.value
+  } catch {
+    authProvidersCache.value = null
+    return fallback
+  }
+}
+on('GET', '/api/auth/providers', async () => authProviderStatus(), { public: true })
+
 on('GET', '/api/passkeys', async () => {
-  return { ok: true, enabled: String(process.env.MITIGO_PASSKEYS || '') === 'true', note: 'Passkeys need Supabase Auth WebAuthn enabled (Dashboard > Authentication > Sign In / Providers). When enabled, passkey sign-in appears on the login page.', serverTime: now() }
+  const p = await authProviderStatus()
+  return { ok: true, enabled: String(process.env.MITIGO_PASSKEYS || '') === 'true' && p.passkeys, implemented: false, note: 'Passkey sign-in is not implemented in this build. Email code and magic-link sign-in are the supported methods.', serverTime: now() }
 })
 
 on('POST', '/api/reports/:ref/comments/:cid/edit', async ({ user, params, body }) => {
@@ -2637,8 +2671,6 @@ const ACTIVITY_KINDS = {
   'POST /api/me/signout-everywhere': 'sign-out-everywhere',
   'POST /api/me/avatar': 'avatar-changed',
   'POST /api/me/email': 'email-change-requested',
-  'POST /api/passkeys': 'passkey-added',
-  'DELETE /api/passkeys': 'passkey-removed',
   'POST /api/projects': 'project-created',
   'DELETE /api/projects': 'project-deleted',
   'POST /api/projects/:pid/invite': 'invite-created',

@@ -837,7 +837,7 @@ function LoginHistoryCard() {
   React.useEffect(() => { ctx.myLoginHistory().then(setEvents).catch(() => {}); ctx.passkeyStatus().then(setPass).catch(() => {}) }, [])
   return (
     <Card title="Recent sign-ins and passkeys">
-      {pass && <p className="m" style={{ marginBottom: 8 }}>{pass.enabled ? 'Passkeys are enabled for this deployment - look for the passkey button on the sign-in page.' : 'Passkeys: not enabled on this deployment. Enable WebAuthn in Supabase Auth (Dashboard → Authentication) and set MITIGO_PASSKEYS=true on the server.'}</p>}
+      {pass && <p className="m" style={{ marginBottom: 8 }}>Passkey sign-in is not implemented in this build. Sign-in is by emailed code or magic link (Supabase Auth email) or a Google/Microsoft account if that provider is enabled on the project.</p>}
       {events.length === 0 ? <p className="m">No sign-in history recorded yet (history starts recording once the login-events table migration is applied).</p> : (
         <Table cols={['When', 'Event', 'Device / browser']} rows={events.slice(0, 10).map(e => [new Date(e.at || e.created_at).toLocaleString('en-GB'), e.kind || 'sign-in', e.ua || e.device_name || 'This browser'])} />
       )}
@@ -904,8 +904,6 @@ const ACTIVITY_LABELS = {
   'sign-out-everywhere': 'Signed out everywhere',
   'avatar-changed': 'Changed your avatar',
   'email-change-requested': 'Requested an email change',
-  'passkey-added': 'Added a passkey',
-  'passkey-removed': 'Removed a passkey',
   'project-created': 'Created a project',
   'project-deleted': 'Deleted a project',
   'invite-created': 'Created an invite',

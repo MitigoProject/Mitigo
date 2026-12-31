@@ -1351,7 +1351,8 @@ export async function guestRequest(method, url, body = {}) {
     return { ok: true, message: 'Guest data lives only in this browser - use "Erase guest data" on the login page to remove it permanently.' }
   }
   if (method === 'POST' && path === '/api/me/digest/test') return { ok: true, mail: { skipped: true, reason: 'Guest mode has no mailer - digests need a real account with SMTP/Resend configured' } }
-  if (method === 'GET' && path === '/api/passkeys') return { ok: true, enabled: false, note: 'Passkeys need a real account with Supabase Auth WebAuthn enabled.', serverTime: nowISO() }
+  if (method === 'GET' && path === '/api/passkeys') return { ok: true, enabled: false, implemented: false, note: 'Passkey sign-in is not implemented in this build. Email code and magic-link sign-in are the supported methods.', serverTime: nowISO() }
+  if (method === 'GET' && path === '/api/auth/providers') return { email: true, google: false, microsoft: false, passkeys: false, signup: false, known: false }
   if (method === 'GET' && path === '/api/rate-limit/policy') return {
     ok: true, windowMs: 60000, maxBuckets: 20000, activeBuckets: 0,
     policy: [
