@@ -327,3 +327,22 @@ Everything in this section came out of a full read of the `/api/*` router, guest
 **Dependencies.** `npm audit` is clean; seven Dependabot alerts (all transitive minimatch/esbuild) were closed with `overrides` on `minimatch`, `esbuild` and `@isaacs/nonrecursive-glob-match`.
 
 **Tests:** `src/test/security-headers.test.ts` (6), `src/test/rate-limit.test.ts` (3), `src/test/detect.test.ts` (7), `src/test/invite-join.test.ts` (28, including cross-tenant org/state, webhook deliveries, a `ref_id` collision share and branding validation), `src/test/go-live-config.test.ts` (20). Suite: 34 files / 219 tests, guest QA 51/51, collab QA 57/57, security QA 12/12.
+
+## 21. Deep QA pass: every role, every session, every config, and the confidentiality leaks it found
+
+A second exhaustive QA pass, run with two accounts in one browser (Alice owns data, Bob must not see it) and driven from the router source rather than a hand-written list. The full coverage map is `docs/QA-COVERAGE.md`.
+
+**Roles, enforced exactly as declared.** `src/test/role-matrix.test.ts` adds a second account at each of the eight built-in roles and calls 14 permission-gated actions per role (112 checks), deriving the expected answer from `ROLE_PERMS` - the same table the server enforces. It also checks a Viewer, Developer and Manager cannot take the actions outside their seat, that only the Owner deletes a report or transfers ownership, and that a suspended member loses their old permissions.
+
+**Sessions.** `src/test/session-handling.test.ts` drives the real auth path with a stub that models Supabase Auth expiry and revocation: no/garbage/expired tokens are 401 with no data leaked; "sign out everywhere" revokes the other device's token at once; one account's token never acts as the other; a bare token still authenticates (possession, not header spelling); an API key is refused on account endpoints (`/api/state`, `/api/me/*`, `/api/auth/*`), honours its allowed-IP list, and an expired key is 401.
+
+**Confidentiality holes found and fixed (server and guest mirror):**
+- `/api/state` returned every announcement row, so a project's notice text leaked to another tenant through the dashboard payload even though `GET /api/announcements` had been scoped. It now filters to the caller's projects (workspace-wide posts with an empty `project_id` still show). The announcement query also fetched only 20 rows *before* filtering, so other tenants' posts could crowd out your own; it now fetches a wider pool then filters and slices.
+- Guest `/api/state` returned invite tokens, API-key metadata, webhooks and join requests to *any* member, so a read-only Viewer could read an invite token and self-escalate. It now scopes all four to manager roles (`manage_members`/`manage_integrations`), matching the server.
+- Guest `GET /api/audit` returned the entire audit log across every tenant and the guest state returned audit rows to any member. Both now require membership plus `view_audit` or `export`, matching the server; guest QA confirmed Bob could read 9 of Alice's rows before the fix.
+- Guest `GET /api/projects/:pid/branding` read a project's branding without a membership check and `POST /api/webhooks/:id/test` accepted a stranger; both now mirror the server's `view` and creator/manager gates.
+- The evidence manifest (`GET /api/projects/:pid/evidence-zip`) required only `view`, so a Viewer could pull the findings plus evidence file names; it now requires `export` (both server and guest).
+
+**Configurations.** `src/test/config-coverage.test.ts` derives every env var the code reads from the source and asserts each is documented in `.env.example`, that no secret is `VITE_`-prefixed, and that the server reads no secret from `import.meta.env`. The go-live checklist now documents the optional mail (`MITIGO_SMTP_*`/`MITIGO_RESEND_API_KEY`/`MITIGO_MAIL_FROM`) and passkey (`MITIGO_PASSKEYS`) blocks. `firebase-app/nginx.conf` (the docker multi-account SPA) was sending none of the CSP/HSTS/clickjacking headers that `firebase.json` sets, and nginx drops server-level `add_header` in any location that sets its own `Cache-Control`; the header set is now repeated in each location and guarded by `src/test/nginx-headers.test.ts`. `qa:security` is now wired into `package.json` (alone and in the `qa` chain).
+
+**Tests:** 40 files / 254 tests, guest QA 51/51, collab QA 57/57, security QA 15/15. Every fix above has a test that was shown to fail on the pre-fix code.
