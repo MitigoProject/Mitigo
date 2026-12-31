@@ -2715,7 +2715,7 @@ on('GET', '/api/rate-limit/policy', async () => ({
   activeBuckets: rateBuckets.size,
   policy: RATE_POLICY,
   note: 'Counters are in-memory per server instance: a fleet of N instances allows up to N x these limits.',
-}), { public: true })
+}))
 
 const json = (body, status = 200) => Response.json(body, {
   status,
