@@ -7,10 +7,10 @@ this repository.
 
 **Stack**
 
-| Piece | What runs | Where |
-|---|---|---|
-| App + API | Mitigo (SSR Node server via `npm run dev`, or `.output/` after `npm run build`) | Your machine, port 5173 |
-| Database + Auth | Postgres, Auth, Realtime, Storage | Your own **Supabase** project |
+| Piece           | What runs                                                                       | Where                         |
+| --------------- | ------------------------------------------------------------------------------- | ----------------------------- |
+| App + API       | Mitigo (SSR Node server via `npm run dev`, or `.output/` after `npm run build`) | Your machine, port 5173       |
+| Database + Auth | Postgres, Auth, Realtime, Storage                                               | Your own **Supabase** project |
 
 ---
 
@@ -81,10 +81,10 @@ file a test finding. If that works end to end you are done.
 
 ## Building the same code
 
-| Target | Command | Output |
-|---|---|---|
-| Local dev server | `npm run dev` | SSR on port 5173 |
-| Build | `npm run build` | `.output/` |
+| Target            | Command           | Output            |
+| ----------------- | ----------------- | ----------------- |
+| Local dev server  | `npm run dev`     | SSR on port 5173  |
+| Build             | `npm run build`   | `.output/`        |
 | Preview the build | `npm run preview` | serves `.output/` |
 
 `vite.config.ts` picks the Nitro preset from `NITRO_PRESET`, defaulting to
@@ -93,9 +93,9 @@ if you ever need one, set `NITRO_PRESET` yourself.
 
 ## Troubleshooting
 
-| Symptom | Cause / fix |
-|---|---|
-| Pages load, every action returns 500 | `SUPABASE_SERVICE_ROLE_KEY` not set in `.env` (step 3). |
-| Sign-in loops back to login | Supabase **Site URL / redirect URLs** don't match `http://localhost:5173` (step 2). |
-| Wallet endpoint works but health shows degraded | `api.osv.dev` / `nvd.nist.gov` blocked by your network, or no `NVD_API_KEY`. |
-| Blank page after a build | Stale build-time env: rebuild with the `VITE_SUPABASE_*` values present in `.env`. |
+| Symptom                                         | Cause / fix                                                                         |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Pages load, every action returns 500            | `SUPABASE_SERVICE_ROLE_KEY` not set in `.env` (step 3).                             |
+| Sign-in loops back to login                     | Supabase **Site URL / redirect URLs** don't match `http://localhost:5173` (step 2). |
+| Wallet endpoint works but health shows degraded | `api.osv.dev` / `nvd.nist.gov` blocked by your network, or no `NVD_API_KEY`.        |
+| Blank page after a build                        | Stale build-time env: rebuild with the `VITE_SUPABASE_*` values present in `.env`.  |

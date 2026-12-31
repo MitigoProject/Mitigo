@@ -69,7 +69,10 @@ afterEach(() => {
 
 describe("sign-in providers advertised to the login page", () => {
   it("reports email only when the project has no OAuth provider enabled", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => settings()));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => settings()),
+    );
     const { status, json } = await get("/api/auth/providers");
     expect(status).toBe(200);
     expect(json["email"]).toBe(true);
@@ -78,20 +81,31 @@ describe("sign-in providers advertised to the login page", () => {
   });
 
   it("reports a provider as enabled when Supabase says so", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => settings({ google: true })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => settings({ google: true })),
+    );
     const { json } = await get("/api/auth/providers");
     expect(json["google"]).toBe(true);
     expect(json["microsoft"]).toBe(false);
   });
 
   it("maps Supabase's azure provider to microsoft", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => settings({ azure: true })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => settings({ azure: true })),
+    );
     const { json } = await get("/api/auth/providers");
     expect(json["microsoft"]).toBe(true);
   });
 
   it("falls back to email-only when Supabase Auth is unreachable", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network down") }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("network down");
+      }),
+    );
     const { status, json } = await get("/api/auth/providers");
     expect(status).toBe(200);
     expect(json["email"]).toBe(true);
@@ -100,14 +114,20 @@ describe("sign-in providers advertised to the login page", () => {
   });
 
   it("is public: no bearer token required", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => settings()));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => settings()),
+    );
     const { status } = await get("/api/auth/providers");
     // a gated route answers 401 without a token; this one must not
     expect(status).toBe(200);
   });
 
   it("passkey status says passkeys are not implemented and are off", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => settings({}, { passkeys_enabled: true })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => settings({}, { passkeys_enabled: true })),
+    );
     const token = stub.addUser("u-passkey", "passkey@example.com");
     const { json } = await get("/api/passkeys", token);
     expect(json["implemented"]).toBe(false);
@@ -116,26 +136,38 @@ describe("sign-in providers advertised to the login page", () => {
   });
 
   it("passkey status is behind a session: anonymous callers get 401", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => settings()));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => settings()),
+    );
     const { status } = await get("/api/passkeys");
     expect(status).toBe(401);
   });
 
   it("reports the full ordered oauth list the project enables, mapping azure to microsoft", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => settings({ google: true, github: true, azure: true, linkedin_oidc: true })));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => settings({ google: true, github: true, azure: true, linkedin_oidc: true })),
+    );
     const { json } = await get("/api/auth/providers");
     expect(json["oauth"]).toEqual(["google", "microsoft", "github", "linkedin"]);
   });
 
   it("reports an empty oauth list when no provider is enabled", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => settings()));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => settings()),
+    );
     const { json } = await get("/api/auth/providers");
     expect(json["oauth"]).toEqual([]);
   });
 
   it("reports codeFlow false by default (email code needs SMTP + {{ .Token }})", async () => {
     delete process.env["MITIGO_AUTH_CODE_FLOW"];
-    vi.stubGlobal("fetch", vi.fn(async () => settings()));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => settings()),
+    );
     const { json } = await get("/api/auth/providers");
     expect(json["codeFlow"]).toBe(false);
     expect(json["email"]).toBe(true);
@@ -144,7 +176,10 @@ describe("sign-in providers advertised to the login page", () => {
   it("reports codeFlow true when MITIGO_AUTH_CODE_FLOW is set", async () => {
     process.env["MITIGO_AUTH_CODE_FLOW"] = "true";
     try {
-      vi.stubGlobal("fetch", vi.fn(async () => settings()));
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async () => settings()),
+      );
       const { json } = await get("/api/auth/providers");
       expect(json["codeFlow"]).toBe(true);
     } finally {
@@ -154,7 +189,12 @@ describe("sign-in providers advertised to the login page", () => {
 
   it("reports codeFlow false when Supabase Auth is unreachable", async () => {
     delete process.env["MITIGO_AUTH_CODE_FLOW"];
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network down") }));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new Error("network down");
+      }),
+    );
     const { json } = await get("/api/auth/providers");
     expect(json["codeFlow"]).toBe(false);
     expect(json["known"]).toBe(false);

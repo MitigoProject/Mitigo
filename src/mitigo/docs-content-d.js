@@ -1,9 +1,12 @@
-
-
 export const DOCS_D = [
   {
-    id: 'members', title: 'Members & invites', topics: [
-      { slug: 'invite-single', title: 'Inviting one person', body: `
+    id: "members",
+    title: "Members & invites",
+    topics: [
+      {
+        slug: "invite-single",
+        title: "Inviting one person",
+        body: `
 ## The flow
 
 1. Project → **Members**
@@ -20,8 +23,12 @@ export const DOCS_D = [
 ## Roles at invite time
 
 Pick the ended-up role directly; it can be changed instantly afterwards from the Team table. Unsure? Invite as Viewer and promote after first sign-in.
-` },
-      { slug: 'invite-bulk', title: 'Inviting everyone at once', body: `
+`,
+      },
+      {
+        slug: "invite-bulk",
+        title: "Inviting everyone at once",
+        body: `
 Onboarding a team member-by-member is nobody's joy. Bulk invites fix that.
 
 ## How
@@ -38,8 +45,12 @@ On the Members page, paste **one email per line** into the bulk box (commas and 
 
 - Bulk-invite with the **narrowest shared role**, then adjust individuals
 - Split cohorts by role (developers in one batch, viewers in another) rather than fixing stragglers later
-` },
-      { slug: 'invite-links', title: 'Invite links, expiry & revocation', body: `
+`,
+      },
+      {
+        slug: "invite-links",
+        title: "Invite links, expiry & revocation",
+        body: `
 ## Anatomy
 
 Links look like \`https://your-host/invite/TOKEN\` - unguessable, single-purpose, and tied to one email and one project role.
@@ -59,8 +70,12 @@ Anyone holding the link still must sign in with the invited email, so leakage ri
 ## Join links
 
 When **How people join** is set to **Anyone with the join link**, a manager can create a link that is not tied to an email. Opening it while signed in joins the project immediately with the role the link was made for. Each join link works once and expires after 30 days; revoke it from the pending table like any other invite.
-` },
-      { slug: 'accepting-invite', title: 'Accepting an invite', body: `
+`,
+      },
+      {
+        slug: "accepting-invite",
+        title: "Accepting an invite",
+        body: `
 Invited to a project? Here is your two-minute path in.
 
 ## Steps
@@ -79,9 +94,13 @@ Invited to a project? Here is your two-minute path in.
 ## After joining
 
 Set your profile (name, role label, skills) so assignees and mentions work well, then check your Settings for notification preferences.
-` },
+`,
+      },
 
-      { slug: 'join-policy', title: 'How people join a project', body: `
+      {
+        slug: "join-policy",
+        title: "How people join a project",
+        body: `
 A project manager decides how new people get in. The setting lives in **Project settings** under **Access & confidentiality**, on the **How people join** dropdown, and it is stored per project.
 
 ## The three choices
@@ -99,8 +118,12 @@ Members whose role includes **Change project settings**. Switching back to invit
 ## Working with several accounts in one browser
 
 Guest workspaces can be stacked: from the sign-in page, add another guest account, then switch between them from the list. Each guest account is a separate member, so one guest account can invite and the other can accept, exactly like two people on two machines.
-` },
-      { slug: 'member-statuses', title: 'Member statuses', body: `
+`,
+      },
+      {
+        slug: "member-statuses",
+        title: "Member statuses",
+        body: `
 Members are either **Active** or **Suspended** - and the difference is reversibility.
 
 ## Active
@@ -123,8 +146,12 @@ Removal deletes the membership row entirely; past work remains attributed in his
 ## Guardrails
 
 You cannot suspend yourself, and the last active Owner cannot be suspended, demoted or removed.
-` },
-      { slug: 'invite-troubleshooting', title: 'Invite troubleshooting', body: `
+`,
+      },
+      {
+        slug: "invite-troubleshooting",
+        title: "Invite troubleshooting",
+        body: `
 ## “This invite is invalid or already used”
 
 The token is wrong, was revoked, or was already accepted. Copy the link again from the pending table, or revoke and re-create.
@@ -148,12 +175,18 @@ Acceptance notifies project managers; check the Inbox. Audit log also records �
 ## Still stuck
 
 Revoke the old invite, create a new one, and watch the pending table expiry - 90% of cases end there.
-` },
-    ]
+`,
+      },
+    ],
   },
   {
-    id: 'settings', title: 'Personal settings', topics: [
-      { slug: 'profile-avatar', title: 'Profile & avatar', body: `
+    id: "settings",
+    title: "Personal settings",
+    topics: [
+      {
+        slug: "profile-avatar",
+        title: "Profile & avatar",
+        body: `
 Your profile (account menu → **Profile**) is your name tag across projects.
 
 ## Fields
@@ -171,8 +204,12 @@ PNG, JPG, GIF or WebP up to **300 KB**. It appears in the header, member lists a
 ## Save
 
 One **Save profile** button writes everything; teammates see updates immediately.
-` },
-      { slug: 'notification-kinds', title: 'Notification kinds', body: `
+`,
+      },
+      {
+        slug: "notification-kinds",
+        title: "Notification kinds",
+        body: `
 Notifications are created server-side and filtered by your preferences **before** creation - toggles off means the entries never exist, not merely hidden.
 
 ## Kinds
@@ -190,8 +227,12 @@ The header **Inbox** badge counts unread; the Notifications page lists everythin
 ## Defaults
 
 Everything on. Tune down the noisy kinds rather than the master switch - mentions and assignments are usually worth keeping.
-` },
-      { slug: 'quiet-hours', title: 'Quiet hours', body: `
+`,
+      },
+      {
+        slug: "quiet-hours",
+        title: "Quiet hours",
+        body: `
 Quiet hours hold non-urgent notifications during your off-hours window.
 
 ## How it works
@@ -206,8 +247,12 @@ After the window, new notifications arrive normally (held ones are not back-deli
 ## Enforcement
 
 Server-side, using the server clock - toggle state is evaluated when notifications are created, so behaviour is identical across devices and API flows.
-` },
-      { slug: 'appearance', title: 'Density & date formats', body: `
+`,
+      },
+      {
+        slug: "appearance",
+        title: "Density & date formats",
+        body: `
 Two display preferences that follow you across devices (for accent colour, font family and text size, see the Appearance, cookies & legal section):
 
 ## Density
@@ -223,8 +268,12 @@ Two display preferences that follow you across devices (for accent colour, font 
 ## Theme lives separately
 
 Dark/Light/System is in Settings → Appearance and syncs like density. Styled variables keep every report artefact readable in both themes.
-` },
-      { slug: 'landing-defaults', title: 'Landing page & tracker defaults', body: `
+`,
+      },
+      {
+        slug: "landing-defaults",
+        title: "Landing page & tracker defaults",
+        body: `
 Decide where you arrive and what you see first:
 
 ## Landing page
@@ -242,8 +291,12 @@ Preferences should guide, not trap. After the first redirect, the back button an
 ## Pairings
 
 Fast triage: Dashboard landing + Table tracker. Reviews: Reports landing + Graph. Deadline audits: Dashboard + Timeline.
-` },
-      { slug: 'default-severity', title: 'Default severity', body: `
+`,
+      },
+      {
+        slug: "default-severity",
+        title: "Default severity",
+        body: `
 New findings start at your preferred severity (default Medium), set in **Settings → Appearance and defaults**.
 
 ## Scope
@@ -257,8 +310,12 @@ If your queue is mostly Highs, starting there saves a click per finding. If you 
 ## Overriding
 
 The editor severity selector always wins for that report. CVE lookup may also set severity from the computed CVSS band when your project derives severity from score.
-` },
-      { slug: 'connected-accounts', title: 'Connected accounts & sessions', body: `
+`,
+      },
+      {
+        slug: "connected-accounts",
+        title: "Connected accounts & sessions",
+        body: `
 Settings shows your sign-in posture at a glance.
 
 ## Connected accounts
@@ -272,8 +329,12 @@ The Security card names the current browser/OS, shows last sign-in time, and off
 ## Why it matters
 
 Shared workstations and lost laptops: knowing which sessions exist, and being able to kill them, is table-stakes hygiene.
-` },
-      { slug: 'sign-out-everywhere', title: 'Signing out everywhere', body: `
+`,
+      },
+      {
+        slug: "sign-out-everywhere",
+        title: "Signing out everywhere",
+        body: `
 **Sign out everywhere** revokes every session for your account, on every device, immediately.
 
 ## When to use it
@@ -291,8 +352,12 @@ Shared workstations and lost laptops: knowing which sessions exist, and being ab
 ## Granularity
 
 Per-device sign-out (Security card → “Sign out this device”) only ends the current browser session. Choose based on blast radius.
-` },
-      { slug: 'home-project', title: 'Home project: where sign-in lands', body: `
+`,
+      },
+      {
+        slug: "home-project",
+        title: "Home project: where sign-in lands",
+        body: `
 By default every sign-in lands on the Dashboard. If you live in one project, point Mitigo at it and skip the click.
 
 ## Set it, step by step
@@ -308,12 +373,18 @@ By default every sign-in lands on the Dashboard. If you live in one project, poi
 - **Fallbacks are safe**: if the project was deleted, archived for you, or you lost access, sign-in falls back to the Dashboard instead of erroring
 - It is a personal preference - teammates each land where they work best
 - Guest mode keeps the same preference inside the browser workspace
-` },
-    ]
+`,
+      },
+    ],
   },
   {
-    id: 'exports-backups', title: 'Exports & backups', topics: [
-      { slug: 'storage-and-quotas', title: 'Storage, quotas & your own cloud', body: `
+    id: "exports-backups",
+    title: "Exports & backups",
+    topics: [
+      {
+        slug: "storage-and-quotas",
+        title: "Storage, quotas & your own cloud",
+        body: `
 Settings → **Storage** shows what every project is using, as a folder per project you can open to see each finding's files and sizes.
 
 ## Reading the Storage card
@@ -379,8 +450,12 @@ Under the same card, **Set up cloud storage** opens the destination form. Pick a
 ## How it is kept safe
 
 Destination secrets are encrypted server-side (AES-256-GCM) and never shown again. Cloud metadata hosts are refused as destinations. Add a **payload passphrase** to store the backup as an encrypted envelope (scrypt + AES-256-GCM) - keep the passphrase with the backup, it cannot be recovered. Attachment bytes themselves live in a private Storage bucket that the browser key cannot reach: only the API server mints short-lived signed URLs.
-` },
-      { slug: 'export-formats', title: 'Download formats compared', body: `
+`,
+      },
+      {
+        slug: "export-formats",
+        title: "Download formats compared",
+        body: `
 Every finding and project can be downloaded in eight formats plus the Everything ZIP.
 
 ## Format guide
@@ -400,8 +475,12 @@ Every finding and project can be downloaded in eight formats plus the Everything
 ## Where to download
 
 Finding page (that finding), Reports/Project report (filtered project), Projects (all, exportable ones), Settings → Export everything (all your projects, plus standalone audit CSV/JSON).
-` },
-      { slug: 'everything-zip', title: 'The Everything ZIP, contents', body: `
+`,
+      },
+      {
+        slug: "everything-zip",
+        title: "The Everything ZIP, contents",
+        body: `
 Choose **Everything (.zip)** in any format picker to get the complete handover pack:
 
 ## Inside
@@ -419,8 +498,12 @@ Asset credential notes, invite tokens and API-key secrets/hashes are excluded fr
 ## Size
 
 Attachments dominate. For attachment-free evidence packs, choose JSON or PDF instead.
-` },
-      { slug: 'audit-export', title: 'Exporting the full audit log', body: `
+`,
+      },
+      {
+        slug: "audit-export",
+        title: "Exporting the full audit log",
+        body: `
 The app shows the newest 300 audit entries; exports go to the source.
 
 ## Ways to get it all
@@ -437,8 +520,12 @@ When, who (resolved name), project, action, item. CSV exports carry a UTF-8 BOM 
 ## Use cases
 
 Compliance evidence, SIEM ingestion, dispute timelines. Pair with backup destinations for scheduled archival.
-` },
-      { slug: 'backup-overview', title: 'Backup destinations overview', body: `
+`,
+      },
+      {
+        slug: "backup-overview",
+        title: "Backup destinations overview",
+        body: `
 Settings → **Backup destinations** sends a complete JSON backup of everything you can export to storage you control.
 
 ## Destination types
@@ -454,8 +541,12 @@ Per exportable project: findings with comments, history and attachment files (ba
 ## Safety
 
 Destination secrets are encrypted server-side (AES-256-GCM) and never displayed again. Cloud metadata hosts are blocked as destinations. Optional payload passphrase encrypts the backup file itself. Run **Test connection** before trusting a new destination; every run updates its status card and writes audit entries.
-` },
-      { slug: 'backup-https-vps', title: 'HTTPS backups to your VPS', body: `
+`,
+      },
+      {
+        slug: "backup-https-vps",
+        title: "HTTPS backups to your VPS",
+        body: `
 The most flexible destination: any HTTPS server that accepts a PUT with a JSON body.
 
 ## Receiver sketch (Python, stdlib only)
@@ -480,8 +571,12 @@ Run it behind your HTTPS reverse proxy, create an HTTPS destination pointing at 
 ## Notes
 
 Mitigo sends header \`X-Mitigo-Backup: 1\`. Filenames are \`mitigo-backup-<timestamp>.json\`. Point cron at object storage policies (versioning, lifecycle) as usual.
-` },
-      { slug: 'backup-s3', title: 'S3-compatible backups', body: `
+`,
+      },
+      {
+        slug: "backup-s3",
+        title: "S3-compatible backups",
+        body: `
 Works with AWS S3, MinIO (great on a VPS), Cloudflare R2 and Backblaze B2.
 
 ## Configure
@@ -498,8 +593,12 @@ Backups land as \`mitigo-backup-<timestamp>.json\` under your prefix, SigV4-sign
 ## Hardening
 
 Use a dedicated bucket/user for backups, enable versioning + lifecycle expiry, and consider the payload passphrase for defence in depth.
-` },
-      { slug: 'backup-webdav', title: 'WebDAV backups', body: `
+`,
+      },
+      {
+        slug: "backup-webdav",
+        title: "WebDAV backups",
+        body: `
 WebDAV speaks HTTP PUT with Basic auth - perfect for Nextcloud folders, rclone serve mounts and Apache mod_dav on your VPS.
 
 ## Configure
@@ -516,8 +615,12 @@ Each backup is PUT as \`mitigo-backup-<timestamp>.json\` into the folder/prefix.
 
 - Your server must allow PUT (many default installs are read-only!) and accept the auth method
 - Plain http URLs are accepted for LAN/VPN setups - prefer https anywhere the internet can reach
-` },
-      { slug: 'backup-passphrase', title: 'Payload passphrase encryption', body: `
+`,
+      },
+      {
+        slug: "backup-passphrase",
+        title: "Payload passphrase encryption",
+        body: `
 Destination encryption protects secrets in transit/at rest on Mitigo's side. A **payload passphrase** additionally encrypts the backup file itself, so whoever holds the bucket file still cannot read it without your passphrase.
 
 ## Format
@@ -534,8 +637,12 @@ Any environment with scrypt + AES-GCM can open it (Node, Python cryptography, Go
 ## Discipline
 
 Store the passphrase separately from the destination credentials (password manager). Losing it means the encrypted backups are unrecoverable - by design. Removing the passphrase in settings applies to future backups only.
-` },
-      { slug: 'backup-auto', title: 'Auto-backup after download', body: `
+`,
+      },
+      {
+        slug: "backup-auto",
+        title: "Auto-backup after download",
+        body: `
 Tick **Send a backup automatically after every download** on a destination and every successful Download (finding, project, or Export-everything) triggers a fresh backup of the same projects right after the browser download starts.
 
 ## Why
@@ -551,8 +658,12 @@ Downloads and backups stay in sync without remembering the second step. The toas
 ## Caution
 
 Frequent large downloads × large backups = egress. The toggle is per destination; use a local/VPS target if bandwidth matters.
-` },
-      { slug: 'backup-cron', title: 'Cron-scheduled backups', body: `
+`,
+      },
+      {
+        slug: "backup-cron",
+        title: "Cron-scheduled backups",
+        body: `
 Schedule unattended backups with one curl from your server's crontab.
 
 ## The recipe
@@ -574,8 +685,12 @@ Send \`{"projectIds": ["…"]}\` to scope a run; omit or empty for all your expo
 ## Verification
 
 Each run updates the destination card (last run, status, error) and writes per-project audit entries - your cron success check can watch the UI or the audit API.
-` },
-      { slug: 'backup-troubleshooting', title: 'Backup troubleshooting', body: `
+`,
+      },
+      {
+        slug: "backup-troubleshooting",
+        title: "Backup troubleshooting",
+        body: `
 ## Test says HTTP 401/403
 
 Credentials or scope: bearer token mismatch (HTTPS), bucket policy (S3), WebDAV app-password. Check the destination card's exact error text first.
@@ -599,8 +714,12 @@ Your role lacks Export on the selected projects, or no destination projects were
 ## Still failing
 
 Open the destination's last error, test again, and check the audit log for “Backup sent” entries - the pair usually pinpoints it.
-` },
-      { slug: 'restore-reading', title: 'Reading & restoring from a backup', body: `
+`,
+      },
+      {
+        slug: "restore-reading",
+        title: "Reading & restoring from a backup",
+        body: `
 Backup files are plain JSON (or a passphrase envelope). They are your disaster-recovery source of truth - understanding them is a core admin skill.
 
 ## Structure
@@ -617,7 +736,8 @@ Backup files are plain JSON (or a passphrase envelope). They are your disaster-r
 ## Restoring
 
 Mitigo does not one-click import backups (by design - restores are deliberate admin acts). Use the JSON to rebuild in a fresh Mitigo/database with scripts, or hand a project team their slice for manual recreation. Parse-verify backups regularly: a backup you have never opened is a hope, not a plan.
-` },
-    ]
-  }
-]
+`,
+      },
+    ],
+  },
+];

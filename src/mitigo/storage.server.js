@@ -20,17 +20,19 @@
 // A bucket CORS rule must allow PUT/GET/HEAD/DELETE from the app origin; the
 // exact command is in the pull request that added this file.
 
-import { AwsClient } from 'aws4fetch'
+import { AwsClient } from "aws4fetch";
 
-const BUCKET_SEGMENT = (s) => encodeURIComponent(String(s))
+const BUCKET_SEGMENT = (s) => encodeURIComponent(String(s));
 
 /** Read the B2 settings from the environment. Never logs the secret. */
 export function b2Config(env = process.env) {
-  const keyId = String(env['B2_KEY_ID'] || '').trim()
-  const appKey = String(env['B2_APP_KEY'] || '').trim()
-  const bucket = String(env['B2_BUCKET'] || '').trim()
-  const endpoint = String(env['B2_ENDPOINT'] || '').trim().replace(/\/+$/, '')
-  const region = String(env['B2_REGION'] || '').trim() || 'us-west-004'
+  const keyId = String(env["B2_KEY_ID"] || "").trim();
+  const appKey = String(env["B2_APP_KEY"] || "").trim();
+  const bucket = String(env["B2_BUCKET"] || "").trim();
+  const endpoint = String(env["B2_ENDPOINT"] || "")
+    .trim()
+    .replace(/\/+$/, "");
+  const region = String(env["B2_REGION"] || "").trim() || "us-west-004";
   return {
     keyId,
     appKey,
@@ -38,7 +40,7 @@ export function b2Config(env = process.env) {
     endpoint,
     region,
     complete: !!(keyId && appKey && bucket && /^https:\/\/[^/\s]+$/i.test(endpoint)),
-  }
+  };
 }
 
 /**
@@ -47,36 +49,38 @@ export function b2Config(env = process.env) {
  * the Supabase driver, so a half-finished switch cannot break uploads.
  */
 export function storageDriver(env = process.env) {
-  const want = String(env['MITIGO_STORAGE_DRIVER'] || '').trim().toLowerCase()
-  if (want !== 'b2') return 'supabase'
-  return b2Config(env).complete ? 'b2' : 'supabase'
+  const want = String(env["MITIGO_STORAGE_DRIVER"] || "")
+    .trim()
+    .toLowerCase();
+  if (want !== "b2") return "supabase";
+  return b2Config(env).complete ? "b2" : "supabase";
 }
 
 /** The public origin of the B2 endpoint, for the Content-Security-Policy. */
 export function b2Origin(env = process.env) {
-  const cfg = b2Config(env)
-  if (!cfg.complete) return ''
+  const cfg = b2Config(env);
+  if (!cfg.complete) return "";
   try {
-    return new URL(cfg.endpoint).origin
+    return new URL(cfg.endpoint).origin;
   } catch {
-    return ''
+    return "";
   }
 }
 
 const objectUrl = (cfg, path) =>
-  `${cfg.endpoint}/${BUCKET_SEGMENT(cfg.bucket)}/${String(path).split('/').map(BUCKET_SEGMENT).join('/')}`
+  `${cfg.endpoint}/${BUCKET_SEGMENT(cfg.bucket)}/${String(path).split("/").map(BUCKET_SEGMENT).join("/")}`;
 
 const clientFor = (cfg) =>
   new AwsClient({
     accessKeyId: cfg.keyId,
     secretAccessKey: cfg.appKey,
-    service: 's3',
+    service: "s3",
     region: cfg.region,
     // One retry, not aws4fetch's default ten: an interactive upload/download
     // must fail in seconds, not sit behind a long backoff.
     retries: 1,
     initRetryMs: 100,
-  })
+  });
 
 /**
  * A presigned URL for one object. `expires` is seconds (1 to 604800; B2 caps
@@ -84,40 +88,40 @@ const clientFor = (cfg) =>
  * browser without exposing the application key.
  */
 export async function b2Presign(method, path, { expires = 900, env = process.env } = {}) {
-  const cfg = b2Config(env)
-  if (!cfg.complete) throw new Error('Backblaze B2 is not configured')
-  const url = new URL(objectUrl(cfg, path))
-  url.searchParams.set('X-Amz-Expires', String(Math.max(1, Math.min(604800, Math.round(expires)))))
+  const cfg = b2Config(env);
+  if (!cfg.complete) throw new Error("Backblaze B2 is not configured");
+  const url = new URL(objectUrl(cfg, path));
+  url.searchParams.set("X-Amz-Expires", String(Math.max(1, Math.min(604800, Math.round(expires)))));
   const signed = await clientFor(cfg).sign(url.toString(), {
     method,
     aws: { signQuery: true },
-  })
-  return signed.url.toString()
+  });
+  return signed.url.toString();
 }
 
 /** The stored object's real size and content type, or null when absent. */
 export async function b2HeadObject(path, { env = process.env } = {}) {
-  const cfg = b2Config(env)
-  if (!cfg.complete) return null
+  const cfg = b2Config(env);
+  if (!cfg.complete) return null;
   try {
-    const res = await clientFor(cfg).fetch(objectUrl(cfg, path), { method: 'HEAD' })
-    if (!res.ok) return null
-    const size = Number(res.headers.get('content-length') || 0)
-    if (!Number.isFinite(size) || size <= 0) return null
-    return { size, mime: res.headers.get('content-type') || 'application/octet-stream' }
+    const res = await clientFor(cfg).fetch(objectUrl(cfg, path), { method: "HEAD" });
+    if (!res.ok) return null;
+    const size = Number(res.headers.get("content-length") || 0);
+    if (!Number.isFinite(size) || size <= 0) return null;
+    return { size, mime: res.headers.get("content-type") || "application/octet-stream" };
   } catch {
-    return null
+    return null;
   }
 }
 
 /** Delete one object. Resolves false instead of throwing. */
 export async function b2DeleteObject(path, { env = process.env } = {}) {
-  const cfg = b2Config(env)
-  if (!cfg.complete) return false
+  const cfg = b2Config(env);
+  if (!cfg.complete) return false;
   try {
-    const res = await clientFor(cfg).fetch(objectUrl(cfg, path), { method: 'DELETE' })
-    return res.ok || res.status === 404
+    const res = await clientFor(cfg).fetch(objectUrl(cfg, path), { method: "DELETE" });
+    return res.ok || res.status === 404;
   } catch {
-    return false
+    return false;
   }
 }

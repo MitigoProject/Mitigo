@@ -1,9 +1,12 @@
-
-
 export const DOCS_E = [
   {
-    id: 'api-developers', title: 'API, webhooks & developers', topics: [
-      { slug: 'api-keys', title: 'API keys: create & scope', body: `
+    id: "api-developers",
+    title: "API, webhooks & developers",
+    topics: [
+      {
+        slug: "api-keys",
+        title: "API keys: create & scope",
+        body: `
 Project API keys (mtg_…) let scripts-ci systems act inside one project.
 
 ## Create
@@ -20,8 +23,12 @@ A key authenticates **as its creator**, with that person's permissions - but onl
 ## Gates
 
 Keys obey project rules (required fields, retest gates…) and die instantly when the project disables API keys or the key is revoked. At most one project per key - mint per project.
-` },
-      { slug: 'api-key-security', title: 'API key security rules', body: `
+`,
+      },
+      {
+        slug: "api-key-security",
+        title: "API key security rules",
+        body: `
 Treat keys like passwords with an expiry attitude.
 
 ## Rules of the house
@@ -35,8 +42,12 @@ Treat keys like passwords with an expiry attitude.
 ## What keys cannot do
 
 Escape their project, read account state, or outlive the project's API-key switch. If a key misbehaves, revoke it - sessions are untouched.
-` },
-      { slug: 'rest-api-tour', title: 'REST API tour', body: `
+`,
+      },
+      {
+        slug: "rest-api-tour",
+        title: "REST API tour",
+        body: `
 All endpoints live under \`/api\` and require a bearer token (session or mtg_ key). JSON in, JSON out; errors are \`{"error": "…"}\` with honest status codes.
 
 ## The map
@@ -53,8 +64,12 @@ All endpoints live under \`/api\` and require a bearer token (session or mtg_ ke
 ## Semantics to know
 
 Refs (MTG-0001) work anywhere an ID works, resolved within your visible projects. Rules are enforced identically for UI, session API and keys. Settings → Developer settings has copyable curl for the common paths.
-` },
-      { slug: 'curl-recipes', title: 'curl recipes', body: `
+`,
+      },
+      {
+        slug: "curl-recipes",
+        title: "curl recipes",
+        body: `
 Copyable starting points (also in Settings → Developer settings):
 
 ## Create a draft with a key
@@ -87,8 +102,12 @@ curl -X POST $MITIGO/api/me/connections/DESTINATION_ID/run \\
 \`\`\`
 
 Replace $MITIGO with your host. Keys need the matching permissions on their creator - a Viewer-created key cannot comment.
-` },
-      { slug: 'webhooks', title: 'Webhooks: events & payloads', body: `
+`,
+      },
+      {
+        slug: "webhooks",
+        title: "Webhooks: events & payloads",
+        body: `
 Webhooks POST JSON to your HTTPS endpoint when things happen. Add them in Settings with per-hook event selection.
 
 ## Events
@@ -114,8 +133,12 @@ Webhooks POST JSON to your HTTPS endpoint when things happen. Add them in Settin
 ## Delivery guarantees
 
 Fire-and-forget with a 10-second timeout: a dead endpoint never slows or fails the user action that triggered it. Order is not guaranteed; treat events as hints and fetch state when it matters.
-` },
-      { slug: 'webhook-testing', title: 'Testing webhooks', body: `
+`,
+      },
+      {
+        slug: "webhook-testing",
+        title: "Testing webhooks",
+        body: `
 Every webhook row has a **Test** button that POSTs a \`ping\` event to the endpoint and reports the HTTP status and latency.
 
 ## Reading results
@@ -132,8 +155,12 @@ Every webhook row has a **Test** button that POSTs a \`ping\` event to the endpo
 4. Verify your TLS certificate chain - expired certs look exactly like outages
 
 Webhooks can also be removed by integrators with manage permissions, not only their creator.
-` },
-      { slug: 'developer-settings', title: 'Developer settings tour', body: `
+`,
+      },
+      {
+        slug: "developer-settings",
+        title: "Developer settings tour",
+        body: `
 Settings → **Developer settings** is the API cockpit:
 
 ## What's there
@@ -151,8 +178,12 @@ Settings → **Developer settings** is the API cockpit:
 - **API docs** modal listing every route family
 
 If support ever asks “what does the API see?”, this card is the answer.
-` },
-      { slug: 'audit-api', title: 'Audit log API', body: `
+`,
+      },
+      {
+        slug: "audit-api",
+        title: "Audit log API",
+        body: `
 Two doors to the same truth:
 
 ## Per-project
@@ -170,8 +201,12 @@ Two doors to the same truth:
 ## Notes
 
 Exports cap at 10,000 rows per call by design; offset-walk for more. Audit entries also appear in backup payloads and ZIP logs.
-` },
-      { slug: 'api-errors', title: 'Errors, limits & shapes', body: `
+`,
+      },
+      {
+        slug: "api-errors",
+        title: "Errors, limits & shapes",
+        body: `
 ## Error shape
 
 Every failure is \`{"error": "human sentence"}\` with a matching HTTP status: 400 validation, 401 auth, 403 permission/rule, 404 not-found-in-your-projects, 413 oversized body, 502 upstream connector failures.
@@ -193,8 +228,12 @@ State reads page internally at 1,000 rows; audit API exposes limit (max 10,000) 
 ## Versioning posture
 
 Additive forever: fields are added, names are stable, backup payloads carry a version field for your parsers.
-` },
-      { slug: 'webhook-formats', title: 'Webhook formats: Slack, Teams, Discord', body: `
+`,
+      },
+      {
+        slug: "webhook-formats",
+        title: "Webhook formats: Slack, Teams, Discord",
+        body: `
 Mitigo can shape each webhook delivery for the tool on the receiving end, so channel posts render natively instead of raw JSON. The format is chosen **per webhook**, at creation time.
 
 ## Add a formatted webhook, step by step
@@ -218,8 +257,12 @@ Mitigo can shape each webhook delivery for the tool on the receiving end, so cha
 - Client errors (4xx) stop retries, except 408 and 429 which do retry; 5xx and network errors retry
 - URLs are checked before sending - private or internal addresses are rejected by design, so point hooks at public HTTPS endpoints
 - The summary line always reads the same way (event, reference, severity, optional message), whatever the wrapper format
-` },
-      { slug: 'webhook-signing', title: 'Signing webhooks (HMAC)', body: `
+`,
+      },
+      {
+        slug: "webhook-signing",
+        title: "Signing webhooks (HMAC)",
+        body: `
 A signed webhook proves the delivery really came from your Mitigo server - nobody can forge a plausible payload to your receiver. Mitigo adds an **X-Mitigo-Signature** header when a webhook has a signing secret.
 
 ## Turn signing on, step by step
@@ -248,8 +291,12 @@ rawBody must be the untouched bytes - read the stream before any JSON parsing, o
 ## Rotating the secret
 
 There is no reveal or copy of a stored secret, by design: delete the webhook, re-add it with the new secret, and update the receiver with the same value. Leave the field empty to deliver unsigned, exactly as before.
-` },
-      { slug: 'status-page', title: 'Public status page (/status)', body: `
+`,
+      },
+      {
+        slug: "status-page",
+        title: "Public status page (/status)",
+        body: `
 \`/status\` is a login-free page that shows whether your Mitigo instance is healthy right now. Share it in incident comms, pin it in your ops channel, or point an external monitor at the same data.
 
 ## Use it
@@ -268,8 +315,12 @@ curl https://YOUR-MITIGO-HOST/api/public/health
 \`\`\`
 
 The response carries an overall status (operational or degraded), per-service ok flags with timings and uptime, and a probe timestamp. Alert on degraded or unreachable - and keep the raw responses, they double as incident evidence.
-` },
-      { slug: 'api-keys-scoped', title: 'API keys: expiry, scopes and IP allowlists', body: `
+`,
+      },
+      {
+        slug: "api-keys-scoped",
+        title: "API keys: expiry, scopes and IP allowlists",
+        body: `
 Project API keys (mtg_...) authenticate as their creator, but only inside their own project. Three server-side controls keep a leaked key from becoming a permanent credential:
 
 ## Expiry
@@ -289,8 +340,12 @@ Admin and identity routes stay session-only: a key can never create or revoke ke
 ## IP allowlist
 
 Optionally restrict a key to specific source IPs (comma separated). Requests from other addresses are rejected before any handler runs. Combine expiry, scope and IP limits for keys used by scanners or chat bots.
-` },
-      { slug: 'openapi-playground', title: 'OpenAPI document and API playground', body: `
+`,
+      },
+      {
+        slug: "openapi-playground",
+        title: "OpenAPI document and API playground",
+        body: `
 Mitigo serves a machine-readable description of its HTTP API at GET /api/openapi.json (OpenAPI 3.1). Point code generators, contract tests or documentation tools at it to build clients without reading server source.
 
 ## Using the playground
@@ -302,12 +357,18 @@ The API and health page includes a playground built from the OpenAPI document. P
 The document declares two schemes: a bearer session token for browser traffic, and project API keys (Authorization: Bearer mtg_...) for automation. Keys stay scoped to one project and cannot use account endpoints, exactly as enforced by the server.
 
 Keep the OpenAPI document next to your integration tests: when you upgrade Mitigo, diff the new document against the old one to spot changed endpoints before your automation breaks.
-` },
-    ]
+`,
+      },
+    ],
   },
   {
-    id: 'troubleshooting', title: 'Troubleshooting & errors', topics: [
-      { slug: 'err-sign-in', title: '“Sign in required” errors', body: `
+    id: "troubleshooting",
+    title: "Troubleshooting & errors",
+    topics: [
+      {
+        slug: "err-sign-in",
+        title: "“Sign in required” errors",
+        body: `
 You see this when a request arrives without a valid session (or the session was revoked).
 
 ## Causes
@@ -325,8 +386,12 @@ You see this when a request arrives without a valid session (or the session was 
 ## Prevention
 
 “Sign out everywhere” is a deliberate nuclear option - if you did not press it, treat unexpected sign-outs as a security signal and review Security settings.
-` },
-      { slug: 'err-access-denied', title: '“Access denied” on a page', body: `
+`,
+      },
+      {
+        slug: "err-access-denied",
+        title: "“Access denied” on a page",
+        body: `
 A friendly page, a precise cause: your role in this project lacks the permission the screen needs.
 
 ## Diagnose in 30 seconds
@@ -343,8 +408,12 @@ A friendly page, a precise cause: your role in this project lacks the permission
 ## Escalation path
 
 Ask a Project Manager/Owner to adjust your role or grant a custom role. Role changes apply immediately.
-` },
-      { slug: 'err-required-fields', title: 'Report won’t submit', body: `
+`,
+      },
+      {
+        slug: "err-required-fields",
+        title: "Report won’t submit",
+        body: `
 Submission refused with “Required fields missing: …” means the project's required list is not satisfied - drafts bypass this, submissions do not.
 
 ## Triage the error
@@ -361,8 +430,12 @@ The message names the missing fields. Fill exactly those (in the editor, require
 ## When the gate is wrong
 
 Project managers adjust the required list in Project settings. Rules are identical for UI and API keys.
-` },
-      { slug: 'err-files', title: 'File too large / too many files', body: `
+`,
+      },
+      {
+        slug: "err-files",
+        title: "File too large / too many files",
+        body: `
 Uploads refuse when they cross project limits (defaults: 25 MB each, 10 per finding) or the project storage quota.
 
 ## The errors, translated
@@ -388,8 +461,12 @@ Paste a Google Drive or OneDrive link into the report's **Proof-of-concept file 
 ## Large-estate note
 
 Backup file inclusion caps at 20 MB total per backup regardless of project limits - big evidence libraries belong in your own storage with upload links instead.
-` },
-      { slug: 'err-archived', title: '“Project is archived” errors', body: `
+`,
+      },
+      {
+        slug: "err-archived",
+        title: "“Project is archived” errors",
+        body: `
 Archived projects are read-only for findings and assets. The error can be attached to almost any write.
 
 ## What still works
@@ -407,8 +484,12 @@ Managers archive finished engagements. If you hit this mid-engagement, someone a
 ## API keys
 
 Key-authenticated writes hit the same gate; the 403 names it plainly.
-` },
-      { slug: 'err-invite', title: 'Invite invalid or expired', body: `
+`,
+      },
+      {
+        slug: "err-invite",
+        title: "Invite invalid or expired",
+        body: `
 ## Invalid or already used
 
 The token does not match a pending invite: copied incompletely, revoked, or already accepted. Re-copy from the pending table, or have the manager create a fresh invite.
@@ -424,8 +505,12 @@ The invite is bound to an email. If you signed in with a different address, the 
 ## Accepted but invisible
 
 Check you accepted for the right project (tabs vs the new project row in Projects), and that your session shows onboarded=true. Managers can confirm in Members + audit.
-` },
-      { slug: 'err-cve-lookup', title: 'CVE lookup failing', body: `
+`,
+      },
+      {
+        slug: "err-cve-lookup",
+        title: "CVE lookup failing",
+        body: `
 ## “Enter a CVE id like CVE-2024-3094”
 
 Format check. Four-plus digits after the second dash; no spaces or URLs (paste the bare ID).
@@ -441,8 +526,12 @@ Transient or OSV outage. Retry once; if persistent, score manually - the calcula
 ## KEV badge missing
 
 KEV is best-effort: catalog fetch failures silently skip the badge rather than failing the lookup. Absence of the badge is not proof of non-exploitation; check the catalog directly for high-stakes triage.
-` },
-      { slug: 'err-nvd-limit', title: 'NVD feed rate limits', body: `
+`,
+      },
+      {
+        slug: "err-nvd-limit",
+        title: "NVD feed rate limits",
+        body: `
 The latest-CVEs feed uses NVD's unauthenticated tier, which throttles aggressively (a few requests per 30 seconds per IP).
 
 ## Symptoms
@@ -458,8 +547,12 @@ The latest-CVEs feed uses NVD's unauthenticated tier, which throttles aggressive
 ## Why no key field
 
 By design: Mitigo needs zero configuration to be useful. Power users can still script NVD directly; the in-app feed stays keyless.
-` },
-      { slug: 'err-webhook', title: 'Webhook delivery failing', body: `
+`,
+      },
+      {
+        slug: "err-webhook",
+        title: "Webhook delivery failing",
+        body: `
 ## Test button verdicts
 
 - **Timeout** - your endpoint did not answer in 10 s (or never will from the internet)
@@ -476,8 +569,12 @@ By design: Mitigo needs zero configuration to be useful. Power users can still s
 ## Project switches
 
 If the project disabled webhooks in settings, new hooks cannot be added and events stop - check Project settings → Advanced before debugging your receiver.
-` },
-      { slug: 'err-live-updates', title: 'Live updates seem delayed', body: `
+`,
+      },
+      {
+        slug: "err-live-updates",
+        title: "Live updates seem delayed",
+        body: `
 Mitigo pushes data-free “refresh” pings over each user's private realtime channel; the client then refetches state.
 
 ## Expected behaviour
@@ -497,12 +594,18 @@ Reload the page. If a manager's change never appears, verify you are both lookin
 ## Data safety note
 
 Pings carry no content - a lagging client can only be stale, never wrong-permissioned. Server checks still gate every read.
-` },
-    ]
+`,
+      },
+    ],
   },
   {
-    id: 'security', title: 'Security & privacy', topics: [
-      { slug: 'data-protection', title: 'How Mitigo protects data', body: `
+    id: "security",
+    title: "Security & privacy",
+    topics: [
+      {
+        slug: "data-protection",
+        title: "How Mitigo protects data",
+        body: `
 ## Architecture in one breath
 
 The browser talks only to Mitigo's API. The API verifies your token with the auth server on every request, checks project permissions and workflow rules, and uses a privileged database connection the browser never sees. Tables are closed to the browser (RLS with no grants, except your own profile row).
@@ -521,8 +624,12 @@ HTTPS everywhere; API responses are no-store. Downloads are generated in your br
 ## External calls
 
 Connectors call fixed public hosts with only the CVE ID - no tracker content leaves. Backup destinations are your choice, with cloud metadata endpoints blocked against SSRF-style abuse.
-` },
-      { slug: 'export-exclusions', title: 'What exports never contain', body: `
+`,
+      },
+      {
+        slug: "export-exclusions",
+        title: "What exports never contain",
+        body: `
 Exports are powerful, so they are deliberately incomplete in exactly three places:
 
 ## Never exported
@@ -540,8 +647,12 @@ Exports are powerful, so they are deliberately incomplete in exactly three place
 ## Verified
 
 Automated tests seed canary secrets into fixtures and assert absence across all formats including the ZIP. If your export ever shows a credential note, treat it as a critical bug and report it immediately.
-` },
-      { slug: 'secret-hygiene', title: 'Secret hygiene (keys, tokens, webhooks)', body: `
+`,
+      },
+      {
+        slug: "secret-hygiene",
+        title: "Secret hygiene (keys, tokens, webhooks)",
+        body: `
 ## API keys
 
 Named, per-system, purpose-scoped, rotated, revoked on suspicion. The settings list shows prefixes and creation dates so audits are easy. Keys act as their creator - use automation accounts.
@@ -561,8 +672,12 @@ Session tokens power cron backups - keep them in your server's secret store, rot
 ## People
 
 Secrets shared in chat eventually leak. Use the mechanisms (keys, destinations) instead of pasted passwords.
-` },
-      { slug: 'audit-trail', title: 'What’s recorded in the audit log', body: `
+`,
+      },
+      {
+        slug: "audit-trail",
+        title: "What’s recorded in the audit log",
+        body: `
 The audit log is per-project, append-only from the app's perspective, and designed for “who did what, when” without archaeology.
 
 ## Recorded actions (examples)
@@ -576,8 +691,12 @@ Project created/updated/transferred; member invited/accepted/removed/role-change
 ## Access
 
 Project members with view/export/view-audit permissions per endpoint; full-fidelity export via the Audit page, API or ZIP logs (the in-app preview caps at 300 recent entries for performance).
-` },
-      { slug: 'external-resources', title: 'External resources & references', body: `
+`,
+      },
+      {
+        slug: "external-resources",
+        title: "External resources & references",
+        body: `
 Trusted places Mitigo leans on (also cited inline in relevant guides):
 
 ## Vulnerability data
@@ -601,8 +720,12 @@ Trusted places Mitigo leans on (also cited inline in relevant guides):
 - **GitBook** - gitbook.com/docs (the documentation UX pattern this guide follows)
 
 Open links from Mitigo always land on the publisher's own site - verify high-stakes facts there.
-` },
-      { slug: 'security-reporting', title: 'Reporting a security issue', body: `
+`,
+      },
+      {
+        slug: "security-reporting",
+        title: "Reporting a security issue",
+        body: `
 Found something that looks like a Mitigo security problem - an authorisation bypass, a leak, a broken redaction?
 
 ## Do this first
@@ -625,8 +748,12 @@ Expect acknowledgement, a fix or mitigation window, and credit in release notes 
 ## Scope discipline
 
 This process is for Mitigo itself. Vulnerabilities in your *assets* belong in findings, not advisories.
-` },
-      { slug: 'encryption-at-rest', title: 'Encryption at rest: protecting secrets', body: `
+`,
+      },
+      {
+        slug: "encryption-at-rest",
+        title: "Encryption at rest: protecting secrets",
+        body: `
 Some values in Mitigo must never sit in the database as readable text: webhook signing secrets, backup destination credentials and passphrases, and asset credential notes. The server encrypts them at rest **before** they are stored.
 
 ## What is protected
@@ -653,8 +780,12 @@ Each value is encrypted with AES-256-GCM under a key derived from the server MIT
 - The server warns at boot if the key is short (under 32 characters) - treat that warning as an error and fix it
 
 Encryption at rest complements TLS (which protects data in transit) and strict permissions (which decide who may ask for a secret at all). It protects the database file itself if a backup or dump walks away.
-` },
-      { slug: 'share-links', title: 'Expiring share links', body: `
+`,
+      },
+      {
+        slug: "share-links",
+        title: "Expiring share links",
+        body: `
 Share links give clients and auditors a read-only window into a finding or a whole project without giving them accounts.
 
 ## Creating and revoking
@@ -666,8 +797,12 @@ Managers (and, for a single finding, its reporter or assignee) create links from
 The public page at /share/TOKEN shows only a sanitised summary: titles, severities, statuses, endpoint and description for one finding, or a findings table for a project. Comments, files, internal notes, asset URLs, credentials and member emails are never included, and the token itself is stored hashed on the server, so a database leak does not hand out working links.
 
 Only create share links for audiences you trust with that summary: anyone holding the link can view it until it expires or is revoked.
-` },
-      { slug: 'trash-and-restore', title: 'Trash, restore and version snapshots', body: `
+`,
+      },
+      {
+        slug: "trash-and-restore",
+        title: "Trash, restore and version snapshots",
+        body: `
 Deleting a report in Mitigo moves it to trash instead of destroying it. Trashed reports disappear from lists, dashboards, counts and exports, but everything attached (comments, files, history) stays intact.
 
 ## Restoring
@@ -677,8 +812,12 @@ Open the Trash view on the project reports page (or open the trashed report dire
 ## Version snapshots
 
 Mitigo snapshots a report automatically when it is trashed, and you can save a manual snapshot any time from the report page Version history card. Snapshots preserve the full finding at that moment, which helps when a dispute arises about what a report said at closure time. Retention settings can permanently purge old closed findings and audit rows; snapshots follow the same lifecycle as their report.
-` },
-      { slug: 'audit-hash-chain', title: 'Hash-chained audit log and webhook deliveries', body: `
+`,
+      },
+      {
+        slug: "audit-hash-chain",
+        title: "Hash-chained audit log and webhook deliveries",
+        body: `
 Every project audit row is sealed into a hash chain: each entry stores the previous entry hash plus its own hash over actor, action, item and project. If someone edits or deletes history directly in the database, the chain breaks at that point and verification can prove tampering. Entries created before the chain migration simply start a fresh chain.
 
 ## Streaming to a SIEM
@@ -688,8 +827,12 @@ Projects can subscribe an Automation webhook to the audit event. Each audited ac
 ## Delivery log
 
 Every webhook delivery attempt is recorded (endpoint, event, HTTP status, latency, attempt number, error). Integration managers can open the delivery log from Settings to debug failing endpoints without digging through server logs: repeated 5xx responses mean the receiver is down, 4xx usually means the URL or payload handling on the receiving side needs attention.
-` },
-      { slug: 'compliance-evidence-packs', title: 'Compliance evidence packs (SOC 2, ISO 27001, PCI)', body: `
+`,
+      },
+      {
+        slug: "compliance-evidence-packs",
+        title: "Compliance evidence packs (SOC 2, ISO 27001, PCI)",
+        body: `
 Project settings can generate evidence packs that map your live Mitigo data to framework controls. Choose SOC 2, ISO 27001 or PCI DSS, and Mitigo produces a per-control evidence statement built from real counts: open findings by severity, closures in the last 30 days, audit events retained, members and projects in scope.
 
 ## Using the packs
@@ -697,7 +840,8 @@ Project settings can generate evidence packs that map your live Mitigo data to f
 Download a pack as JSON for your GRC tooling, or hand the control list to an auditor as a starting point for evidence requests. The values come from the same data the team works in daily, so the pack doubles as a remediation status report: open Critical and High counts per control area tell you exactly where to focus before an audit window.
 
 Evidence packs are generated on demand and carry a generation timestamp. Re-generate them at audit time rather than archiving stale copies, and pair them with the hash-chained audit log and a full export for a defensible evidence trail.
-` },
-    ]
-  }
-]
+`,
+      },
+    ],
+  },
+];

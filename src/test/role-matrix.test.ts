@@ -89,9 +89,8 @@ beforeEach(() => {
 
 /** Seed a project as Alice and return the ids a role test needs. */
 async function seedProject() {
-  const pid = (
-    await call("POST", "/api/projects", tokenA, { name: "Role Matrix Project" })
-  ).json.id as string;
+  const pid = (await call("POST", "/api/projects", tokenA, { name: "Role Matrix Project" })).json
+    .id as string;
   const report = await call("POST", `/api/projects/${pid}/reports`, tokenA, {
     title: "Finding for role matrix",
     severity: "High",
@@ -138,22 +137,110 @@ type Action = {
 
 /** Every permission-gated action, with the permission each one requires. */
 const ACTIONS: Action[] = [
-  { name: "create report", perm: "create_report", method: "POST", path: (fx) => `/api/projects/${fx.pid}/reports`, body: () => ({ title: "T", severity: "Low", impact: "i", steps: "s", poc: "p", remediation: "r" }) },
-  { name: "edit report", perm: "edit_report", method: "PATCH", path: (fx) => `/api/reports/${fx.reportRef}`, body: () => ({ title: "Edited title" }) },
-  { name: "comment", perm: "comment", method: "POST", path: (fx) => `/api/reports/${fx.reportRef}/comments`, body: () => ({ text: "hello" }) },
-  { name: "add action item", perm: "comment", method: "POST", path: (fx) => `/api/reports/${fx.reportRef}/actions`, body: () => ({ title: "Do the thing" }) },
-  { name: "change status", perm: "change_status", method: "POST", path: (fx) => `/api/reports/${fx.reportRef}/fix`, body: () => ({ note: "fixed" }) },
-  { name: "assign", perm: "assign", method: "POST", path: (fx) => `/api/reports/${fx.reportRef}/assign`, body: () => ({ assigneeId: "user-b" }) },
-  { name: "manage assets", perm: "manage_assets", method: "POST", path: (fx) => `/api/projects/${fx.pid}/assets`, body: () => ({ name: "Another asset", type: "Web app" }) },
-  { name: "edit rules", perm: "edit_rules", method: "PATCH", path: (fx) => `/api/projects/${fx.pid}/rules`, body: () => ({ slaWarn: false }) },
-  { name: "manage settings", perm: "manage_settings", method: "POST", path: (fx) => `/api/projects/${fx.pid}/branding`, body: () => ({ name: "Brand" }) },
-  { name: "manage members", perm: "manage_members", method: "POST", path: (fx) => `/api/projects/${fx.pid}/invite`, body: () => ({ email: "someone@example.com", role: "Viewer" }) },
-  { name: "manage integrations", perm: "manage_integrations", method: "POST", path: (fx) => `/api/projects/${fx.pid}/keys`, body: () => ({ name: "Key" }) },
+  {
+    name: "create report",
+    perm: "create_report",
+    method: "POST",
+    path: (fx) => `/api/projects/${fx.pid}/reports`,
+    body: () => ({
+      title: "T",
+      severity: "Low",
+      impact: "i",
+      steps: "s",
+      poc: "p",
+      remediation: "r",
+    }),
+  },
+  {
+    name: "edit report",
+    perm: "edit_report",
+    method: "PATCH",
+    path: (fx) => `/api/reports/${fx.reportRef}`,
+    body: () => ({ title: "Edited title" }),
+  },
+  {
+    name: "comment",
+    perm: "comment",
+    method: "POST",
+    path: (fx) => `/api/reports/${fx.reportRef}/comments`,
+    body: () => ({ text: "hello" }),
+  },
+  {
+    name: "add action item",
+    perm: "comment",
+    method: "POST",
+    path: (fx) => `/api/reports/${fx.reportRef}/actions`,
+    body: () => ({ title: "Do the thing" }),
+  },
+  {
+    name: "change status",
+    perm: "change_status",
+    method: "POST",
+    path: (fx) => `/api/reports/${fx.reportRef}/fix`,
+    body: () => ({ note: "fixed" }),
+  },
+  {
+    name: "assign",
+    perm: "assign",
+    method: "POST",
+    path: (fx) => `/api/reports/${fx.reportRef}/assign`,
+    body: () => ({ assigneeId: "user-b" }),
+  },
+  {
+    name: "manage assets",
+    perm: "manage_assets",
+    method: "POST",
+    path: (fx) => `/api/projects/${fx.pid}/assets`,
+    body: () => ({ name: "Another asset", type: "Web app" }),
+  },
+  {
+    name: "edit rules",
+    perm: "edit_rules",
+    method: "PATCH",
+    path: (fx) => `/api/projects/${fx.pid}/rules`,
+    body: () => ({ slaWarn: false }),
+  },
+  {
+    name: "manage settings",
+    perm: "manage_settings",
+    method: "POST",
+    path: (fx) => `/api/projects/${fx.pid}/branding`,
+    body: () => ({ name: "Brand" }),
+  },
+  {
+    name: "manage members",
+    perm: "manage_members",
+    method: "POST",
+    path: (fx) => `/api/projects/${fx.pid}/invite`,
+    body: () => ({ email: "someone@example.com", role: "Viewer" }),
+  },
+  {
+    name: "manage integrations",
+    perm: "manage_integrations",
+    method: "POST",
+    path: (fx) => `/api/projects/${fx.pid}/keys`,
+    body: () => ({ name: "Key" }),
+  },
   // GET /api/audit accepts view_audit OR export (an auditor may read the log via
   // either right); the expectation below mirrors that.
-  { name: "view audit", perm: "view_audit|export", method: "GET", path: (fx) => `/api/audit?projectId=${fx.pid}` },
-  { name: "export evidence", perm: "export", method: "GET", path: (fx) => `/api/projects/${fx.pid}/evidence-zip` },
-  { name: "delete report", perm: "delete_report", method: "DELETE", path: (fx) => `/api/reports/${fx.reportRef}` },
+  {
+    name: "view audit",
+    perm: "view_audit|export",
+    method: "GET",
+    path: (fx) => `/api/audit?projectId=${fx.pid}`,
+  },
+  {
+    name: "export evidence",
+    perm: "export",
+    method: "GET",
+    path: (fx) => `/api/projects/${fx.pid}/evidence-zip`,
+  },
+  {
+    name: "delete report",
+    perm: "delete_report",
+    method: "DELETE",
+    path: (fx) => `/api/reports/${fx.reportRef}`,
+  },
 ];
 
 const ROLE_NAMES = Object.keys(ROLE_PERMS);
@@ -186,15 +273,21 @@ describe("role authorization matrix", () => {
         // delete_report on the owner's own report: Owner only, and the fixture
         // is deleted last so it cannot break later actions in the same loop.
         if (succeeded && !allowed) {
-          mismatches.push(`${role} + ${action.name}: allowed but ${action.perm} is not granted (${res.status})`);
+          mismatches.push(
+            `${role} + ${action.name}: allowed but ${action.perm} is not granted (${res.status})`,
+          );
         }
         if (!succeeded && allowed) {
           // 404 is acceptable where the object is simply not visible to the
           // role; a 403 for a granted permission is a bug.
           if (res.status === 403) {
-            mismatches.push(`${role} + ${action.name}: refused 403 though ${action.perm} is granted (${JSON.stringify(res.json).slice(0, 120)})`);
+            mismatches.push(
+              `${role} + ${action.name}: refused 403 though ${action.perm} is granted (${JSON.stringify(res.json).slice(0, 120)})`,
+            );
           } else if (res.status >= 500) {
-            mismatches.push(`${role} + ${action.name}: 500 - ${JSON.stringify(res.json).slice(0, 12)}`);
+            mismatches.push(
+              `${role} + ${action.name}: 500 - ${JSON.stringify(res.json).slice(0, 12)}`,
+            );
           }
         }
       }

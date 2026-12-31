@@ -1,9 +1,12 @@
-
-
 export const DOCS_B = [
   {
-    id: 'cvss', title: 'CVSS & scoring', topics: [
-      { slug: 'cvss-intro', title: 'CVSS, explained simply', body: `
+    id: "cvss",
+    title: "CVSS & scoring",
+    topics: [
+      {
+        slug: "cvss-intro",
+        title: "CVSS, explained simply",
+        body: `
 The Common Vulnerability Scoring System turns “how bad is this, technically?” into a 0-10 number and a severity band. It is a communication tool: it lets a pentester, a developer and an executive share one calibration.
 
 ## The moving parts
@@ -19,8 +22,12 @@ CVSS does not measure business risk, exploit availability or your environment. A
 ## In Mitigo
 
 The editor's calculator computes 3.1 and 4.0 scores live. CVE lookup can import upstream vectors. Projects may derive severity from the score automatically.
-` },
-      { slug: 'cvss-31-calculator', title: 'The CVSS 3.1 calculator', body: `
+`,
+      },
+      {
+        slug: "cvss-31-calculator",
+        title: "The CVSS 3.1 calculator",
+        body: `
 CVSS 3.1 is the version most advisories still publish. Mitigo's calculator walks the eight base metrics:
 
 ## The questions
@@ -39,8 +46,12 @@ Pick every option; the score and severity appear when the vector is complete. Th
 ## External reference
 
 The official specification lives at first.org/cvss. NVD pages show 3.x vectors for almost every CVE.
-` },
-      { slug: 'cvss-40-calculator', title: 'The CVSS 4.0 calculator', body: `
+`,
+      },
+      {
+        slug: "cvss-40-calculator",
+        title: "The CVSS 4.0 calculator",
+        body: `
 CVSS 4.0 refines 3.1: attack requirements become their own metric, impact splits into vulnerable-system and subsequent-system effects, and scoring handles “not defined” gracefully.
 
 ## What's different
@@ -57,8 +68,12 @@ Choose version **4.0** in the editor; the calculator adapts (eleven pickers). Ne
 ## Which should you use?
 
 Follow your reporting standard. Mixed estates are normal: vendor advisories may say 3.1 while your internal standard says 4.0. Consistency matters more than the version - document yours in Project settings → Severity scheme.
-` },
-      { slug: 'cvss-vectors', title: 'Reading & writing vectors', body: `
+`,
+      },
+      {
+        slug: "cvss-vectors",
+        title: "Reading & writing vectors",
+        body: `
 A vector is a compressed argument. Learn to read one and reviewers trust your scores faster.
 
 ## Anatomy
@@ -79,8 +94,12 @@ Each segment is metric:value. AV:N means network-reachable; AC:L low complexity;
 ## Pasting vectors
 
 Paste a full vector into the editor's vector field; the calculator updates its pickers. Incomplete vectors produce no score until every metric is chosen.
-` },
-      { slug: 'severity-bands', title: 'Severity bands & what they trigger', body: `
+`,
+      },
+      {
+        slug: "severity-bands",
+        title: "Severity bands & what they trigger",
+        body: `
 | Band | CVSS range | Typical meaning |
 | --- | --- | --- |
 | Critical | 9.0 - 10.0 | Pre-auth RCE, auth bypass, mass data exposure |
@@ -96,8 +115,12 @@ Projects attach **SLA days per band** (for example Critical 3, High 7, Medium 30
 ## Changing severity
 
 Anyone with the edit permission can re-band a finding from its page; the change is audited and the reporter is notified. If your project derives severity from CVSS, the score wins at submission.
-` },
-      { slug: 'severity-from-cvss', title: 'Severity-from-CVSS setting', body: `
+`,
+      },
+      {
+        slug: "severity-from-cvss",
+        title: "Severity-from-CVSS setting",
+        body: `
 With **Derive severity from the CVSS score** on (Project settings → Advanced workflow), the server computes the band from the submitted numeric score and uses that as the finding's severity.
 
 ## When to enable it
@@ -114,8 +137,12 @@ With **Derive severity from the CVSS score** on (Project settings → Advanced w
 ## Behaviour details
 
 Only applies at creation, only when the score is a valid number 0-10, and only for submitted (non-draft) findings. Later severity edits remain manual and audited. The editor shows a hint when the setting is on.
-` },
-      { slug: 'cvss-pitfalls', title: 'When the score misleads', body: `
+`,
+      },
+      {
+        slug: "cvss-pitfalls",
+        title: "When the score misleads",
+        body: `
 CVSS is a base-technical measure. Five situations where blind trust hurts:
 
 ## 1. Exploited beats theoretical
@@ -137,8 +164,12 @@ PR:L in acomponent nobody can reach is not PR:L in production. Score the deploye
 ## 5. Vendor vs your environment
 
 Upstream scores assume generic deployments. Note deviations (“vendor scores 9.8; ours is not internet-reachable, hence Medium”) instead of silently rounding.
-` },
-      { slug: 'cvss-external', title: 'CVSS resources & calculators (external)', body: `
+`,
+      },
+      {
+        slug: "cvss-external",
+        title: "CVSS resources & calculators (external)",
+        body: `
 Authoritative external references worth bookmarking:
 
 ## Official sources
@@ -156,12 +187,18 @@ Authoritative external references worth bookmarking:
 ## How Mitigo uses them
 
 CVE lookup imports upstream vectors and recomputes the score locally, so the number in your report is reproducible even if the source page changes. External links in findings always open in a new tab.
-` },
-    ]
+`,
+      },
+    ],
   },
   {
-    id: 'cve-connectors', title: 'CVE intelligence & connectors', topics: [
-      { slug: 'cve-ids-explained', title: 'CVE IDs, explained', body: `
+    id: "cve-connectors",
+    title: "CVE intelligence & connectors",
+    topics: [
+      {
+        slug: "cve-ids-explained",
+        title: "CVE IDs, explained",
+        body: `
 A CVE (Common Vulnerabilities and Exposures) ID - CVE-2024-3094 - is a globally unique name for a publicly disclosed vulnerability, maintained by the CVE Program.
 
 ## Anatomy
@@ -177,8 +214,12 @@ Suppliers and researchers act as CNAs (CVE Numbering Authorities) and publish re
 ## In Mitigo
 
 Findings carry an optional CVE field. When present, the editor can enrich the report from OSV and check CISA's Known Exploited list. CVE IDs are identifiers, not scores - always pair them with your own assessment context.
-` },
-      { slug: 'cve-lookup-editor', title: 'Looking up a CVE in the editor', body: `
+`,
+      },
+      {
+        slug: "cve-lookup-editor",
+        title: "Looking up a CVE in the editor",
+        body: `
 The editor's **CVE and references** section turns a CVE ID into a head start.
 
 ## The flow
@@ -195,8 +236,12 @@ If the CVE is in CISA's Known Exploited Vulnerabilities catalog, the result says
 ## After lookup
 
 Quick links jump to NVD, OSV and CVE.org records for verification.
-` },
-      { slug: 'osv-connector', title: 'The OSV connector', body: `
+`,
+      },
+      {
+        slug: "osv-connector",
+        title: "The OSV connector",
+        body: `
 OSV (Open Source Vulnerabilities) is the free, structured vulnerability database run by Google. It unifies CVE records with ecosystem advisories (GHSA, PYSEC, RUSTSEC and many more).
 
 ## What Mitigo fetches
@@ -216,8 +261,12 @@ One request, no API key, machine-readable, and it covers both CVE records and do
 ## Privacy
 
 Only the CVE ID leaves Mitigo | never finding content.
-` },
-      { slug: 'kev-check', title: 'CISA KEV: known-exploited check', body: `
+`,
+      },
+      {
+        slug: "kev-check",
+        title: "CISA KEV: known-exploited check",
+        body: `
 The Known Exploited Vulnerabilities (KEV) catalog, maintained by CISA, lists vulnerabilities with evidence of active exploitation - the highest-signal triage input that exists.
 
 ## What you see in Mitigo
@@ -237,8 +286,12 @@ The server downloads the KEV JSON feed (a few MB) and caches it in memory for si
 ## How to use it
 
 KEV presence should raise urgency regardless of score: shorten your internal deadline, mention exploitation in impact, and verify exposure first. External reference: cisa.gov/known-exploited-vulnerabilities-catalog.
-` },
-      { slug: 'nvd-feed', title: 'The NVD latest-CVEs feed', body: `
+`,
+      },
+      {
+        slug: "nvd-feed",
+        title: "The NVD latest-CVEs feed",
+        body: `
 Settings → **Connectors** can load recently modified CVEs from the National Vulnerability Database (last 7 days), each with severity and a link to the NVD record.
 
 ## Good for
@@ -254,8 +307,12 @@ Unauthenticated NVD calls are throttled (roughly a handful per 30 seconds). The 
 ## Data quality
 
 NVD enriches CVE records with CVSS and CWE, sometimes days after publication. Fresh CVEs may show no score yet; the modified date tells you how stale the enrichment is.
-` },
-      { slug: 'ghsa-ecosystems', title: 'GHSA & package advisories via OSV', body: `
+`,
+      },
+      {
+        slug: "ghsa-ecosystems",
+        title: "GHSA & package advisories via OSV",
+        body: `
 Not every vulnerability is a CVE. Ecosystem databases - GitHub Security Advisories (GHSA), PyPI (PYSEC), RustSec (RUSTSEC), Go vulns and more - publish structured advisories that OSV aggregates.
 
 ## Why it matters to you
@@ -271,8 +328,12 @@ Dependency findings often arrive as GHSA-xxxx-yyyy-zzzz rather than CVEs. OSV re
 ## Depth
 
 OSV's own web UI (osv.dev) lets you query by package and version - useful when triaging a lockfile before findings exist.
-` },
-      { slug: 'cve-data-quality', title: 'Aliases, duplicates & data quality', body: `
+`,
+      },
+      {
+        slug: "cve-data-quality",
+        title: "Aliases, duplicates & data quality",
+        body: `
 Vulnerability metadata is messy. These habits keep reports trustworthy:
 
 ## Aliases
@@ -290,8 +351,12 @@ NVD, the CNA and OSV may carry different vectors. Mitigo recomputes from the vec
 ## Stale enrichment
 
 Fresh CVEs often lack CVSS/CWE for days. Score what you can, say what is pending, and update the finding when enrichment lands.
-` },
-      { slug: 'cve-to-finding', title: 'CVE to finding in one minute', body: `
+`,
+      },
+      {
+        slug: "cve-to-finding",
+        title: "CVE to finding in one minute",
+        body: `
 A worked flow for “this CVE affects us, now what?”
 
 ## Walkthrough (about 60 seconds)
@@ -306,8 +371,12 @@ A worked flow for “this CVE affects us, now what?”
 ## The principle
 
 Upstream data accelerates writing; local evidence makes it a finding. Never submit a CVE lookup restyle without deployment-specific proof.
-` },
-      { slug: 'connector-limits', title: 'Connector limits & privacy', body: `
+`,
+      },
+      {
+        slug: "connector-limits",
+        title: "Connector limits & privacy",
+        body: `
 ## What leaves Mitigo
 
 Only the CVE ID you typed. No finding text, no assets, no user data is sent to OSV, CISA or NVD.
@@ -329,8 +398,12 @@ The KEV catalog is cached in server memory for six hours. Other connectors fetch
 ## When in doubt
 
 Open the source record (quick links in the editor) and cite it in References. Yourself > any aggregator.
-` },
-      { slug: 'epss-scores', title: 'EPSS scores: exploitation prediction', body: `
+`,
+      },
+      {
+        slug: "epss-scores",
+        title: "EPSS scores: exploitation prediction",
+        body: `
 CVSS says how **bad** a vulnerability is if exploited. EPSS (Exploit Prediction Scoring System, published by FIRST) estimates how **likely** exploitation is in the next 30 days. Mitigo shows both, for free and with no API key.
 
 ## Read the EPSS line
@@ -351,12 +424,18 @@ Run a CVE lookup in the report editor (or the API Center lookup) and the result 
 4. Record the reasoning in a comment (for example: KEV-listed with percentile 99 settled it) so the decision stays auditable
 
 EPSS favours vulnerabilities attackers are already reaching for - widely deployed products, public exploit code, ransomware interest. It complements CVSS, exposure and asset criticality; it never replaces them. The same CVE on an internet-facing payment host still outranks a quiet internal one. Mitigo fetches EPSS server-side from FIRST, so lookups need no key of your own.
-` },
-    ]
+`,
+      },
+    ],
   },
   {
-    id: 'tracker', title: 'Tracker views', topics: [
-      { slug: 'table-view', title: 'Table view & filters', body: `
+    id: "tracker",
+    title: "Tracker views",
+    topics: [
+      {
+        slug: "table-view",
+        title: "Table view & filters",
+        body: `
 The table is the workhorse: every finding, sortable by your attention, filterable by severity, status and asset.
 
 ## Columns
@@ -374,8 +453,12 @@ Filters combine. “High + In Progress + Public API” is how you build a mornin
 ## Header actions
 
 New report, plus one-click jumps to Board, Graph, Timeline, the project report builder and the audit log.
-` },
-      { slug: 'board-view', title: 'Board (Kanban) view', body: `
+`,
+      },
+      {
+        slug: "board-view",
+        title: "Board (Kanban) view",
+        body: `
 The board groups findings by workflow columns: Reported, Triaged, In Progress, Fixed, Closure Requested, Closed.
 
 ## Reading it
@@ -391,8 +474,12 @@ Left-to-right is time. A fat **Reported** column means triage is the bottleneck;
 ## When it doesn’t
 
 Cards carry less detail than table rows, and columns beyond the six shown (drafts, side exits) live only in the table. Switch freely - both views read the same data.
-` },
-      { slug: 'graph-view', title: 'Graph view: reading the network', body: `
+`,
+      },
+      {
+        slug: "graph-view",
+        title: "Graph view: reading the network",
+        body: `
 The graph (D3 force layout) draws findings as nodes linked to their **asset**, **reporter**, **assignee** and **type**. Node size and colour encode severity for findings.
 
 ## Interactions
@@ -410,8 +497,12 @@ Severity and status dropdowns prune findings; toggles hide people or types; **In
 ## Reading patterns
 
 Tight clusters around one asset = systemic weakness. A person-node with many red links = overloaded or filing the same class repeatedly.
-` },
-      { slug: 'graph-hubs', title: 'Graph hubs, clusters & blast radius', body: `
+`,
+      },
+      {
+        slug: "graph-hubs",
+        title: "Graph hubs, clusters & blast radius",
+        body: `
 The graph earns its keep when you read it as risk geography.
 
 ## Hubs
@@ -429,8 +520,12 @@ Colour neighbourhoods suggest shared root causes: same asset + same type + same 
 ## Talking about it
 
 Screenshot the graph into executive reports? Exports include data, not pictures - describe the hub in prose (“the Public API concentrates 9 of 14 open findings”) and reference the counts. For the numbers behind the picture, Analytics agrees.
-` },
-      { slug: 'timeline-view', title: 'Timeline view: lifecycles', body: `
+`,
+      },
+      {
+        slug: "timeline-view",
+        title: "Timeline view: lifecycles",
+        body: `
 The timeline draws one bar per finding, segmented by status over time. You see ageing, stalls and history per finding at once.
 
 ## How to read it
@@ -447,8 +542,12 @@ The timeline draws one bar per finding, segmented by status over time. You see a
 ## Spotting trouble
 
 Long single-colour stretches = stalled status. Bars that repeatedly revisit earlier colours = reopen/revalidation loops worth a conversation.
-` },
-      { slug: 'timeline-sla', title: 'Timeline SLA markers', body: `
+`,
+      },
+      {
+        slug: "timeline-sla",
+        title: "Timeline SLA markers",
+        body: `
 Each bar carries a **diamond** at its SLA due date (computed from the project's per-severity SLA, business days if enabled).
 
 ## Colours
@@ -463,8 +562,12 @@ A dashed vertical line marks today. Diamonds left of it that are red are breache
 ## Acting on it
 
 Filter by severity, click the reddest bars, and either fix, reassign or formally risk-accept. The timeline pairs well with the dashboard's overdue counter - same data, visual proof.
-` },
-      { slug: 'cumulative-chart', title: 'Cumulative reported vs closed', body: `
+`,
+      },
+      {
+        slug: "cumulative-chart",
+        title: "Cumulative reported vs closed",
+        body: `
 The cumulative chart (Analytics page and Timeline → Cumulative mode) plots total findings reported and total closed over the last 180 days.
 
 ## Reading the gap
@@ -478,8 +581,12 @@ Any point shows reported-so-far, closed-so-far and the difference on that date -
 ## Caveats
 
 Counts follow your visible projects and exclude drafts. History before the window still counts into the totals (the lines start above zero) - that is cumulative by design.
-` },
-      { slug: 'tracker-defaults', title: 'Your default tracker view', body: `
+`,
+      },
+      {
+        slug: "tracker-defaults",
+        title: "Your default tracker view",
+        body: `
 Reports can open in Table, Board, Graph or Timeline depending on your preference.
 
 ## Set it
@@ -494,8 +601,12 @@ Reports can open in Table, Board, Graph or Timeline depending on your preference
 ## Team tip
 
 Pentesters often prefer Table; leads often prefer Graph for reviews and Timeline for SLA audits. There is no wrong default - only several right ones.
-` },
-      { slug: 'choosing-views', title: 'Which view, when', body: `
+`,
+      },
+      {
+        slug: "choosing-views",
+        title: "Which view, when",
+        body: `
 Four lenses, one dataset. A quick field guide:
 
 ## Table - daily execution
@@ -517,8 +628,12 @@ Ageing, stalls, SLA breaches, retest loops. Audits and deadline marathons.
 ## The meta-rule
 
 If a question involves **who/what**, think graph. **When/how long**, think timeline. **What next**, think board. **Give me the list**, think table. Analytics numbers arbitrate all four.
-` },
-      { slug: 'bulk-triage', title: 'Bulk triage: many reports at once', body: `
+`,
+      },
+      {
+        slug: "bulk-triage",
+        title: "Bulk triage: many reports at once",
+        body: `
 When a scanner dump lands as fifty drafts, fixing them one by one is misery. The Reports table can update many findings in a single pass.
 
 ## Bulk-update, step by step
@@ -539,8 +654,12 @@ When a scanner dump lands as fifty drafts, fixing them one by one is misery. The
 ## Pair it with filters
 
 Filter first, then tick. The Assignee dropdown offers **Assigned to me** and **Reported by me** queues (see the My queues guide topic), which makes personal clean-up sessions quick.
-` },
-      { slug: 'queue-filters', title: 'My queues: Assigned to me, Reported by me', body: `
+`,
+      },
+      {
+        slug: "queue-filters",
+        title: "My queues: Assigned to me, Reported by me",
+        body: `
 Your two most common questions - what is mine to fix, and what did I report that is still open - have one-click answers in the **Assignee** dropdown on the Reports page.
 
 ## Use a queue filter, step by step
@@ -557,8 +676,12 @@ Your two most common questions - what is mine to fix, and what did I report that
 - **A specific person**: hand-over checks - what will land on a colleague while they are away
 
 Filters apply to the current project view; the Dashboard queues already group Assigned to me across projects.
-` },
-      { slug: 'workload-by-assignee', title: 'Workload by assignee', body: `
+`,
+      },
+      {
+        slug: "workload-by-assignee",
+        title: "Workload by assignee",
+        body: `
 The **Workload by assignee** card on the Overview page shows who is carrying the open work, weighted by severity instead of raw counts - five Mediums are not one Critical.
 
 ## Read the card
@@ -576,7 +699,8 @@ The **Workload by assignee** card on the Overview page shows who is carrying the
 4. Re-check after a sprint or an import: a single Critical import can quietly double someone's load
 
 Counts flatter; weighted load tells the truth about effort and risk. If one person dominates every week, that is a resourcing conversation the card makes hard to dodge.
-` },
-    ]
-  }
-]
+`,
+      },
+    ],
+  },
+];

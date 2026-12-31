@@ -3,7 +3,9 @@ import { JoinProject } from "@/mitigo/pages/Join.jsx";
 
 export const Route = createFileRoute("/join/$id")({
   ssr: false,
-  head: () => ({ meta: [{ title: "Join a project | Mitigo" }, { name: "robots", content: "noindex" }] }),
+  head: () => ({
+    meta: [{ title: "Join a project | Mitigo" }, { name: "robots", content: "noindex" }],
+  }),
   component: Page,
 });
 

@@ -34,7 +34,10 @@ describe("external PoC links", () => {
   });
 
   it("caps the number of links", () => {
-    const six = Array.from({ length: 6 }, (_, i) => `https://drive.google.com/file/d/${i}/view`).join("\n");
+    const six = Array.from(
+      { length: 6 },
+      (_, i) => `https://drive.google.com/file/d/${i}/view`,
+    ).join("\n");
     const out = normalizePocLinks(six);
     expect(out.ok).toBe(false);
     expect(out.error).toMatch(/at most 5/);
@@ -46,9 +49,8 @@ describe("external PoC links", () => {
   });
 
   it("only lists https links when rendering a stored value", () => {
-    expect(pocLinkList("https://drive.google.com/x\njavascript:alert(1)\n  https://1drv.ms/y  ")).toEqual([
-      "https://drive.google.com/x",
-      "https://1drv.ms/y",
-    ]);
+    expect(
+      pocLinkList("https://drive.google.com/x\njavascript:alert(1)\n  https://1drv.ms/y  "),
+    ).toEqual(["https://drive.google.com/x", "https://1drv.ms/y"]);
   });
 });

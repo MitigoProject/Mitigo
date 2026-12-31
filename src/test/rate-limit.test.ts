@@ -24,9 +24,7 @@ vi.mock("@/mitigo/mailer.server.js", () => ({
 import { handleApi } from "@/mitigo/api.server.js";
 
 async function call(path: string, headers: Record<string, string> = {}, method = "GET") {
-  const res = await handleApi(
-    new Request(`http://localhost${path}`, { method, headers }),
-  );
+  const res = await handleApi(new Request(`http://localhost${path}`, { method, headers }));
   return { status: res.status, json: await res.json() };
 }
 

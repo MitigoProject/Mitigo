@@ -17,8 +17,15 @@ describe("details packing", () => {
   });
 
   it("leaves the text untouched when nothing is filled in", () => {
-    expect(packDetails("Plain.", { affectedVersions: "", businessImpact: "", custom: {} })).toBe("Plain.");
-    expect(parseDetails("Plain.").details).toEqual({ affectedVersions: "", businessImpact: "", pocLinks: "", custom: {} });
+    expect(packDetails("Plain.", { affectedVersions: "", businessImpact: "", custom: {} })).toBe(
+      "Plain.",
+    );
+    expect(parseDetails("Plain.").details).toEqual({
+      affectedVersions: "",
+      businessImpact: "",
+      pocLinks: "",
+      custom: {},
+    });
   });
 
   it("round-trips external PoC links and drops anything that is not https", () => {
@@ -30,7 +37,16 @@ describe("details packing", () => {
     });
     const { details } = parseDetails(packed);
     expect(details.pocLinks).toBe("https://drive.google.com/file/d/abc/view");
-    expect(parseDetails(packDetails("Bug.", { affectedVersions: "", businessImpact: "", pocLinks: "https://1drv.ms/a", custom: {} })).details.pocLinks).toBe("https://1drv.ms/a");
+    expect(
+      parseDetails(
+        packDetails("Bug.", {
+          affectedVersions: "",
+          businessImpact: "",
+          pocLinks: "https://1drv.ms/a",
+          custom: {},
+        }),
+      ).details.pocLinks,
+    ).toBe("https://1drv.ms/a");
   });
 
   it("replaces rather than duplicates the block on re-pack", () => {
@@ -48,7 +64,10 @@ describe("details packing", () => {
   });
 
   it("sanitizes keys and clamps values", () => {
-    const d = sanitizeDetails({ affectedVersions: "x".repeat(5000), custom: { "bad key!": "1", ok_key: "y".repeat(3000) } });
+    const d = sanitizeDetails({
+      affectedVersions: "x".repeat(5000),
+      custom: { "bad key!": "1", ok_key: "y".repeat(3000) },
+    });
     expect(d.affectedVersions).toHaveLength(4000);
     expect(Object.keys(d.custom)).toEqual(["ok_key"]);
     expect(d.custom.ok_key).toHaveLength(2000);
@@ -57,7 +76,10 @@ describe("details packing", () => {
   it("labels custom field lines for exports", () => {
     const lines = customFieldLines(
       { affectedVersions: "", businessImpact: "", custom: { jira: "SEC-9", empty: "" } },
-      [{ key: "jira", label: "Jira ticket" }, { key: "empty", label: "Empty" }],
+      [
+        { key: "jira", label: "Jira ticket" },
+        { key: "empty", label: "Empty" },
+      ],
     );
     expect(lines).toEqual(["Jira ticket: SEC-9"]);
   });

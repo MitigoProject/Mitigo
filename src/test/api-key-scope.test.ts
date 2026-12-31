@@ -140,14 +140,17 @@ async function seedProjectAs(token: string, name: string, marker: string) {
   });
   const webhookId = hook.json.id as string;
   const memberId =
-    (stub.db.members || []).find((m: any) => m.project_id === pid && (!ownerId || m.user_id === ownerId))?.id ||
+    (stub.db.members || []).find(
+      (m: any) => m.project_id === pid && (!ownerId || m.user_id === ownerId),
+    )?.id ||
     (stub.db.members || []).find((m: any) => m.project_id === pid)?.id ||
     "";
   const role = await call("POST", `/api/projects/${pid}/roles`, token, {
     name: `Role ${marker}`,
     perms: ["view"],
   });
-  const roleId = role.json.id || (stub.db.custom_roles || []).find((r: any) => r.project_id === pid)?.id || "";
+  const roleId =
+    role.json.id || (stub.db.custom_roles || []).find((r: any) => r.project_id === pid)?.id || "";
   const file = await call("POST", `/api/reports/${reportRef}/files`, token, {
     name: "evidence.txt",
     b64: Buffer.from(marker).toString("base64"),

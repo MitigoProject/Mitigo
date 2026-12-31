@@ -8,7 +8,13 @@ describe("return address after sign-in", () => {
   });
 
   it("drops addresses that leave the app or loop back to sign-in", () => {
-    for (const bad of ["https://evil.example", "//evil.example", "/\\evil", "/login", "/auth/callback"]) {
+    for (const bad of [
+      "https://evil.example",
+      "//evil.example",
+      "/\\evil",
+      "/login",
+      "/auth/callback",
+    ]) {
       expect(safeNext(bad)).toBe("");
     }
   });

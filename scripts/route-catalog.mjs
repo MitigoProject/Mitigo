@@ -17,13 +17,21 @@ const OUT = resolve(root, "src/test/route-catalog.test-helper.ts");
 function collectRouteCalls(sourceFile) {
   const found = [];
   const visit = (node) => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "on") {
+    if (
+      ts.isCallExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "on"
+    ) {
       const [methodArg, pathArg, , optsArg] = node.arguments;
       if (methodArg && pathArg && ts.isStringLiteral(methodArg) && ts.isStringLiteral(pathArg)) {
         let isPublic = false;
         if (optsArg && ts.isObjectLiteralExpression(optsArg)) {
           for (const prop of optsArg.properties) {
-            if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name) && prop.name.text === "public") {
+            if (
+              ts.isPropertyAssignment(prop) &&
+              ts.isIdentifier(prop.name) &&
+              prop.name.text === "public"
+            ) {
               isPublic = prop.initializer.kind === ts.SyntaxKind.TrueKeyword;
             }
           }
@@ -98,7 +106,8 @@ export function catalogTypeScript({ catalog, dupes }) {
 // The catalog is derived from the route registrations in
 // src/mitigo/api.server.js so an endpoint sweep can never go stale: add a route
 // and it appears here; remove one and it disappears.
-
+//
+// prettier-ignore
 export type ApiRoute = {
   method: string;
   path: string;
@@ -107,12 +116,15 @@ export type ApiRoute = {
   params: string[];
 };
 
+// prettier-ignore
 export const API_ROUTES: ApiRoute[] = ${JSON.stringify(catalog, null, 2)};
 
+// prettier-ignore
 export const DUPLICATE_ROUTES: Array<{ key: string; count: number }> = ${JSON.stringify(dupes, null, 2)};
 
 // Routes a signed-in account may use on its own behalf. Everything else is
 // victim-scoped and must refuse a non-member.
+// prettier-ignore
 export const SELF_SERVICE_ROUTES: string[] = ${JSON.stringify(SELF_SERVICE_ROUTES, null, 2)};
 `;
 }
@@ -122,6 +134,22 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   if (process.argv.includes("--write")) {
     await writeFile(OUT, catalogTypeScript(result), "utf8");
     console.log(`Wrote ${OUT} with ${result.total} routes`);
+  } else if (process.argv.includes("--check")) {
+    // CI gate: fail when a route was added or removed without regenerating
+    // the catalog, so the endpoint sweep can never silently miss a route.
+    const want = catalogTypeScript(result);
+    let have = "";
+    try {
+      have = await readFile(OUT, "utf8");
+    } catch {
+      have = "";
+    }
+    if (have !== want) {
+      console.error(`${OUT} is stale - run: node scripts/route-catalog.mjs --write`);
+      process.exitCode = 1;
+    } else {
+      console.log(`route catalog is current (${result.total} routes)`);
+    }
   } else if (process.argv.includes("--json")) {
     console.log(JSON.stringify(result, null, 2));
   } else {

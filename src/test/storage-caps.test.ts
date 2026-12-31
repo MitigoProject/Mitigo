@@ -4,7 +4,12 @@
 // and the Backblaze driver lifts only the default deployment total (9000 MB).
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { STORAGE_CAP_DEFAULTS, STORAGE_MB, storageCaps, storageCapsSummary } from "@/mitigo/storage-caps.js";
+import {
+  STORAGE_CAP_DEFAULTS,
+  STORAGE_MB,
+  storageCaps,
+  storageCapsSummary,
+} from "@/mitigo/storage-caps.js";
 
 describe("storage caps", () => {
   it("defaults to 50 MB per project, 100 MB per owner, 900 MB total", () => {
@@ -26,7 +31,11 @@ describe("storage caps", () => {
 
   it("reads the ceilings from the environment", () => {
     const caps = storageCaps(
-      { MITIGO_STORAGE_PROJECT_MB: "10", MITIGO_STORAGE_OWNER_MB: "25", MITIGO_STORAGE_TOTAL_MB: "200" },
+      {
+        MITIGO_STORAGE_PROJECT_MB: "10",
+        MITIGO_STORAGE_OWNER_MB: "25",
+        MITIGO_STORAGE_TOTAL_MB: "200",
+      },
       "supabase",
     );
     expect(caps).toMatchObject({ projectMb: 10, ownerMb: 25, totalMb: 200 });
@@ -35,7 +44,11 @@ describe("storage caps", () => {
   it("falls back to the default for missing, zero, negative or junk values", () => {
     for (const bad of ["", "0", "-5", "abc", "NaN", "Infinity"]) {
       const caps = storageCaps(
-        { MITIGO_STORAGE_PROJECT_MB: bad, MITIGO_STORAGE_OWNER_MB: bad, MITIGO_STORAGE_TOTAL_MB: bad },
+        {
+          MITIGO_STORAGE_PROJECT_MB: bad,
+          MITIGO_STORAGE_OWNER_MB: bad,
+          MITIGO_STORAGE_TOTAL_MB: bad,
+        },
         "supabase",
       );
       expect(caps, bad).toMatchObject({
@@ -47,7 +60,11 @@ describe("storage caps", () => {
   });
 
   it("summarises the ceilings in MB for /api/state", () => {
-    expect(storageCapsSummary({}, "supabase")).toEqual({ projectMb: 50, ownerMb: 100, totalMb: 900 });
+    expect(storageCapsSummary({}, "supabase")).toEqual({
+      projectMb: 50,
+      ownerMb: 100,
+      totalMb: 900,
+    });
     expect(storageCapsSummary({ MITIGO_STORAGE_TOTAL_MB: "1200" }, "supabase").totalMb).toBe(1200);
   });
 });
@@ -80,23 +97,41 @@ let seq = 0;
 
 async function call(method: string, path: string, body?: any, caller = token) {
   seq += 1;
-  const headers: Record<string, string> = { authorization: `Bearer ${caller}`, "x-forwarded-for": `198.51.100.${(seq % 50) + 1}` };
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${caller}`,
+    "x-forwarded-for": `198.51.100.${(seq % 50) + 1}`,
+  };
   if (body) headers["content-type"] = "application/json";
   const res = await handleApi(
-    new Request(`http://localhost${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined }),
+    new Request(`http://localhost${path}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    }),
   );
   let json: any = null;
   try {
     json = await res.json();
-  } catch { }
+  } catch {
+    // response body is not JSON in this stub; ignore
+  }
   return { status: res.status, json };
 }
 
 function seedAccount(id: string, email: string, name: string) {
   stub.db.profiles = stub.db.profiles || [];
   stub.db.profiles.push({
-    id, email, name, job_role: "", org: "", tz: "UTC", skills: "", theme: "Dark", prefs: {},
-    onboarded: true, created_at: new Date().toISOString(),
+    id,
+    email,
+    name,
+    job_role: "",
+    org: "",
+    tz: "UTC",
+    skills: "",
+    theme: "Dark",
+    prefs: {},
+    onboarded: true,
+    created_at: new Date().toISOString(),
   });
   return stub.addUser(id, email, { full_name: name });
 }
@@ -104,9 +139,19 @@ function seedAccount(id: string, email: string, name: string) {
 async function seedReport(caller = token) {
   const proj = await call("POST", "/api/projects", { name: "Storage cap project" }, caller);
   const pid = proj.json.id as string;
-  const rep = await call("POST", `/api/projects/${pid}/reports`, {
-    title: "Cap", severity: "Low", impact: "i", steps: "s", poc: "p", remediation: "r",
-  }, caller);
+  const rep = await call(
+    "POST",
+    `/api/projects/${pid}/reports`,
+    {
+      title: "Cap",
+      severity: "Low",
+      impact: "i",
+      steps: "s",
+      poc: "p",
+      remediation: "r",
+    },
+    caller,
+  );
   // Address reports by their unique row id: two projects created by the same
   // account both hand out MTG-0001, which is correctly refused as ambiguous.
   return { pid, refId: rep.json.id as string, id: rep.json.id as string };
@@ -130,9 +175,17 @@ describe("storage ceilings enforced by the API", () => {
     // A project manager trying to lift the quota from the UI cannot raise the
     // server ceiling: the setting is accepted but the ceiling still refuses.
     await call("PATCH", `/api/projects/${pid}/rules`, { storageQuotaMb: 10240 });
-    const first = await call("POST", `/api/reports/${refId}/files`, { name: "a.bin", mime: "application/octet-stream", b64: kb(700) });
+    const first = await call("POST", `/api/reports/${refId}/files`, {
+      name: "a.bin",
+      mime: "application/octet-stream",
+      b64: kb(700),
+    });
     expect(first.status).toBe(200);
-    const second = await call("POST", `/api/reports/${refId}/files`, { name: "b.bin", mime: "application/octet-stream", b64: kb(700) });
+    const second = await call("POST", `/api/reports/${refId}/files`, {
+      name: "b.bin",
+      mime: "application/octet-stream",
+      b64: kb(700),
+    });
     expect(second.status).toBe(400);
     expect(second.json.error).toMatch(/one project can hold 1 MB/);
   });
@@ -141,8 +194,20 @@ describe("storage ceilings enforced by the API", () => {
     process.env.MITIGO_STORAGE_OWNER_MB = "1";
     const a = await seedReport();
     const b = await seedReport();
-    expect((await call("POST", `/api/reports/${a.refId}/files`, { name: "a.bin", mime: "application/octet-stream", b64: kb(700) })).status).toBe(200);
-    const over = await call("POST", `/api/reports/${b.refId}/files`, { name: "b.bin", mime: "application/octet-stream", b64: kb(700) });
+    expect(
+      (
+        await call("POST", `/api/reports/${a.refId}/files`, {
+          name: "a.bin",
+          mime: "application/octet-stream",
+          b64: kb(700),
+        })
+      ).status,
+    ).toBe(200);
+    const over = await call("POST", `/api/reports/${b.refId}/files`, {
+      name: "b.bin",
+      mime: "application/octet-stream",
+      b64: kb(700),
+    });
     expect(over.status).toBe(400);
     expect(over.json.error).toMatch(/one owner can hold 1 MB/);
   });
@@ -150,8 +215,19 @@ describe("storage ceilings enforced by the API", () => {
   it("refuses an upload that would cross the deployment total, and enforces it for ticket and register", async () => {
     process.env.MITIGO_STORAGE_TOTAL_MB = "1";
     const { refId } = await seedReport();
-    expect((await call("POST", `/api/reports/${refId}/files`, { name: "a.bin", mime: "application/octet-stream", b64: kb(700) })).status).toBe(200);
-    const ticket = await call("POST", `/api/reports/${refId}/files/ticket`, { name: "b.bin", size: 700 * 1024 });
+    expect(
+      (
+        await call("POST", `/api/reports/${refId}/files`, {
+          name: "a.bin",
+          mime: "application/octet-stream",
+          b64: kb(700),
+        })
+      ).status,
+    ).toBe(200);
+    const ticket = await call("POST", `/api/reports/${refId}/files/ticket`, {
+      name: "b.bin",
+      size: 700 * 1024,
+    });
     expect(ticket.status).toBe(400);
     expect(ticket.json.error).toMatch(/this deployment can hold 1 MB/);
   });
@@ -159,10 +235,22 @@ describe("storage ceilings enforced by the API", () => {
   it("blocks only new uploads: existing files stay stored and downloadable, nothing is deleted", async () => {
     process.env.MITIGO_STORAGE_PROJECT_MB = "1";
     const { refId } = await seedReport();
-    expect((await call("POST", `/api/reports/${refId}/files`, { name: "keep.bin", mime: "application/octet-stream", b64: kb(700) })).status).toBe(200);
+    expect(
+      (
+        await call("POST", `/api/reports/${refId}/files`, {
+          name: "keep.bin",
+          mime: "application/octet-stream",
+          b64: kb(700),
+        })
+      ).status,
+    ).toBe(200);
     // Lower the ceiling below what is already stored.
     process.env.MITIGO_STORAGE_PROJECT_MB = "0.5";
-    const blocked = await call("POST", `/api/reports/${refId}/files`, { name: "new.bin", mime: "application/octet-stream", b64: kb(10) });
+    const blocked = await call("POST", `/api/reports/${refId}/files`, {
+      name: "new.bin",
+      mime: "application/octet-stream",
+      b64: kb(10),
+    });
     expect(blocked.status).toBe(400);
     expect(blocked.json.error).toMatch(/existing files stay downloadable/);
     // The stored row is untouched.
@@ -176,7 +264,11 @@ describe("storage ceilings enforced by the API", () => {
     // would cross it.
     const results = await Promise.all(
       Array.from({ length: 4 }, (_, i) =>
-        call("POST", `/api/reports/${refId}/files`, { name: `p${i}.bin`, mime: "application/octet-stream", b64: kb(560) }),
+        call("POST", `/api/reports/${refId}/files`, {
+          name: `p${i}.bin`,
+          mime: "application/octet-stream",
+          b64: kb(560),
+        }),
       ),
     );
     const ok = results.filter((r) => r.status === 200).length;

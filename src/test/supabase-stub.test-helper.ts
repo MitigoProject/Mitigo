@@ -23,7 +23,10 @@ class Query implements PromiseLike<{ data: any; error: null }> {
   private returning: string | null = null;
   private conflictKey: string | null = null;
 
-  constructor(private db: Record<string, Row[]>, private table: string) {}
+  constructor(
+    private db: Record<string, Row[]>,
+    private table: string,
+  ) {}
 
   private rows(): Row[] {
     return (this.db[this.table] ||= []);
@@ -56,7 +59,9 @@ class Query implements PromiseLike<{ data: any; error: null }> {
     return this;
   }
   is(col: string, val: any) {
-    this.filters.push((r) => (val === null ? r[col] === null || r[col] === undefined : r[col] === val));
+    this.filters.push((r) =>
+      val === null ? r[col] === null || r[col] === undefined : r[col] === val,
+    );
     return this;
   }
   lt(col: string, val: any) {
@@ -76,9 +81,7 @@ class Query implements PromiseLike<{ data: any; error: null }> {
         const m = g.match(/^([A-Za-z0-9_]+)\.(eq|neq)\.(.*)$/);
         if (!m) return () => false;
         const [, col, op, val] = m;
-        return op === "eq"
-          ? (r: Row) => eq(r[col], val)
-          : (r: Row) => !eq(r[col], val);
+        return op === "eq" ? (r: Row) => eq(r[col], val) : (r: Row) => !eq(r[col], val);
       });
     if (groups.length) this.filters.push((r) => groups.some((g) => g(r)));
     return this;
@@ -217,7 +220,10 @@ export function makeSupabaseStub(seed: Record<string, Row[]> = {}) {
   // token -> user. A token can be given an expiry or revoked so tests can
   // exercise "the session is no longer valid" the way Supabase Auth reports it
   // (getUser returns an error and no user).
-  const users = new Map<string, { id: string; email: string; user_metadata?: any; expiresAt?: number }>();
+  const users = new Map<
+    string,
+    { id: string; email: string; user_metadata?: any; expiresAt?: number }
+  >();
   const revoked = new Set<string>();
 
   // Objects that the code under test PUTs into Storage. Keyed by bucket/path.
@@ -228,7 +234,11 @@ export function makeSupabaseStub(seed: Record<string, Row[]> = {}) {
     storage: {
       from: (bucket: string) => ({
         createSignedUploadUrl: async (path: string) => ({
-          data: { path, token: `up-${bucket}-${path}`, signedUrl: `https://storage.test/${bucket}/${path}` },
+          data: {
+            path,
+            token: `up-${bucket}-${path}`,
+            signedUrl: `https://storage.test/${bucket}/${path}`,
+          },
           error: null,
         }),
         createSignedUrl: async (path: string) => ({
@@ -238,7 +248,10 @@ export function makeSupabaseStub(seed: Record<string, Row[]> = {}) {
         list: async (folder: string, opts?: { search?: string }) => ({
           data: [...objects.entries()]
             .filter(([k]) => k.startsWith(`${bucket}/${folder}/`))
-            .map(([k, v]) => ({ name: k.slice(k.lastIndexOf("/") + 1), metadata: { size: v.size, mimetype: v.contentType } }))
+            .map(([k, v]) => ({
+              name: k.slice(k.lastIndexOf("/") + 1),
+              metadata: { size: v.size, mimetype: v.contentType },
+            }))
             .filter((x) => !opts?.search || x.name === opts.search),
           error: null,
         }),
@@ -280,7 +293,12 @@ export function makeSupabaseStub(seed: Record<string, Row[]> = {}) {
     client,
     db,
     objects,
-    putObject(bucket: string, path: string, size: number, contentType = "application/octet-stream") {
+    putObject(
+      bucket: string,
+      path: string,
+      size: number,
+      contentType = "application/octet-stream",
+    ) {
       objects.set(`${bucket}/${path}`, { size, contentType });
     },
     addUser(id: string, email: string, meta: any = {}) {

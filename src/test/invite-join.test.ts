@@ -51,12 +51,7 @@ let tokenB = "";
 // (10 invite accepts/min), and without this every test in the file shares one
 // bucket, so the later ones would 429 on each other's traffic.
 let clientSeq = 0;
-async function call(
-  method: string,
-  path: string,
-  token: string | null,
-  body?: any,
-) {
+async function call(method: string, path: string, token: string | null, body?: any) {
   const headers: Record<string, string> = {};
   if (token) headers.authorization = `Bearer ${token}`;
   if (body) headers["content-type"] = "application/json";
@@ -106,7 +101,9 @@ describe("two accounts: invite links", () => {
 
     // the invited account sees it in its own state
     const stateB1 = await call("GET", "/api/state", tokenB);
-    expect(stateB1.json.invites.some((i: any) => i.token === made.json.token && i.forMe)).toBe(true);
+    expect(stateB1.json.invites.some((i: any) => i.token === made.json.token && i.forMe)).toBe(
+      true,
+    );
 
     // a third party cannot use it
     const tokenC = seedAccount("user-c", "carol@example.com", "Carol");
@@ -121,7 +118,11 @@ describe("two accounts: invite links", () => {
     // and really is a member with project access
     const stateB2 = await call("GET", "/api/state", tokenB);
     expect(stateB2.json.projects.some((p: any) => p.id === pid)).toBe(true);
-    expect(stateB2.json.members.some((m: any) => m.projectId === pid && m.userId === "user-b" && m.status === "active")).toBe(true);
+    expect(
+      stateB2.json.members.some(
+        (m: any) => m.projectId === pid && m.userId === "user-b" && m.status === "active",
+      ),
+    ).toBe(true);
 
     // replaying the same token fails
     const again = await call("POST", "/api/invites/accept", tokenB, { token: made.json.token });
@@ -180,7 +181,12 @@ describe("join policy", () => {
     const pid = await createProject(tokenA);
 
     const saved = await call("PATCH", `/api/projects/${pid}/rules`, tokenA, {
-      access: { visibility: "private", guestAccess: false, confidentiality: "internal", joinPolicy: "link" },
+      access: {
+        visibility: "private",
+        guestAccess: false,
+        confidentiality: "internal",
+        joinPolicy: "link",
+      },
     });
     expect(saved.status).toBe(200);
 
@@ -218,7 +224,12 @@ describe("join policy", () => {
     const pid = await createProject(tokenA);
 
     await call("PATCH", `/api/projects/${pid}/rules`, tokenA, {
-      access: { visibility: "private", guestAccess: false, confidentiality: "internal", joinPolicy: "request" },
+      access: {
+        visibility: "private",
+        guestAccess: false,
+        confidentiality: "internal",
+        joinPolicy: "request",
+      },
     });
 
     const req = await call("POST", `/api/projects/${pid}/join`, tokenB, {});
@@ -231,7 +242,9 @@ describe("join policy", () => {
 
     // manager sees the request
     const stateA = await call("GET", "/api/state", tokenA);
-    const pending = stateA.json.joinRequests.find((r: any) => r.projectId === pid && r.userId === "user-b");
+    const pending = stateA.json.joinRequests.find(
+      (r: any) => r.projectId === pid && r.userId === "user-b",
+    );
     expect(pending).toBeTruthy();
 
     // the requester cannot approve themselves
@@ -244,7 +257,11 @@ describe("join policy", () => {
 
     const after = await call("GET", "/api/state", tokenB);
     expect(after.json.projects.some((p: any) => p.id === pid)).toBe(true);
-    expect(after.json.members.some((m: any) => m.projectId === pid && m.userId === "user-b" && m.status === "active")).toBe(true);
+    expect(
+      after.json.members.some(
+        (m: any) => m.projectId === pid && m.userId === "user-b" && m.status === "active",
+      ),
+    ).toBe(true);
 
     // request gone from the manager queue
     const stateA2 = await call("GET", "/api/state", tokenA);
@@ -254,7 +271,12 @@ describe("join policy", () => {
   it("request policy lets a manager reject, and the person is not a member", async () => {
     const pid = await createProject(tokenA);
     await call("PATCH", `/api/projects/${pid}/rules`, tokenA, {
-      access: { visibility: "private", guestAccess: false, confidentiality: "internal", joinPolicy: "request" },
+      access: {
+        visibility: "private",
+        guestAccess: false,
+        confidentiality: "internal",
+        joinPolicy: "request",
+      },
     });
     await call("POST", `/api/projects/${pid}/join`, tokenB, {});
     const stateA = await call("GET", "/api/state", tokenA);
@@ -270,14 +292,24 @@ describe("join policy", () => {
   it("turning the join policy to link shuts off existing email-less links when set back to invite", async () => {
     const pid = await createProject(tokenA);
     await call("PATCH", `/api/projects/${pid}/rules`, tokenA, {
-      access: { visibility: "private", guestAccess: false, confidentiality: "internal", joinPolicy: "link" },
+      access: {
+        visibility: "private",
+        guestAccess: false,
+        confidentiality: "internal",
+        joinPolicy: "link",
+      },
     });
     const link = await call("POST", `/api/projects/${pid}/invite`, tokenA, {
       role: "Developer",
       openLink: true,
     });
     await call("PATCH", `/api/projects/${pid}/rules`, tokenA, {
-      access: { visibility: "private", guestAccess: false, confidentiality: "internal", joinPolicy: "invite" },
+      access: {
+        visibility: "private",
+        guestAccess: false,
+        confidentiality: "internal",
+        joinPolicy: "invite",
+      },
     });
     const used = await call("POST", "/api/invites/accept", tokenB, { token: link.json.token });
     expect(used.status).toBeGreaterThanOrEqual(400);
@@ -309,7 +341,12 @@ describe("join policy", () => {
     // to know what they are asking to join
     const open = await createProject(tokenA, "Open Project");
     await call("PATCH", `/api/projects/${open}/rules`, tokenA, {
-      access: { visibility: "private", guestAccess: false, confidentiality: "internal", joinPolicy: "request" },
+      access: {
+        visibility: "private",
+        guestAccess: false,
+        confidentiality: "internal",
+        joinPolicy: "request",
+      },
     });
     const preview = await call("GET", `/api/projects/${open}/join`, tokenB);
     expect(preview.json.project.name).toBe("Open Project");
@@ -323,7 +360,12 @@ describe("join policy", () => {
   it("the public project list tells signed-in visitors whether they can ask to join", async () => {
     const pid = await createProject(tokenA);
     await call("PATCH", `/api/projects/${pid}/rules`, tokenA, {
-      access: { visibility: "signed_in", guestAccess: false, confidentiality: "internal", joinPolicy: "request" },
+      access: {
+        visibility: "signed_in",
+        guestAccess: false,
+        confidentiality: "internal",
+        joinPolicy: "request",
+      },
     });
 
     const anon = await call("GET", "/api/public/projects", null);
@@ -442,7 +484,9 @@ describe("project ownership and the two-account collaboration flow", () => {
 
     await call("POST", `/api/reports/${rid}/comments`, tokenB, { text: "Parent comment from Bob" });
     const stateA = await call("GET", "/api/state", tokenA);
-    const parent = stateA.json.reports.find((r: any) => r.id === rid).comments.find((c: any) => c.who === "user-b");
+    const parent = stateA.json.reports
+      .find((r: any) => r.id === rid)
+      .comments.find((c: any) => c.who === "user-b");
     expect(parent).toBeTruthy();
 
     // Alice replies to Bob's comment; Bob hears about it.
@@ -460,7 +504,12 @@ describe("join endpoint enforces manager decisions", () => {
   it("a suspended member cannot re-admit themselves through the join link route", async () => {
     const pid = await createProject(tokenA);
     await call("PATCH", `/api/projects/${pid}/rules`, tokenA, {
-      access: { visibility: "private", guestAccess: false, confidentiality: "internal", joinPolicy: "link" },
+      access: {
+        visibility: "private",
+        guestAccess: false,
+        confidentiality: "internal",
+        joinPolicy: "link",
+      },
     });
     const joined = await call("POST", `/api/projects/${pid}/join`, tokenB, {});
     expect(joined.json.status).toBe("member");
@@ -468,7 +517,9 @@ describe("join endpoint enforces manager decisions", () => {
     // A manager suspends the seat
     const stateA = await call("GET", "/api/state", tokenA);
     const bob = stateA.json.members.find((m: any) => m.userId === "user-b");
-    const suspended = await call("PATCH", `/api/members/${bob.id}`, tokenA, { status: "suspended" });
+    const suspended = await call("PATCH", `/api/members/${bob.id}`, tokenA, {
+      status: "suspended",
+    });
     expect(suspended.status).toBe(200);
 
     // Bob must not be able to undo it himself, join policy or not
@@ -484,7 +535,12 @@ describe("join endpoint enforces manager decisions", () => {
   it("a rejected join request cannot be re-queued by the same account", async () => {
     const pid = await createProject(tokenA);
     await call("PATCH", `/api/projects/${pid}/rules`, tokenA, {
-      access: { visibility: "private", guestAccess: false, confidentiality: "internal", joinPolicy: "request" },
+      access: {
+        visibility: "private",
+        guestAccess: false,
+        confidentiality: "internal",
+        joinPolicy: "request",
+      },
     });
     await call("POST", `/api/projects/${pid}/join`, tokenB, {});
     const stateA = await call("GET", "/api/state", tokenA);
@@ -500,10 +556,18 @@ describe("join endpoint enforces manager decisions", () => {
   it("a suspended Owner seat does not become an escalation path", async () => {
     const pid = await createProject(tokenA);
     await call("PATCH", `/api/projects/${pid}/rules`, tokenA, {
-      access: { visibility: "private", guestAccess: false, confidentiality: "internal", joinPolicy: "link" },
+      access: {
+        visibility: "private",
+        guestAccess: false,
+        confidentiality: "internal",
+        joinPolicy: "link",
+      },
     });
     // A second Owner joins through the link, then is suspended by the first.
-    const invite = await call("POST", `/api/projects/${pid}/invite`, tokenA, { role: "Owner", openLink: true });
+    const invite = await call("POST", `/api/projects/${pid}/invite`, tokenA, {
+      role: "Owner",
+      openLink: true,
+    });
     expect(invite.status).toBe(200);
     await call("POST", "/api/invites/accept", tokenB, { token: invite.json.token });
     const stateA = await call("GET", "/api/state", tokenA);
@@ -511,7 +575,9 @@ describe("join endpoint enforces manager decisions", () => {
     expect(bob.role).toBe("Owner");
 
     // Owner prevents anyone from suspending an Owner unless they are the creator
-    const suspended = await call("PATCH", `/api/members/${bob.id}`, tokenA, { status: "suspended" });
+    const suspended = await call("PATCH", `/api/members/${bob.id}`, tokenA, {
+      status: "suspended",
+    });
     expect(suspended.status).toBe(200);
 
     // Bob cannot rejoin and regain Owner through the join policy
@@ -624,7 +690,9 @@ describe("branding input validation", () => {
 
     // A data: URL (which can embed an SVG script) is also rejected.
     await call("POST", `/api/projects/${pid}/branding`, tokenA, {
-      name: "Acme", color: "#ff8800", logoUrl: "data:image/svg+xml,<svg onload=alert(1)>",
+      name: "Acme",
+      color: "#ff8800",
+      logoUrl: "data:image/svg+xml,<svg onload=alert(1)>",
     });
     const read2 = await call("GET", `/api/projects/${pid}/branding`, tokenA);
     expect(read2.json.branding.logoUrl).toBe("");
@@ -632,7 +700,9 @@ describe("branding input validation", () => {
 
     // A normal https logo survives.
     await call("POST", `/api/projects/${pid}/branding`, tokenA, {
-      name: "Acme", color: "#123abc", logoUrl: "https://acme.example/logo.svg",
+      name: "Acme",
+      color: "#123abc",
+      logoUrl: "https://acme.example/logo.svg",
     });
     const read3 = await call("GET", `/api/projects/${pid}/branding`, tokenA);
     expect(read3.json.branding.logoUrl).toBe("https://acme.example/logo.svg");
@@ -645,10 +715,26 @@ describe("share a report that collides on ref prefix", () => {
     const pidA = await createProject(tokenA, "Share Collide A");
     const pidB = await createProject(tokenB, "Share Collide B");
     const full = (title: string, description: string) => ({
-      title, severity: "High", description, impact: "i", steps: "s", poc: "p", remediation: "r",
+      title,
+      severity: "High",
+      description,
+      impact: "i",
+      steps: "s",
+      poc: "p",
+      remediation: "r",
     });
-    const ra = await call("POST", `/api/projects/${pidA}/reports`, tokenA, full("Alice finding", "a"));
-    const rb = await call("POST", `/api/projects/${pidB}/reports`, tokenB, full("Bob finding", "b"));
+    const ra = await call(
+      "POST",
+      `/api/projects/${pidA}/reports`,
+      tokenA,
+      full("Alice finding", "a"),
+    );
+    const rb = await call(
+      "POST",
+      `/api/projects/${pidB}/reports`,
+      tokenB,
+      full("Bob finding", "b"),
+    );
     expect(ra.status).toBe(200);
     expect(rb.status).toBe(200);
     expect(ra.json.refId).toBe(rb.json.refId);
@@ -678,16 +764,31 @@ describe("security signals endpoint", () => {
     const alice = stub.db.profiles.find((p: any) => p.email === EMAIL_A);
     const bob = stub.db.profiles.find((p: any) => p.email === EMAIL_B);
     stub.db.login_events.push({
-      id: "le_a1", user_id: alice.id, kind: "sign-in", device_name: "Alice MacBook",
-      ip_hash: "a1", ua: "Alice MacBook", at: new Date(nowMs - 30 * 864e5).toISOString(),
+      id: "le_a1",
+      user_id: alice.id,
+      kind: "sign-in",
+      device_name: "Alice MacBook",
+      ip_hash: "a1",
+      ua: "Alice MacBook",
+      at: new Date(nowMs - 30 * 864e5).toISOString(),
     });
     stub.db.login_events.push({
-      id: "le_a2", user_id: alice.id, kind: "sign-in", device_name: "Alice Strange Device",
-      ip_hash: "a2", ua: "Alice Strange Device", at: new Date(nowMs - 60_000).toISOString(),
+      id: "le_a2",
+      user_id: alice.id,
+      kind: "sign-in",
+      device_name: "Alice Strange Device",
+      ip_hash: "a2",
+      ua: "Alice Strange Device",
+      at: new Date(nowMs - 60_000).toISOString(),
     });
     stub.db.login_events.push({
-      id: "le_b1", user_id: bob.id, kind: "sign-in", device_name: "Bob Secret Laptop",
-      ip_hash: "b1", ua: "Bob Secret Laptop", at: new Date(nowMs - 60_000).toISOString(),
+      id: "le_b1",
+      user_id: bob.id,
+      kind: "sign-in",
+      device_name: "Bob Secret Laptop",
+      ip_hash: "b1",
+      ua: "Bob Secret Laptop",
+      at: new Date(nowMs - 60_000).toISOString(),
     });
 
     const out = await call("GET", "/api/me/security-signals", tokenA);

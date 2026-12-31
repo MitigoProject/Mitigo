@@ -124,7 +124,8 @@ type Fixture = {
 };
 
 async function seedVictim(): Promise<Fixture> {
-  const pid = (await call("POST", "/api/projects", tokenA, { name: "Victim Project" })).json.id as string;
+  const pid = (await call("POST", "/api/projects", tokenA, { name: "Victim Project" })).json
+    .id as string;
   const report = await call("POST", `/api/projects/${pid}/reports`, tokenA, {
     title: `Finding ${SECRET}`,
     severity: "High",
@@ -280,7 +281,8 @@ function bodyFor(route: { method: string; path: string }, fx: Fixture): any | un
   if (p.includes("/reports") && p.endsWith("/reports")) {
     return { title: "Sweep", severity: "Low", impact: "i", steps: "s", poc: "p", remediation: "r" };
   }
-  if (p.includes("/connections")) return { name: "Sweep", type: "s3", endpoint: "https://x.example", bucket: "b" };
+  if (p.includes("/connections"))
+    return { name: "Sweep", type: "s3", endpoint: "https://x.example", bucket: "b" };
   if (p.includes("/orgs")) return { name: "Sweep" };
   if (p.includes("/announcements")) return { text: "Sweep" };
   if (p.includes("/transfer")) return { userId: "user-b" };
@@ -337,7 +339,9 @@ describe("exhaustive /api endpoint sweep", () => {
       // No route may throw an unhandled error: a 500 leaks that the handler
       // crashed (and sometimes a stack) instead of rejecting the input.
       if (res.status >= 500) {
-        failures.push(`${route.key}: anonymous call returned ${res.status} ${res.text.slice(0, 80)}`);
+        failures.push(
+          `${route.key}: anonymous call returned ${res.status} ${res.text.slice(0, 80)}`,
+        );
         continue;
       }
       if (!route.isPublic && isSuccess(res.status)) {
@@ -370,7 +374,9 @@ describe("exhaustive /api endpoint sweep", () => {
       // unhandled exception in our own code.
       const upstream = route.key.startsWith("GET /api/connectors/") && res.status === 502;
       if (res.status >= 500 && !upstream) {
-        failures.push(`${route.key}: stranger call returned ${res.status} ${res.text.slice(0, 80)}`);
+        failures.push(
+          `${route.key}: stranger call returned ${res.status} ${res.text.slice(0, 80)}`,
+        );
         continue;
       }
       if (route.isPublic) continue;
@@ -380,7 +386,9 @@ describe("exhaustive /api endpoint sweep", () => {
         // Not a member: 401 (no session), 403 (forbidden) or 404 (not visible
         // to you) are all correct. A 2xx is a missing authorization check.
         if (isSuccess(res.status)) {
-          failures.push(`${route.key}: stranger succeeded with ${res.status} ${res.text.slice(0, 100)}`);
+          failures.push(
+            `${route.key}: stranger succeeded with ${res.status} ${res.text.slice(0, 100)}`,
+          );
         }
         if (res.text.includes(SECRET)) {
           failures.push(`${route.key}: stranger response leaked the victim marker`);

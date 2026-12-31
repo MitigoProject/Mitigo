@@ -36,7 +36,10 @@ describe("API key allowlist", () => {
 
   it("denies unknown and missing scopes (default deny)", () => {
     for (const scope of ["", "admin", "write", "READ", undefined, null]) {
-      expect(apiKeyDenial("GET /api/projects/:pid/branding", scope as any), String(scope)).toBeTruthy();
+      expect(
+        apiKeyDenial("GET /api/projects/:pid/branding", scope as any),
+        String(scope),
+      ).toBeTruthy();
       expect(apiKeyAllowedRoutes(scope as any).size).toBe(0);
     }
   });

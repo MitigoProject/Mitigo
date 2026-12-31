@@ -1,19 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 export const ACCESS_VISIBILITIES = ["private", "signed_in", "public"];
 export const JOIN_POLICIES = ["invite", "link", "request"];
 export const CONFIDENTIALITIES = ["public", "internal", "confidential"];
@@ -45,8 +29,6 @@ export const CONFIDENTIALITY_LABELS = {
   confidential: "Confidential",
 };
 
-
-
 export function normalizeAccess(input, cur) {
   const src = {
     ...DEFAULT_ACCESS,
@@ -65,9 +47,6 @@ export function normalizeAccess(input, cur) {
 }
 
 export const accessOf = (rules) => normalizeAccess(rules?.access);
-
-
-
 
 export function canViewNonMember(access, viewer) {
   const a = normalizeAccess(access);
@@ -88,7 +67,6 @@ export const sameAccess = (a, b) => {
   );
 };
 
-
 export function joinSummary(access) {
   const a = normalizeAccess(access);
   if (a.joinPolicy === "link") return "Anyone with the join link can join as a member";
@@ -108,9 +86,6 @@ export function accessSummary(access) {
     ? "Anyone on the internet can view it read-only, including guests with no account"
     : "Anyone with a Mitigo account can view it read-only - guests and anonymous visitors cannot";
 }
-
-
-
 
 export function publicReportSummary(r) {
   return {

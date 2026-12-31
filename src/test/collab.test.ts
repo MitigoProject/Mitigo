@@ -15,7 +15,10 @@ beforeEach(() => {
 // pair actually shares a project. These are the invariants that only show up
 // once a second account is in the room.
 const switchTo = (id: string) => {
-  localStorage.setItem(GUEST_SESSION_KEY, JSON.stringify({ guestId: id, at: new Date().toISOString() }));
+  localStorage.setItem(
+    GUEST_SESSION_KEY,
+    JSON.stringify({ guestId: id, at: new Date().toISOString() }),
+  );
 };
 const state = () => guestRequest("GET", "/api/state");
 const notifications = async () => (await state()).notifications;
@@ -138,7 +141,9 @@ describe("two guest accounts collaborating", () => {
 
     switchTo(bob);
     const bobState = await state();
-    expect(bobState.members.find((m: any) => m.projectId === pid && m.userId === bob).role).toBe("Owner");
+    expect(bobState.members.find((m: any) => m.projectId === pid && m.userId === bob).role).toBe(
+      "Owner",
+    );
 
     // Once Bob holds ownership, Alice can no longer transfer it.
     switchTo(alice);

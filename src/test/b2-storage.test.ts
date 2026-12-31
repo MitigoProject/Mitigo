@@ -23,7 +23,14 @@ vi.mock("@/mitigo/mailer.server.js", () => ({
 process.env.MITIGO_ENCRYPTION_KEY = "b2-test-key-0123456789abcdef0123456789abcdef";
 
 import { handleApi } from "@/mitigo/api.server.js";
-import { b2Config, b2DeleteObject, b2HeadObject, b2Origin, b2Presign, storageDriver } from "@/mitigo/storage.server.js";
+import {
+  b2Config,
+  b2DeleteObject,
+  b2HeadObject,
+  b2Origin,
+  b2Presign,
+  storageDriver,
+} from "@/mitigo/storage.server.js";
 
 const B2_ENV = {
   MITIGO_STORAGE_DRIVER: "b2",
@@ -47,15 +54,24 @@ let fetchMock: ReturnType<typeof vi.fn>;
 
 async function call(method: string, path: string, body?: any) {
   seq += 1;
-  const headers: Record<string, string> = { authorization: `Bearer ${token}`, "x-forwarded-for": `198.51.100.${(seq % 50) + 1}` };
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${token}`,
+    "x-forwarded-for": `198.51.100.${(seq % 50) + 1}`,
+  };
   if (body) headers["content-type"] = "application/json";
   const res = await handleApi(
-    new Request(`http://localhost${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined }),
+    new Request(`http://localhost${path}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    }),
   );
   let json: any = null;
   try {
     json = await res.json();
-  } catch { }
+  } catch {
+    // response body is not JSON in this stub; ignore
+  }
   return { status: res.status, json, res };
 }
 
@@ -63,7 +79,12 @@ async function seedReport() {
   const proj = await call("POST", "/api/projects", { name: "B2 project" });
   const pid = proj.json.id as string;
   const rep = await call("POST", `/api/projects/${pid}/reports`, {
-    title: "B2 finding", severity: "Low", impact: "i", steps: "s", poc: "p", remediation: "r",
+    title: "B2 finding",
+    severity: "Low",
+    impact: "i",
+    steps: "s",
+    poc: "p",
+    remediation: "r",
   });
   return { pid, ref: rep.json.id as string };
 }
@@ -74,8 +95,17 @@ beforeEach(() => {
   clearB2();
   stub.db.profiles = [
     {
-      id: "user-a", email: "alice@example.com", name: "Alice", job_role: "", org: "", tz: "UTC",
-      skills: "", theme: "Dark", prefs: {}, onboarded: true, created_at: new Date().toISOString(),
+      id: "user-a",
+      email: "alice@example.com",
+      name: "Alice",
+      job_role: "",
+      org: "",
+      tz: "UTC",
+      skills: "",
+      theme: "Dark",
+      prefs: {},
+      onboarded: true,
+      created_at: new Date().toISOString(),
     },
   ];
   token = stub.addUser("user-a", "alice@example.com", { full_name: "Alice" });
@@ -121,12 +151,19 @@ describe("B2 presigned URLs and object checks", () => {
   });
 
   it("read the real stored size with a signed HEAD, and null when absent", async () => {
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 200, headers: { "content-length": "2048", "content-type": "application/octet-stream" } }));
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, {
+        status: 200,
+        headers: { "content-length": "2048", "content-type": "application/octet-stream" },
+      }),
+    );
     const head = await b2HeadObject("p1/r1/f1.bin", { env: B2_ENV });
     expect(head).toEqual({ size: 2048, mime: "application/octet-stream" });
     const request = fetchMock.mock.calls[0][0] as Request;
     expect(request.method).toBe("HEAD");
-    expect(request.url).toBe("https://s3.us-west-004.backblazeb2.com/mitigo-attachments/p1/r1/f1.bin");
+    expect(request.url).toBe(
+      "https://s3.us-west-004.backblazeb2.com/mitigo-attachments/p1/r1/f1.bin",
+    );
     expect(request.headers.get("authorization")).toContain("AWS4-HMAC-SHA256");
 
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }));
@@ -146,7 +183,10 @@ describe("B2 presigned URLs and object checks", () => {
 describe("uploads and downloads with the B2 driver", () => {
   it("keeps using Supabase when the driver is not switched on", async () => {
     const { ref } = await seedReport();
-    const ticket = await call("POST", `/api/reports/${ref}/files/ticket`, { name: "a.bin", size: 3_000_000 });
+    const ticket = await call("POST", `/api/reports/${ref}/files/ticket`, {
+      name: "a.bin",
+      size: 3_000_000,
+    });
     expect(ticket.status).toBe(200);
     expect(ticket.json.driver).toBe("supabase");
     expect(ticket.json.token).toBeTruthy();
@@ -158,7 +198,10 @@ describe("uploads and downloads with the B2 driver", () => {
     setB2();
     const { pid, ref } = await seedReport();
 
-    const ticket = await call("POST", `/api/reports/${ref}/files/ticket`, { name: "poc.zip", size: 1024 });
+    const ticket = await call("POST", `/api/reports/${ref}/files/ticket`, {
+      name: "poc.zip",
+      size: 1024,
+    });
     expect(ticket.status).toBe(200);
     expect(ticket.json.driver).toBe("b2");
     expect(ticket.json.token).toBe("");
@@ -169,8 +212,13 @@ describe("uploads and downloads with the B2 driver", () => {
 
     // The client claimed 1024 bytes; the object that actually landed is 5 MB.
     // Register must trust the signed HEAD, not the claim.
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 200, headers: { "content-length": String(5 * 1024 * 1024) } }));
-    const reg = await call("POST", `/api/reports/${ref}/files/register`, { path: ticket.json.path, name: "poc.zip" });
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, { status: 200, headers: { "content-length": String(5 * 1024 * 1024) } }),
+    );
+    const reg = await call("POST", `/api/reports/${ref}/files/register`, {
+      path: ticket.json.path,
+      name: "poc.zip",
+    });
     expect(reg.status).toBe(200);
     const row = (stub.db.files || []).find((f: any) => f.id === reg.json.id);
     expect(row.size).toBe(5 * 1024 * 1024);
@@ -181,9 +229,15 @@ describe("uploads and downloads with the B2 driver", () => {
   it("refuses a register when the upload never reached B2, and removes nothing", async () => {
     setB2();
     const { ref } = await seedReport();
-    const ticket = await call("POST", `/api/reports/${ref}/files/ticket`, { name: "ghost.bin", size: 1024 });
+    const ticket = await call("POST", `/api/reports/${ref}/files/ticket`, {
+      name: "ghost.bin",
+      size: 1024,
+    });
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }));
-    const reg = await call("POST", `/api/reports/${ref}/files/register`, { path: ticket.json.path, name: "ghost.bin" });
+    const reg = await call("POST", `/api/reports/${ref}/files/register`, {
+      path: ticket.json.path,
+      name: "ghost.bin",
+    });
     expect(reg.status).toBe(400);
     expect(reg.json.error).toMatch(/did not reach storage/);
     expect((stub.db.files || []).length).toBe(0);
@@ -194,31 +248,54 @@ describe("uploads and downloads with the B2 driver", () => {
     process.env.MITIGO_STORAGE_PROJECT_MB = "1";
     const { ref } = await seedReport();
     // Ticket is refused already when the claimed size is over the cap.
-    const over = await call("POST", `/api/reports/${ref}/files/ticket`, { name: "huge.bin", size: 2 * 1024 * 1024 });
+    const over = await call("POST", `/api/reports/${ref}/files/ticket`, {
+      name: "huge.bin",
+      size: 2 * 1024 * 1024,
+    });
     expect(over.status).toBe(400);
     // A small claim that turns out to be big: register catches it with the HEAD.
-    const small = await call("POST", `/api/reports/${ref}/files/ticket`, { name: "liar.bin", size: 2048 });
+    const small = await call("POST", `/api/reports/${ref}/files/ticket`, {
+      name: "liar.bin",
+      size: 2048,
+    });
     expect(small.status).toBe(200);
     fetchMock
-      .mockResolvedValueOnce(new Response(null, { status: 200, headers: { "content-length": String(2 * 1024 * 1024) } })) // HEAD
+      .mockResolvedValueOnce(
+        new Response(null, { status: 200, headers: { "content-length": String(2 * 1024 * 1024) } }),
+      ) // HEAD
       .mockResolvedValueOnce(new Response(null, { status: 204 })); // DELETE cleanup
-    const reg = await call("POST", `/api/reports/${ref}/files/register`, { path: small.json.path, name: "liar.bin" });
+    const reg = await call("POST", `/api/reports/${ref}/files/register`, {
+      path: small.json.path,
+      name: "liar.bin",
+    });
     expect(reg.status).toBe(400);
     expect(reg.json.error).toMatch(/one project can hold 1 MB/);
     expect((stub.db.files || []).length).toBe(0);
-    const deleteCall = fetchMock.mock.calls.find((c: any[]) => (c[0] as Request).method === "DELETE");
+    const deleteCall = fetchMock.mock.calls.find(
+      (c: any[]) => (c[0] as Request).method === "DELETE",
+    );
     expect(deleteCall, "the stray object is removed from B2").toBeTruthy();
   });
 
   it("downloads a B2 object by redirecting to a one-minute presigned GET", async () => {
     setB2();
     const { ref } = await seedReport();
-    const ticket = await call("POST", `/api/reports/${ref}/files/ticket`, { name: "a.bin", size: 2048 });
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 200, headers: { "content-length": "2048" } }));
-    const reg = await call("POST", `/api/reports/${ref}/files/register`, { path: ticket.json.path, name: "a.bin" });
+    const ticket = await call("POST", `/api/reports/${ref}/files/ticket`, {
+      name: "a.bin",
+      size: 2048,
+    });
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, { status: 200, headers: { "content-length": "2048" } }),
+    );
+    const reg = await call("POST", `/api/reports/${ref}/files/register`, {
+      path: ticket.json.path,
+      name: "a.bin",
+    });
     fetchMock.mockReset();
     // HEAD finds the object in B2, so the redirect targets B2.
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 200, headers: { "content-length": "2048" } }));
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, { status: 200, headers: { "content-length": "2048" } }),
+    );
     const dl = await handleApi(
       new Request(`http://localhost/api/files/${reg.json.id}`, {
         headers: { authorization: `Bearer ${token}`, "x-forwarded-for": "198.51.100.77" },
@@ -234,9 +311,15 @@ describe("uploads and downloads with the B2 driver", () => {
   it("still serves an old Supabase object after the switch to B2", async () => {
     const { ref } = await seedReport();
     // An attachment uploaded while Supabase was the driver.
-    const ticket = await call("POST", `/api/reports/${ref}/files/ticket`, { name: "old.bin", size: 2048 });
+    const ticket = await call("POST", `/api/reports/${ref}/files/ticket`, {
+      name: "old.bin",
+      size: 2048,
+    });
     stub.putObject("attachments", ticket.json.path, 2048);
-    const reg = await call("POST", `/api/reports/${ref}/files/register`, { path: ticket.json.path, name: "old.bin" });
+    const reg = await call("POST", `/api/reports/${ref}/files/register`, {
+      path: ticket.json.path,
+      name: "old.bin",
+    });
     expect(reg.status).toBe(200);
 
     // Now switch the driver on. B2 does not have the object (HEAD 404).
@@ -254,14 +337,24 @@ describe("uploads and downloads with the B2 driver", () => {
   it("deletes a file from B2 and the Supabase copy, so nothing is orphaned", async () => {
     setB2();
     const { ref } = await seedReport();
-    const ticket = await call("POST", `/api/reports/${ref}/files/ticket`, { name: "a.bin", size: 2048 });
-    fetchMock.mockResolvedValueOnce(new Response(null, { status: 200, headers: { "content-length": "2048" } }));
-    const reg = await call("POST", `/api/reports/${ref}/files/register`, { path: ticket.json.path, name: "a.bin" });
+    const ticket = await call("POST", `/api/reports/${ref}/files/ticket`, {
+      name: "a.bin",
+      size: 2048,
+    });
+    fetchMock.mockResolvedValueOnce(
+      new Response(null, { status: 200, headers: { "content-length": "2048" } }),
+    );
+    const reg = await call("POST", `/api/reports/${ref}/files/register`, {
+      path: ticket.json.path,
+      name: "a.bin",
+    });
     fetchMock.mockReset();
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
     const del = await call("DELETE", `/api/files/${reg.json.id}`);
     expect(del.status).toBe(200);
-    expect(fetchMock.mock.calls.some((c: any[]) => (c[0] as Request).method === "DELETE")).toBe(true);
+    expect(fetchMock.mock.calls.some((c: any[]) => (c[0] as Request).method === "DELETE")).toBe(
+      true,
+    );
     expect((stub.db.files || []).length).toBe(0);
   });
 });
@@ -271,9 +364,16 @@ describe("health reports a half-finished B2 switch", () => {
     clearB2();
     process.env.MITIGO_STORAGE_DRIVER = "b2";
     process.env.B2_KEY_ID = "key-id-test";
-    fetchMock.mockResolvedValue(new Response(JSON.stringify({}), { status: 200, headers: { "content-type": "application/json" } }));
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({}), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
     const res = await handleApi(
-      new Request("http://localhost/api/health", { headers: { authorization: `Bearer ${token}`, "x-forwarded-for": "198.51.100.90" } }),
+      new Request("http://localhost/api/health", {
+        headers: { authorization: `Bearer ${token}`, "x-forwarded-for": "198.51.100.90" },
+      }),
     );
     const body = await res.json();
     expect(body.storage.driver).toBe("supabase");

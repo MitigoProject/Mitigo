@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-
 const handle = async ({ request }: { request: Request }) => {
   const { handleApi } = await import("@/mitigo/api.server.js");
   return handleApi(request);
