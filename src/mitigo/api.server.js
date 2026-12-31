@@ -599,25 +599,44 @@ on('POST', '/api/reports/:ref/versions', async ({ user, params }) => {
   return { ok: true }
 })
 
-on('POST', '/api/importers/nuclei', async ({ user, params, body }) => {
-  const pid = String(body.projectId || '')
-  const rows = parseNucleiJsonl(String(body.text || ''))
+// Parsing an uploaded export is a client-input operation: a malformed file is
+// the caller's mistake, so it must come back as 400 with the parser's message,
+// not as an unhandled error. The pure parsers in importers.js throw plain
+// Errors for bad input, which the router's catch would otherwise turn into a
+// 500 "Server error" - misleading, and it logs an error for every bad upload.
+const parseOr400 = (fn, text) => {
+  try { return fn(text) }
+  catch (e) { fail(400, e?.message || 'Could not read that file') }
+}
+
+// When a project is named, the caller has to be able to see it - otherwise the
+// endpoint would confirm arbitrary project ids exist for any signed-in account.
+const assertImportProject = async (projectId, userId) => {
+  const pid = String(projectId || '')
+  if (pid) await need('view', pid, userId, 'No access to that project')
+}
+
+on('POST', '/api/importers/nuclei', async ({ user, body }) => {
+  await assertImportProject(body.projectId, user.id)
+  const rows = parseOr400(t => parseNucleiJsonl(String(t)), String(body.text || ''))
   return { ok: true, count: rows.length, rows }
 })
 
 on('POST', '/api/importers/burp', async ({ user, body }) => {
-  const rows = parseBurpXml(String(body.text || ''))
+  await assertImportProject(body.projectId, user.id)
+  const rows = parseOr400(t => parseBurpXml(String(t)), String(body.text || ''))
   return { ok: true, count: rows.length, rows }
 })
 
 on('POST', '/api/importers/dependabot', async ({ user, body }) => {
-  const rows = parseDependabotJson(String(body.text || ''))
+  await assertImportProject(body.projectId, user.id)
+  const rows = parseOr400(t => parseDependabotJson(String(t)), String(body.text || ''))
   return { ok: true, count: rows.length, rows }
 })
 
 on('POST', '/api/projects/:pid/assets-import', async ({ user, params: { pid }, body }) => {
   await need('manage_assets', pid, user.id, 'Only asset managers can import assets')
-  const rows = parseAssetsCsv(String(body.text || ''))
+  const rows = parseOr400(t => parseAssetsCsv(String(t)), String(body.text || ''))
   let created = 0
   for (const a of rows) {
     await q(T('assets').insert({ id: uid('as'), project_id: pid, name: a.name, env: a.env, criticality: a.criticality, owner_name: a.ownerName, type: a.type, url: a.url, parent_id: '' })).catch(() => { })
