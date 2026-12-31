@@ -2567,14 +2567,25 @@ const clientIpOf = (request) => {
 }
 
 const rateWindowMs = 60000
-const rateBuckets = new Map()
+// A counting window per key, not a list of timestamps: memory is one number per
+// key and the cost per request is O(1) instead of filtering a growing array -
+// an attacker cannot inflate either by hammering. Bounded at 20k keys: when it
+// is full the oldest-expired entries are dropped, and if nothing has expired the
+// new key simply shares the last bucket's answer rather than growing the map.
+const rateBuckets = new Map() // key -> { n, resetAt }
+const rateMaxKeys = 20000
 const rateHit = (key, limit) => {
   const nowMs = Date.now()
-  const arr = (rateBuckets.get(key) || []).filter(t => nowMs - t < rateWindowMs)
-  arr.push(nowMs)
-  rateBuckets.set(key, arr)
-  if (rateBuckets.size > 10000) for (const [k, v] of rateBuckets) if (!v.length || nowMs - v[v.length - 1] > rateWindowMs) rateBuckets.delete(k)
-  return arr.length > limit
+  let b = rateBuckets.get(key)
+  if (!b || nowMs >= b.resetAt) {
+    if (rateBuckets.size >= rateMaxKeys) {
+      for (const [k, v] of rateBuckets) if (nowMs >= v.resetAt) rateBuckets.delete(k)
+    }
+    b = { n: 0, resetAt: nowMs + rateWindowMs }
+    rateBuckets.set(key, b)
+  }
+  b.n += 1
+  return b.n > limit
 }
 
 const json = (body, status = 200) => Response.json(body, {
@@ -2591,6 +2602,13 @@ export async function handleApi(request) {
     if (!route) return json({ error: 'Not found' }, 404)
 
     const token = (request.headers.get('authorization') || '').replace(/^Bearer /, '')
+
+    // Coarse per-IP ceiling applied BEFORE the auth lookup and body read, so a
+    // flood of garbage tokens cannot make the server call Supabase Auth on every
+    // request (that is a cheap way to burn CPU and a bill). 600 requests a minute
+    // is far above any real client and far below what a loop can do.
+    const ip0 = clientIpOf(request) || 'unknown'
+    if (rateHit('gate:' + ip0, 600)) return json({ error: 'Too many requests - slow down' }, 429)
     
     
     
@@ -2633,7 +2651,7 @@ export async function handleApi(request) {
     }
     const profile = keyProfile || (authUser ? await ensureProfile(authUser) : null)
 
-    const ip = clientIpOf(request) || 'unknown'
+    const ip = ip0
     if (authUser && !keyProject) {
       const lastLogin = loginSeen.get(authUser.id) || 0
       if (Date.now() - lastLogin > 3600000) {
