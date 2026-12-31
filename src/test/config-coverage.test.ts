@@ -146,3 +146,56 @@ describe("firestore rules (static SPA)", () => {
     expect(pv).not.toContain("collection(db, 'users')");
   });
 });
+
+// Supabase's `public` schema default privileges expose new tables to the
+// publishable (anon) key through PostgREST. Every table the app creates must
+// therefore explicitly enable RLS *and* revoke anon/authenticated, leaving only
+// service_role (the API server) with access. This derives the table list from
+// the schema itself so a new table cannot be added without locking it down.
+describe("database RLS lockdown", () => {
+  it("every table has RLS enabled and a revoke from anon and authenticated", async () => {
+    const sql = await readFile(resolve(ROOT, "supabase", "schema.sql"), "utf8");
+
+    // every table created anywhere in the schema
+    const created = new Set<string>();
+    for (const m of sql.matchAll(/create table (?:if not exists )?public\.(\w+)/g)) {
+      created.add(m[1]);
+    }
+    expect(created.size).toBeGreaterThan(15);
+
+    // RLS enabled: direct statement or a loop that executes it for a list
+    const rls = new Set<string>();
+    for (const m of sql.matchAll(/alter table public\.(\w+) enable row level security/g)) {
+      rls.add(m[1]);
+    }
+    // revoked: direct statement or a loop that revokes for a list
+    const revoked = new Set<string>();
+    for (const m of sql.matchAll(/revoke all on public\.(\w+) from anon, authenticated/gi)) {
+      revoked.add(m[1]);
+    }
+    for (const m of sql.matchAll(/foreach t in array array\[([^\]]+)\]/g)) {
+      const after = sql.slice(m.index!);
+      const hasEnable = /execute format\('alter table public\.%I enable row level security', t\)/.test(after);
+      const hasRevoke = /execute format\('revoke all on public\.%I from anon, authenticated', t\)/.test(after);
+      for (const t of m[1].matchAll(/'(\w+)'/g)) {
+        if (hasEnable) rls.add(t[1]);
+        if (hasRevoke) revoked.add(t[1]);
+      }
+    }
+
+    const noRls = [...created].filter((t) => !rls.has(t));
+    const noRevoke = [...created].filter((t) => !revoked.has(t));
+    expect(noRls, "tables with no RLS enabled").toEqual([]);
+    expect(noRevoke, "tables with no revoke from anon/authenticated").toEqual([]);
+  });
+
+  it("report_watchers is locked down (it was the one table with no RLS at all)", async () => {
+    const sql = await readFile(resolve(ROOT, "supabase", "schema.sql"), "utf8");
+    // Either a direct enable/revoke pair or inclusion in a revoke loop.
+    const direct = /alter table public\.report_watchers enable row level security/.test(sql);
+    const inLoop = (sql.match(/foreach t in array array\[([^\]]+)\]/g) || []).some((block) => block.includes("'report_watchers'"));
+    expect(direct || inLoop, "report_watchers is not covered by an RLS lockdown").toBe(true);
+    // and a browser role can no longer read it
+    expect(sql).toContain("revoke all on public.%I from anon, authenticated");
+  });
+});
