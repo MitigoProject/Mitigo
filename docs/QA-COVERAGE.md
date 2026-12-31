@@ -115,6 +115,8 @@ test asserts that enforcement matches the declared matrix:
 | Evidence manifest (`GET /api/projects/:pid/evidence-zip`) required only `view`, so a read-only Viewer could pull the findings + evidence file list | Require `export` (server + guest mirror) | `role-matrix.test.ts` |
 | Docker-served Firebase SPA (`firebase-app/nginx.conf`) sent no CSP/HSTS/X-Frame-Options, and nginx dropped server-level headers in locations that set `Cache-Control` | Send the full header set at server level and in every location | `nginx-headers.test.ts` |
 | Optional mail/passkey env vars absent from the go-live checklist | Documented in `docs/GOLIVE.md` | `config-coverage.test.ts` |
+| `/api/state` returned every announcement row, leaking a project notice to another tenant (server + guest) | Scope to the caller's projects | `api-endpoint-sweep.test.ts`, `qa-security.mjs` |
+| Announcement `limit(20)` ran before the project filter, so other tenants' posts could crowd out your own | Fetch a wider pool then filter + slice | `api-endpoint-sweep.test.ts` |
 | `qa-security.mjs` was not wired into `package.json` | Added `qa:security` and into the `qa` chain | `package.json` |
 
 ## What a test can and cannot cover
