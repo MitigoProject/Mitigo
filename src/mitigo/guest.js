@@ -214,7 +214,10 @@ export function guestStateForUi(blob, activeUserId) {
     invites: inScope(blob.invites).filter(i => i.status === 'pending').map(i => ({ id: i.id, projectId: i.projectId, email: i.email, role: i.role, token: i.token, expiresAt: i.expiresAt, status: i.status, invitedBy: i.invitedBy, kind: i.email ? 'invite' : 'link', forMe: !!meUser && !!i.email && String(i.email).toLowerCase() === String(meUser.email || '').toLowerCase() })),
     joinRequests: inScope(blob.members).filter(m => m.status === 'requested' && (ROLE_PERMS[blob.members.find(x => x.projectId === m.projectId && x.userId === me && x.status === 'active')?.role] || []).includes('manage_members'))
       .map(m => ({ id: m.id, projectId: m.projectId, userId: m.userId, role: m.role, status: 'requested', at: m.invitedAt })),
-    audit: blob.audit.slice().reverse().slice(0, 300).map(a => ({ id: a.id, at: a.at, who: a.who, action: a.action, item: a.item, projectId: a.projectId })),
+    // Audit rows are per-project and carry report titles and project names, so
+    // they must be scoped like every other project-scoped list. Returning the
+    // whole log showed one guest account another's activity on the dashboard.
+    audit: inScope(blob.audit).slice().reverse().slice(0, 300).map(a => ({ id: a.id, at: a.at, who: a.who, action: a.action, item: a.item, projectId: a.projectId })),
     notifications: blob.notifications.filter(n => n.userId === me).slice().reverse().slice(0, 100).map(n => ({ id: n.id, userId: n.userId, text: n.text, reportId: n.reportId, kind: n.kind, read: n.read, at: n.at })),
     apiKeys: inScope(blob.apiKeys).map(k => ({ id: k.id, project_id: k.projectId, name: k.name, prefix: k.prefix, created_at: k.createdAt, last_used_at: k.lastUsedAt || null, expires_at: k.expiresAt || null, scopes: k.scopes || 'full', allowed_ips: k.allowedIps || '' })),
     webhooks: inScope(blob.webhooks).map(w => ({ id: w.id, url: w.url, events: w.events, projectId: w.projectId, format: w.format || 'generic', hasSigningSecret: !!w.signingSecret })),
