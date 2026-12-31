@@ -11,6 +11,7 @@ import { ROLE_PERMS, PERMS } from './roles.js'
 import { DEFAULT_ACCESS, JOIN_POLICY_LABELS, VISIBILITY_LABELS, accessOf, canViewNonMember, normalizeAccess, publicReportSummary, sameAccess } from './access.js'
 import { toggleReaction } from './reactions.js'
 import { normalizeWebhookFormat } from './webhook-format.js'
+import { detectAnomalies } from './detect.js'
 
 
 
@@ -219,7 +220,7 @@ export function guestStateForUi(blob, activeUserId) {
     webhooks: inScope(blob.webhooks).map(w => ({ id: w.id, url: w.url, events: w.events, projectId: w.projectId, format: w.format || 'generic', hasSigningSecret: !!w.signingSecret })),
     watchedIds: (blob.watchers || []).filter(w => w.userId === me).map(w => w.reportId),
     watchedProjectIds: (blob.projectWatchers || []).filter(w => w.userId === me).map(w => w.projectId),
-    organizations: (blob.orgs || []).map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.createdBy })),
+    organizations: (blob.orgs || []).filter(o => o.createdBy === me || blob.projects.some(pr => pids.includes(pr.id) && pr.orgId === o.id)).map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.createdBy })),
     announcements: (blob.announcements || []).slice().reverse().slice(0, 20).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.projectId || '', createdBy: a.createdBy, at: a.at }))
   }
 }
@@ -690,7 +691,7 @@ export async function guestRequest(method, url, body = {}) {
       if (Array.isArray(b.customStatuses)) next.customStatuses = b.customStatuses.map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 12)
       if (Array.isArray(b.autoAssignRules)) next.autoAssignRules = b.autoAssignRules.slice(0, 20).map(r => ({ severity: String(r?.severity || '').slice(0, 20), type: String(r?.type || '').slice(0, 60), userId: String(r?.userId || '').slice(0, 64) })).filter(r => r.userId)
       if (b.requiredByStatus && typeof b.requiredByStatus === 'object') next.requiredByStatus = Object.fromEntries(Object.entries(b.requiredByStatus).slice(0, 20).map(([kk, v]) => [String(kk).slice(0, 40), Array.isArray(v) ? v.map(x => String(x).slice(0, 40)).slice(0, 12) : []]))
-      if (b.branding && typeof b.branding === 'object') next.branding = { name: String(b.branding.name || '').slice(0, 80), color: String(b.branding.color || '').slice(0, 20), footer: String(b.branding.footer || '').slice(0, 200), logoUrl: String(b.branding.logoUrl || '').slice(0, 500) }
+      if (b.branding && typeof b.branding === 'object') next.branding = { name: String(b.branding.name || '').slice(0, 80), color: /^#[0-9a-fA-F]{3,8}$/.test(String(b.branding.color || '').trim()) ? String(b.branding.color).trim() : '', footer: String(b.branding.footer || '').slice(0, 200), logoUrl: /^https?:\/\//i.test(String(b.branding.logoUrl || '')) ? String(b.branding.logoUrl).slice(0, 500) : '' }
       if (b.digest && typeof b.digest === 'object') next.digest = { to: String(b.digest.to || '').slice(0, 200), every: ['weekly', 'monthly', ''].includes(b.digest.every) ? b.digest.every : '', lastSent: String(b.digest.lastSent || '').slice(0, 40) }
       if (Array.isArray(b.customFields)) next.customFields = b.customFields.slice(0, 30).map(f => ({
         key: String(f.key || '').slice(0, 30), label: String(f.label || f.key || '').slice(0, 60),
@@ -795,7 +796,11 @@ export async function guestRequest(method, url, body = {}) {
       if (access.joinPolicy !== 'link')
         fail('This project is set to ' + (JOIN_POLICY_LABELS[access.joinPolicy] || 'invite only') + '. Ask a project manager for an invite or to change the join setting.')
     }
-    if (!memberOf(inv.projectId, me)) blob.members.push({ id: uid('m'), projectId: inv.projectId, userId: me, role: inv.role, customRole: '', status: 'active', invitedAt: nowISO() })
+    if (!memberOf(inv.projectId, me)) {
+      const row = blob.members.find(m => m.projectId === inv.projectId && m.userId === me)
+      if (row) { row.status = 'active'; row.role = inv.role; row.customRole = '' }
+      else blob.members.push({ id: uid('m'), projectId: inv.projectId, userId: me, role: inv.role, customRole: '', status: 'active', invitedAt: nowISO() })
+    }
     inv.status = 'accepted'
     audit(inv.projectId, 'Joined with an invite link', `${meName()} as ${inv.role}`)
     saveBlob(blob)
@@ -819,6 +824,10 @@ export async function guestRequest(method, url, body = {}) {
       const access = accessOf(rulesOf(pid))
       if (access.joinPolicy === 'invite') fail('This project is invite only - ask a project manager to send you an invite link.')
       const existing = blob.members.find(m => m.projectId === pid && m.userId === me)
+      // A suspended seat is a manager decision: never let the account re-admit
+      // itself by calling join (mirrors the server route).
+      if (existing?.status === 'suspended')
+        fail('Your access to this project was suspended by a manager. Ask a project manager to reactivate your seat.')
       if (access.joinPolicy === 'link') {
         if (existing) { existing.status = 'active'; existing.role = existing.role || 'Developer' }
         else blob.members.push({ id: uid('m'), projectId: pid, userId: me, role: 'Developer', customRole: '', status: 'active', invitedAt: nowISO() })
@@ -827,6 +836,10 @@ export async function guestRequest(method, url, body = {}) {
         return { ok: true, status: 'member', projectId: pid }
       }
       if (existing?.status === 'requested') return { ok: true, status: 'requested', projectId: pid }
+      // A rejected request is the manager's answer: the same account may not
+      // flip it back to requested on its own.
+      if (existing?.status === 'rejected')
+        fail('Your earlier request to join was declined - ask a project manager for an invite.')
       if (existing) { existing.status = 'requested'; existing.role = 'Developer' }
       else blob.members.push({ id: uid('m'), projectId: pid, userId: me, role: 'Developer', customRole: '', status: 'requested', invitedAt: nowISO() })
       audit(pid, 'Requested to join', 'Members')
@@ -1254,6 +1267,14 @@ export async function guestRequest(method, url, body = {}) {
   blob.projectWatchers = blob.projectWatchers || []
 
   if (method === 'GET' && path === '/api/me/login-history') return { ok: true, events: [{ id: 'guest', kind: 'sign-in', at: meUserRow.createdAt || nowISO(), ua: 'Guest browser session', ip_hash: '' }] }
+  if (method === 'GET' && path === '/api/me/activity') return { ok: true, events: [{ id: 'guest', kind: 'sign-in', detail: 'Guest browser session', at: meUserRow.createdAt || nowISO() }], guest: true }
+  if (method === 'GET' && path === '/api/me/security-signals') {
+    // Guest workspaces live in this browser, so there is one local session and
+    // no server login history; hand the detector that minimal, honest input
+    // rather than inventing signals that would show as findings.
+    const logins = [{ kind: 'sign-in', device_name: 'This browser (guest mode)', ip_hash: '', at: meUserRow.createdAt || nowISO() }]
+    return { ok: true, guest: true, ...detectAnomalies({ logins, actions: [] }) }
+  }
   if (method === 'GET' && path === '/api/me/sessions') return { ok: true, sessions: [{ current: true, note: 'This device - guest session in this browser', userId: me }] }
   if (method === 'POST' && path === '/api/me/signout-everywhere') { clearGuestSession(); return { ok: true } }
   if (method === 'POST' && path === '/api/me/export') return { ok: true, exportedAt: nowISO(), profile: meUserRow, memberships: blob.members.filter(m => m.userId === me), reports: blob.reports.filter(r => r.reporterId === me), comments: blob.reports.flatMap(r => (r.comments || []).filter(c => c.who === me)) }
@@ -1263,8 +1284,36 @@ export async function guestRequest(method, url, body = {}) {
   }
   if (method === 'POST' && path === '/api/me/digest/test') return { ok: true, mail: { skipped: true, reason: 'Guest mode has no mailer - digests need a real account with SMTP/Resend configured' } }
   if (method === 'GET' && path === '/api/passkeys') return { ok: true, enabled: false, note: 'Passkeys need a real account with Supabase Auth WebAuthn enabled.', serverTime: nowISO() }
+  if (method === 'GET' && path === '/api/rate-limit/policy') return {
+    ok: true, windowMs: 60000, maxBuckets: 20000, activeBuckets: 0,
+    policy: [
+      { key: 'gate', label: 'Connections per IP (pre-auth)', perMinute: 600, scope: 'any request' },
+      { key: 'pubx', label: 'Public API per IP', perMinute: 60, scope: '/api/public/*' },
+      { key: 'pub', label: 'Public / unauthenticated routes', perMinute: 300, scope: 'route.public' },
+      { key: 'invite', label: 'Invite accept per IP', perMinute: 10, scope: '/api/invites/accept' },
+      { key: 'join', label: 'Join per IP', perMinute: 30, scope: '*/join' },
+      { key: 'write', label: 'Writes per account', perMinute: 120, scope: 'POST /api/reports|/api/projects/*' },
+      { key: 'state', label: 'State polls per account', perMinute: 120, scope: '/api/state' },
+      { key: 'cve', label: 'Connector lookups per IP', perMinute: 120, scope: '/api/connectors/*' },
+      { key: 'health', label: 'Health checks per account', perMinute: 30, scope: '/api/health' },
+      { key: 'test', label: 'Connection tests/runs per account', perMinute: 20, scope: 'POST */test|*/run' },
+    ],
+    note: 'Guest mode runs entirely in this browser; the server applies these limits to real accounts.',
+  }
   if (method === 'GET' && path === '/api/openapi.json') { const m = await import('./openapi.js'); return m.OPENAPI_SPEC }
-  if (method === 'GET' && path === '/api/orgs') return { ok: true, orgs: blob.orgs.map(o => ({ ...o, projects: blob.projects.filter(pr => pr.orgId === o.id).map(pr => ({ id: pr.id, name: pr.name })) })) }
+  if (method === 'GET' && path === '/api/orgs') {
+    // Mirror the server: only orgs this account created or shares through a
+    // project it is an active member of, and only its own projects inside.
+    const myPids = blob.members.filter(m => m.userId === me && m.status === 'active').map(m => m.projectId)
+    const myProjects = blob.projects.filter(pr => myPids.includes(pr.id))
+    const reachable = new Set(myProjects.map(pr => pr.orgId).filter(Boolean))
+    return {
+      ok: true,
+      orgs: blob.orgs
+        .filter(o => o.createdBy === me || reachable.has(o.id))
+        .map(o => ({ ...o, projects: myProjects.filter(pr => pr.orgId === o.id).map(pr => ({ id: pr.id, name: pr.name })) })),
+    }
+  }
   if (method === 'POST' && path === '/api/orgs') {
     const name = String(b.name || '').trim().slice(0, 80)
     if (!name) fail('Organisation name required')
@@ -1277,9 +1326,11 @@ export async function guestRequest(method, url, body = {}) {
     const orgArch = seg(/^\/api\/orgs\/([^/]+)\/archive$/)
     if (method === 'POST' && orgArch) {
       const o = blob.orgs.find(x => x.id === orgArch[0])
-      if (o) o.archived = b.archived !== false
+      if (!o) fail('Organisation not found')
+      if (o.createdBy !== me) fail('Only the organisation creator can archive it')
+      o.archived = b.archived !== false
       saveBlob(blob)
-      return { ok: true }
+      return { ok: true, archived: o.archived }
     }
     if (method === 'GET' && path === '/api/announcements') return { ok: true, announcements: blob.announcements.slice().reverse().slice(0, 20) }
     if (method === 'POST' && path === '/api/announcements') {
@@ -1390,7 +1441,7 @@ export async function guestRequest(method, url, body = {}) {
     if (method === 'POST' && pBranding) {
       need('manage_settings', pBranding[0], 'Only managers can change branding')
       const rr = { ...rulesOf(pBranding[0]) }
-      rr.branding = { name: String(b.name || '').slice(0, 80), color: String(b.color || '').slice(0, 20), footer: String(b.footer || '').slice(0, 200), logoUrl: String(b.logoUrl || '').slice(0, 500) }
+      rr.branding = { name: String(b.name || '').slice(0, 80), color: /^#[0-9a-fA-F]{3,8}$/.test(String(b.color || '').trim()) ? String(b.color).trim() : '', footer: String(b.footer || '').slice(0, 200), logoUrl: /^https?:\/\//i.test(String(b.logoUrl || '')) ? String(b.logoUrl).slice(0, 500) : '' }
       blob.rules[pBranding[0]] = rr
       saveBlob(blob)
       return { ok: true }

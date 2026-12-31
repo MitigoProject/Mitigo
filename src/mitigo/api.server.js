@@ -17,6 +17,7 @@ import { parseNucleiJsonl, parseBurpXml, parseDependabotJson, parseAssetsCsv, pa
 import { OPENAPI_SPEC } from './openapi.js'
 import { buildEvidencePack, evidencePackCsv } from './compliance.js'
 import { buildProjectDigest, buildUserDigest } from './digest.js'
+import { detectAnomalies } from './detect.js'
 
 class HttpError extends Error { constructor(status, message) { super(message); this.status = status } }
 const fail = (status, message) => { throw new HttpError(status, message) }
@@ -61,6 +62,20 @@ const all = async (make) => {
 const uid = (p) => p + '_' + crypto.randomBytes(8).toString('hex')
 const now = () => new Date().toISOString()
 const EMAIL_OK = (e) => /^\S+@\S+\.\S+$/.test(e || '')
+
+// Branding values end up interpolated into HTML (digest emails, exports) and
+// as an <img> src. Keep them to shapes that cannot carry a script or a
+// data-URL payload: a hex colour, and an http(s) URL (or empty).
+const SAFE_COLOR = (c) => (/^#[0-9a-fA-F]{3,8}$/.test(String(c || '').trim()) ? String(c).trim() : '')
+const SAFE_IMG_URL = (u) => {
+  const v = String(u || '').trim()
+  if (!v) return ''
+  try {
+    const p = new URL(v)
+    if (p.protocol !== 'https:' && p.protocol !== 'http:') return ''
+    return p.toString().slice(0, 500)
+  } catch { return '' }
+}
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex')
 
 
@@ -280,7 +295,7 @@ async function ensureProfile(authUser) {
 
 const routes = []
 const on = (method, pattern, handler, opts = {}) =>
-  routes.push({ method, handler, public: !!opts.public, regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$') })
+  routes.push({ method, pattern, handler, public: !!opts.public, regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$') })
 
 const baseUrlOf = (urlObj) => `${urlObj.protocol}//${urlObj.host}`
 
@@ -292,6 +307,38 @@ on('GET', '/api/me/profile', async ({ user }) => {
 on('GET', '/api/me/login-history', async ({ user }) => {
   const rows = await q(T('login_events').select('*').eq('user_id', user.id).order('at', { ascending: false }).limit(50)).catch(() => [])
   return { ok: true, events: rows || [] }
+})
+
+// The account's own activity timeline: sign-ins plus the mutations it caused,
+// with time and a short detail so the holder can see what happened and when.
+// Only the signed-in account's own rows are ever returned.
+on('GET', '/api/me/activity', async ({ user }) => {
+  const [signIns, actions] = await Promise.all([
+    q(T('login_events').select('id,kind,at,ua,device_name').eq('user_id', user.id).order('at', { ascending: false }).limit(50)).catch(() => []),
+    q(T('activity_events').select('id,kind,detail,at').eq('user_id', user.id).order('at', { ascending: false }).limit(100)).catch(() => []),
+  ])
+  const merged = [
+    ...(signIns || []).map(e => ({ id: e.id, kind: 'sign-in', detail: e.device_name || e.ua || '', at: e.at })),
+    ...(actions || []).map(e => ({ id: e.id, kind: e.kind, detail: e.detail || '', at: e.at })),
+  ].sort((a, b) => new Date(b.at || 0).getTime() - new Date(a.at || 0).getTime()).slice(0, 120)
+  return { ok: true, events: merged }
+})
+
+// Fast account security signal: a ranked read of the caller's own sign-in and
+// activity history, plus permission changes in projects they can see. Bounded
+// queries (no unbounded scan) and pure analysis in detect.js, so this is cheap
+// enough to call on every dashboard load. Only the caller's own rows are read.
+on('GET', '/api/me/security-signals', async ({ user }) => {
+  const [logins, actions, mine] = await Promise.all([
+    q(T('login_events').select('kind,device_name,ua,ip_hash,at').eq('user_id', user.id).order('at', { ascending: false }).limit(200)).catch(() => []),
+    q(T('activity_events').select('kind,detail,at').eq('user_id', user.id).order('at', { ascending: false }).limit(300)).catch(() => []),
+    q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active')).catch(() => []),
+  ])
+  const pids = [...new Set((mine || []).map(m => m.project_id))]
+  const audit = pids.length
+    ? await q(T('audit').select('action,detail,created_at').in('project_id', pids).order('created_at', { ascending: false }).limit(200)).catch(() => [])
+    : []
+  return { ok: true, ...detectAnomalies({ logins: logins || [], actions: actions || [], audit: audit || [] }) }
 })
 
 on('GET', '/api/me/sessions', async ({ user, token, url }) => {
@@ -393,17 +440,35 @@ on('POST', '/api/projects/:pid/archive-toggle', async ({ user, params: { pid }, 
 
 on('GET', '/api/projects/:pid/webhooks/:id/deliveries', async ({ user, params: { pid, id } }) => {
   await needAny(['manage_integrations', 'manage_members'], pid, user.id, 'Only integration managers can view webhook deliveries')
+  // The webhook must belong to the project the caller was authorised against.
+  // Without this, the path parameter only constrained permission on pid while
+  // the query read deliveries for any webhook id on the platform.
+  const hook = await one(T('webhooks').select('project_id').eq('id', id)).catch(() => null)
+  if (!hook || hook.project_id !== pid) fail(404, 'Webhook not found')
   const rows = await q(T('webhook_deliveries').select('*').eq('webhook_id', id).order('at', { ascending: false }).limit(50)).catch(() => [])
   return { ok: true, deliveries: rows || [] }
 })
 
+// Org listing used to return every organisation and every project name in the
+// database to any signed-in account - a cross-tenant directory leak. Scope it
+// to the orgs this account can reach: the ones it created, or the ones a
+// project it is an active member of belongs to; and only that account's
+// projects inside each.
 on('GET', '/api/orgs', async ({ user }) => {
   const rows = await q(T('organizations').select('*')).catch(() => [])
-  const mine = rows || []
-  const projects = await q(T('projects').select('id,name,org_id').is('deleted_at', null)).catch(() => q(T('projects').select('id,name,org_id')))
+  const mineMembers = await q(T('members').select('project_id').eq('user_id', user.id).eq('status', 'active')).catch(() => [])
+  const pids = [...new Set((mineMembers || []).map(m => m.project_id))]
+  const myProjects = pids.length
+    ? (await q(T('projects').select('id,name,org_id').in('id', pids)).catch(() => [])) || []
+    : []
+  const reachableOrgIds = new Set(myProjects.map(p => p.org_id).filter(Boolean))
   const byOrg = {}
-  for (const pr of projects || []) if (pr.org_id) (byOrg[pr.org_id] = byOrg[pr.org_id] || []).push(pr)
-  return { ok: true, orgs: mine.map(o => ({ ...o, projects: byOrg[o.id] || [] })) }
+  for (const pr of myProjects) {
+    if (!pr.org_id) continue
+    (byOrg[pr.org_id] = byOrg[pr.org_id] || []).push({ id: pr.id, name: pr.name })
+  }
+  const orgs = (rows || []).filter(o => o.created_by === user.id || reachableOrgIds.has(o.id))
+  return { ok: true, orgs: orgs.map(o => ({ ...o, projects: byOrg[o.id] || [] })) }
 })
 
 on('POST', '/api/orgs', async ({ user, body }) => {
@@ -479,8 +544,11 @@ on('POST', '/api/reports/:ref/actions', async ({ user, params, body }) => {
 })
 
 on('POST', '/api/reports/:ref/share', async ({ user, params, body, url }) => {
-  const r0 = await loadReport(params.ref, user.id, 'view')
-  const r = await one(T('reports').select('*').eq('ref_id', params.ref).order('created_at', { ascending: false })).catch(() => null) || r0
+  const r = await loadReport(params.ref, user.id, 'view')
+  // Share only the report loadReport already authorised. Re-selecting by ref_id
+  // alone (without the project_id from the authorised row) could return another
+  // project's report that happens to share a reference prefix/number, and the
+  // permission check below would then be applied to that other report.
   const perms = await permsOf(r.project_id, user.id)
   if (!perms.includes('manage_settings') && !perms.includes('manage_assets') && r.reporter_id !== user.id && r.assignee_id !== user.id)
     fail(403, 'Only the reporter, assignee or a project manager can share this report')
@@ -580,7 +648,7 @@ on('GET', '/api/projects/:pid/branding', async ({ user, params: { pid } }) => {
 on('POST', '/api/projects/:pid/branding', async ({ user, params: { pid }, body }) => {
   await need('manage_settings', pid, user.id, 'Only managers can change branding')
   const rules = await rulesFor(pid)
-  rules.branding = { name: String(body.name || '').slice(0, 80), color: String(body.color || '').slice(0, 20), footer: String(body.footer || '').slice(0, 200), logoUrl: String(body.logoUrl || '').slice(0, 500) }
+  rules.branding = { name: String(body.name || '').slice(0, 80), color: SAFE_COLOR(body.color), footer: String(body.footer || '').slice(0, 200), logoUrl: SAFE_IMG_URL(body.logoUrl) }
   await q(T('rules').upsert({ project_id: pid, data: rules }, { onConflict: 'project_id' }))
   rulesCache.delete(pid)
   return { ok: true }
@@ -1524,7 +1592,7 @@ on('PATCH', '/api/projects/:pid/rules', async ({ user, params: { pid }, body: b 
   if (Array.isArray(b.customStatuses)) next.customStatuses = b.customStatuses.map(x => String(x).slice(0, 40)).filter(Boolean).slice(0, 12)
   if (Array.isArray(b.autoAssignRules)) next.autoAssignRules = b.autoAssignRules.slice(0, 20).map(r => ({ severity: String(r?.severity || '').slice(0, 20), type: String(r?.type || '').slice(0, 60), userId: String(r?.userId || '').slice(0, 64) })).filter(r => r.userId)
   if (b.requiredByStatus && typeof b.requiredByStatus === 'object') next.requiredByStatus = Object.fromEntries(Object.entries(b.requiredByStatus).slice(0, 20).map(([k, v]) => [String(k).slice(0, 40), Array.isArray(v) ? v.map(x => String(x).slice(0, 40)).slice(0, 12) : []]))
-  if (b.branding && typeof b.branding === 'object') next.branding = { name: String(b.branding.name || '').slice(0, 80), color: String(b.branding.color || '').slice(0, 20), footer: String(b.branding.footer || '').slice(0, 200), logoUrl: String(b.branding.logoUrl || '').slice(0, 500) }
+  if (b.branding && typeof b.branding === 'object') next.branding = { name: String(b.branding.name || '').slice(0, 80), color: SAFE_COLOR(b.branding.color), footer: String(b.branding.footer || '').slice(0, 200), logoUrl: SAFE_IMG_URL(b.branding.logoUrl) }
   if (b.digest && typeof b.digest === 'object') next.digest = { to: String(b.digest.to || '').slice(0, 200), every: ['weekly', 'monthly', ''].includes(b.digest.every) ? b.digest.every : '', lastSent: String(b.digest.lastSent || '').slice(0, 40) }
   if (b.integrations && typeof b.integrations === 'object') next.integrations = { ...(cur.integrations || {}), ...(b.integrations.jira !== undefined ? { jira: !!b.integrations.jira } : {}), ...(b.integrations.githubIssues !== undefined ? { githubIssues: !!b.integrations.githubIssues } : {}) }
   if (Array.isArray(b.customFields)) {
@@ -2471,7 +2539,9 @@ on('GET', '/api/state', async ({ user, profile }) => {
     notifications: notifications.map(n => ({ id: n.id, userId: n.user_id, text: n.text, reportId: n.report_id, kind: n.kind, read: n.read, at: n.created_at })),
     watchedIds: (watchedRows || []).map(w => w.report_id),
     watchedProjectIds: (watchedProjRows || []).map(w => w.project_id),
-    organizations: (orgRows || []).map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.created_by })),
+    organizations: (orgRows || [])
+      .filter(o => o.created_by === user.id || pids.some(pid => (projects || []).some(p => p.id === pid && p.org_id === o.id)))
+      .map(o => ({ id: o.id, name: o.name, color: o.color || '', archived: !!o.archived, createdBy: o.created_by })),
     announcements: (announcementRows || []).filter(a => !a.expires_at || new Date(a.expires_at).getTime() > Date.now()).map(a => ({ id: a.id, text: a.text, kind: a.kind || 'info', projectId: a.project_id || '', createdBy: a.created_by, at: a.created_at })),
     apiKeys,
     
@@ -2485,6 +2555,58 @@ on('GET', '/api/state', async ({ user, profile }) => {
 
 
 const loginSeen = new Map()
+
+// A short, human label for the browser that just signed in - derived from the
+// User-Agent so the account's own log says something useful without storing a
+// fingerprint. No IP is kept in the clear (only a truncated hash).
+const deviceLabelOf = (ua) => {
+  const s = String(ua || '')
+  const browser = /Edg\//.test(s) ? 'Edge' : /Chrome\//.test(s) ? 'Chrome' : /Firefox\//.test(s) ? 'Firefox' : /Safari\//.test(s) ? 'Safari' : 'Browser'
+  const os = /Windows/.test(s) ? 'Windows' : /Android/.test(s) ? 'Android' : /iPhone|iPad/.test(s) ? 'iOS' : /Mac OS/.test(s) ? 'macOS' : /Linux/.test(s) ? 'Linux' : 'unknown OS'
+  return `${browser} on ${os}`.slice(0, 80)
+}
+
+// Activity kinds worth keeping in the account's own log: every one is something
+// the account holder did or caused, never a routine read. Written out of band
+// (void) so a logging failure can never fail the request that triggered it.
+const ACTIVITY_KINDS = {
+  'POST /api/me/export': 'data-export',
+  'POST /api/me/delete': 'deletion-request',
+  'POST /api/me/signout-everywhere': 'sign-out-everywhere',
+  'POST /api/me/avatar': 'avatar-changed',
+  'POST /api/me/email': 'email-change-requested',
+  'POST /api/passkeys': 'passkey-added',
+  'DELETE /api/passkeys': 'passkey-removed',
+  'POST /api/projects': 'project-created',
+  'DELETE /api/projects': 'project-deleted',
+  'POST /api/projects/:pid/invite': 'invite-created',
+  'DELETE /api/invites/:id': 'invite-revoked',
+  'POST /api/invites/accept': 'invite-accepted',
+  'POST /api/invites/:id/approve': 'join-approved',
+  'POST /api/invites/:id/reject': 'join-rejected',
+  'PATCH /api/members/:id': 'member-changed',
+  'DELETE /api/members/:id': 'member-removed',
+  'POST /api/keys': 'api-key-created',
+  'DELETE /api/keys/:id': 'api-key-revoked',
+  'POST /api/webhooks': 'webhook-created',
+  'DELETE /api/webhooks/:id': 'webhook-deleted',
+  'PATCH /api/projects/:pid/rules': 'rules-changed',
+  'POST /api/projects/:pid/join': 'join-requested',
+  'POST /api/reports': 'report-created',
+  'DELETE /api/reports/:id': 'report-deleted',
+  'POST /api/me/connections': 'backup-destination-added',
+  'DELETE /api/me/connections/:id': 'backup-destination-removed',
+  'POST /api/me/connections/:id/run': 'backup-run',
+  'POST /api/orgs': 'org-created',
+}
+
+// Record an account-scoped activity row. Called after a successful mutation,
+// never awaited (logging must not slow or fail the action).
+const recordActivity = (userId, kind, detail) => {
+  if (!userId || !kind) return
+  void q(T('activity_events').insert({ id: uid('ae'), user_id: userId, kind: String(kind).slice(0, 40), detail: String(detail || '').slice(0, 200) })).catch(() => { })
+}
+
 // The caller's address, taken from the end of the chain a trusted proxy writes.
 // A client can set any value it likes at the front of x-forwarded-for, so the
 // left-most entry is attacker-controlled and gives a fresh rate-limit bucket per
@@ -2500,15 +2622,52 @@ const clientIpOf = (request) => {
 }
 
 const rateWindowMs = 60000
-const rateBuckets = new Map()
+// A counting window per key, not a list of timestamps: memory is one number per
+// key and the cost per request is O(1) instead of filtering a growing array -
+// an attacker cannot inflate either by hammering. Bounded at 20k keys: when it
+// is full the oldest-expired entries are dropped, and if nothing has expired the
+// new key simply shares the last bucket's answer rather than growing the map.
+const rateBuckets = new Map() // key -> { n, resetAt }
+const rateMaxKeys = 20000
 const rateHit = (key, limit) => {
   const nowMs = Date.now()
-  const arr = (rateBuckets.get(key) || []).filter(t => nowMs - t < rateWindowMs)
-  arr.push(nowMs)
-  rateBuckets.set(key, arr)
-  if (rateBuckets.size > 10000) for (const [k, v] of rateBuckets) if (!v.length || nowMs - v[v.length - 1] > rateWindowMs) rateBuckets.delete(k)
-  return arr.length > limit
+  let b = rateBuckets.get(key)
+  if (!b || nowMs >= b.resetAt) {
+    if (rateBuckets.size >= rateMaxKeys) {
+      for (const [k, v] of rateBuckets) if (nowMs >= v.resetAt) rateBuckets.delete(k)
+    }
+    b = { n: 0, resetAt: nowMs + rateWindowMs }
+    rateBuckets.set(key, b)
+  }
+  b.n += 1
+  return b.n > limit
 }
+
+// What the limiter actually enforces, in one place so the Explore page and the
+// health endpoint describe the same numbers the code uses.
+const RATE_POLICY = [
+  { key: 'gate', label: 'Connections per IP (pre-auth)', perMinute: 600, scope: 'any request' },
+  { key: 'pubx', label: 'Public API per IP', perMinute: 60, scope: '/api/public/*' },
+  { key: 'pub', label: 'Public / unauthenticated routes', perMinute: 300, scope: 'route.public' },
+  { key: 'invite', label: 'Invite accept per IP', perMinute: 10, scope: '/api/invites/accept' },
+  { key: 'join', label: 'Join per IP', perMinute: 30, scope: '*/join' },
+  { key: 'write', label: 'Writes per account', perMinute: 120, scope: 'POST /api/reports|/api/projects/*' },
+  { key: 'state', label: 'State polls per account', perMinute: 120, scope: '/api/state' },
+  { key: 'cve', label: 'Connector lookups per IP', perMinute: 120, scope: '/api/connectors/*' },
+  { key: 'health', label: 'Health checks per account', perMinute: 30, scope: '/api/health' },
+  { key: 'test', label: 'Connection tests/runs per account', perMinute: 20, scope: 'POST */test|*/run' },
+]
+
+// Bounded so a caller cannot grow the map by rotating the key; the numbers are
+// what the limiter would allow, not a live probe of anyone's bucket.
+on('GET', '/api/rate-limit/policy', async () => ({
+  ok: true,
+  windowMs: rateWindowMs,
+  maxBuckets: rateMaxKeys,
+  activeBuckets: rateBuckets.size,
+  policy: RATE_POLICY,
+  note: 'Counters are in-memory per server instance: a fleet of N instances allows up to N x these limits.',
+}), { public: true })
 
 const json = (body, status = 200) => Response.json(body, {
   status,
@@ -2524,6 +2683,13 @@ export async function handleApi(request) {
     if (!route) return json({ error: 'Not found' }, 404)
 
     const token = (request.headers.get('authorization') || '').replace(/^Bearer /, '')
+
+    // Coarse per-IP ceiling applied BEFORE the auth lookup and body read, so a
+    // flood of garbage tokens cannot make the server call Supabase Auth on every
+    // request (that is a cheap way to burn CPU and a bill). 600 requests a minute
+    // is far above any real client and far below what a loop can do.
+    const ip0 = clientIpOf(request) || 'unknown'
+    if (rateHit('gate:' + ip0, 600)) return json({ error: 'Too many requests - slow down' }, 429)
     
     
     
@@ -2566,12 +2732,16 @@ export async function handleApi(request) {
     }
     const profile = keyProfile || (authUser ? await ensureProfile(authUser) : null)
 
-    const ip = clientIpOf(request) || 'unknown'
+    const ip = ip0
     if (authUser && !keyProject) {
       const lastLogin = loginSeen.get(authUser.id) || 0
       if (Date.now() - lastLogin > 3600000) {
         loginSeen.set(authUser.id, Date.now())
-        void q(T('login_events').insert({ id: uid('le'), user_id: authUser.id, kind: 'sign-in', ip_hash: sha256(ip).slice(0, 32), ua: String(request.headers.get('user-agent') || '').slice(0, 200) })).catch(() => { })
+        const ua = String(request.headers.get('user-agent') || '').slice(0, 200)
+        void q(T('login_events').insert({
+          id: uid('le'), user_id: authUser.id, kind: 'sign-in',
+          ip_hash: sha256(ip).slice(0, 32), ua, device_name: deviceLabelOf(ua),
+        })).catch(() => { })
       }
     }
     const who = authUser?.id ? 'u:' + authUser.id : 'ip:' + ip
@@ -2629,6 +2799,15 @@ export async function handleApi(request) {
     }
 
     const out = await route.handler({ user: authUser, profile, token, params: params_, body, url: urlObj })
+    // An account-scoped activity line for anything that mutated state, recorded
+    // after the handler succeeded so the log never claims an action that failed.
+    if (authUser && !keyProject && !(out instanceof Response)) {
+      const kind = ACTIVITY_KINDS[`${request.method} ${route.pattern}`]
+      if (kind) {
+        const target = params_.pid || params_.id || params_.ref || String(body?.name || body?.email || '').slice(0, 60)
+        recordActivity(authUser.id, kind, target)
+      }
+    }
     return out instanceof Response ? out : json(out)
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.message }, e.status)

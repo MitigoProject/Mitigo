@@ -514,3 +514,172 @@ describe("join endpoint enforces manager decisions", () => {
     expect(replay.status).toBe(400);
   });
 });
+
+describe("account activity log", () => {
+  it("records what the account did and shows it to the account only", async () => {
+    const pid = await createProject(tokenA);
+    await call("POST", `/api/projects/${pid}/invite`, tokenA, {
+      email: EMAIL_B,
+      role: "Developer",
+    });
+
+    const mine = await call("GET", "/api/me/activity", tokenA);
+    expect(mine.status).toBe(200);
+    const kinds = mine.json.events.map((e: any) => e.kind);
+    expect(kinds).toContain("project-created");
+    expect(kinds).toContain("invite-created");
+
+    // Bob's log is his own: nothing of Alice's shows up
+    const theirs = await call("GET", "/api/me/activity", tokenB);
+    expect(theirs.json.events.some((e: any) => e.kind === "project-created")).toBe(false);
+  });
+
+  it("never logs the raw IP address", async () => {
+    const account = seedAccount("user-c", "carol@example.com", "Carol");
+    await call("GET", "/api/me/login-history", account);
+    // Force a fresh sign-in record by making the endpoint see this account.
+    const history = await call("GET", "/api/me/login-history", account);
+    for (const e of history.json.events || []) {
+      expect(JSON.stringify(e)).not.toMatch(/198\.51\.100\./);
+    }
+  });
+});
+
+describe("cross-tenant directory leaks", () => {
+  it("GET /api/orgs never lists another account's organisation or project names", async () => {
+    // Alice creates an organisation and a project inside it.
+    const org = await call("POST", "/api/orgs", tokenA, { name: "Alice Org" });
+    expect(org.status).toBe(200);
+    const pid = await createProject(tokenA, "Alice Secret Project");
+    await call("PATCH", `/api/projects/${pid}`, tokenA, { orgId: org.json.id });
+
+    // Bob is a signed-in stranger with no membership of anything of Alice's.
+    const bobs = await call("GET", "/api/orgs", tokenB);
+    expect(bobs.status).toBe(200);
+    expect(bobs.json.orgs.some((o: any) => o.id === org.json.id)).toBe(false);
+    expect(JSON.stringify(bobs.json)).not.toContain("Alice Secret Project");
+
+    // Alice still sees her own.
+    const alices = await call("GET", "/api/orgs", tokenA);
+    const row = alices.json.orgs.find((o: any) => o.id === org.json.id);
+    expect(row).toBeTruthy();
+    expect(row.projects.some((p: any) => p.id === pid)).toBe(true);
+  });
+
+  it("/api/state does not hand every organisation to a stranger", async () => {
+    const org = await call("POST", "/api/orgs", tokenA, { name: "Alice Org State" });
+    const bobs = await call("GET", "/api/state", tokenB);
+    expect(bobs.json.organizations.some((o: any) => o.id === org.json.id)).toBe(false);
+    const alices = await call("GET", "/api/state", tokenA);
+    expect(alices.json.organizations.some((o: any) => o.id === org.json.id)).toBe(true);
+  });
+
+  it("a webhook's deliveries are only readable through its own project", async () => {
+    const pidA = await createProject(tokenA, "Hook A");
+    const created = await call("POST", "/api/webhooks", tokenA, {
+      projectId: pidA,
+      url: "https://example.com/hook",
+      events: ["status change"],
+    });
+    expect(created.status).toBe(200);
+    const hookId = created.json.id;
+
+    // Bob's own project, but Alice's webhook id in the path
+    const pidB = await createProject(tokenB, "Hook B");
+    const cross = await call("GET", `/api/projects/${pidB}/webhooks/${hookId}/deliveries`, tokenB);
+    expect(cross.status).toBe(404);
+  });
+});
+
+describe("branding input validation", () => {
+  it("drops a script-carrying colour and a non-http logo URL", async () => {
+    const pid = await createProject(tokenA, "Branding Guard");
+    const bad = await call("POST", `/api/projects/${pid}/branding`, tokenA, {
+      name: "Acme",
+      color: 'red" onload="alert(1)',
+      footer: "ok",
+      logoUrl: "javascript:alert(1)",
+    });
+    expect(bad.status).toBe(200);
+    const read = await call("GET", `/api/projects/${pid}/branding`, tokenA);
+    expect(read.json.branding.color).toBe("");
+    expect(read.json.branding.logoUrl).toBe("");
+
+    // A data: URL (which can embed an SVG script) is also rejected.
+    await call("POST", `/api/projects/${pid}/branding`, tokenA, {
+      name: "Acme", color: "#ff8800", logoUrl: "data:image/svg+xml,<svg onload=alert(1)>",
+    });
+    const read2 = await call("GET", `/api/projects/${pid}/branding`, tokenA);
+    expect(read2.json.branding.logoUrl).toBe("");
+    expect(read2.json.branding.color).toBe("#ff8800");
+
+    // A normal https logo survives.
+    await call("POST", `/api/projects/${pid}/branding`, tokenA, {
+      name: "Acme", color: "#123abc", logoUrl: "https://acme.example/logo.svg",
+    });
+    const read3 = await call("GET", `/api/projects/${pid}/branding`, tokenA);
+    expect(read3.json.branding.logoUrl).toBe("https://acme.example/logo.svg");
+  });
+});
+
+describe("share a report that collides on ref prefix", () => {
+  it("sharing my own report never mints a link to another project's report", async () => {
+    // Both projects default to prefix MTG, so their first report is MTG-0001.
+    const pidA = await createProject(tokenA, "Share Collide A");
+    const pidB = await createProject(tokenB, "Share Collide B");
+    const full = (title: string, description: string) => ({
+      title, severity: "High", description, impact: "i", steps: "s", poc: "p", remediation: "r",
+    });
+    const ra = await call("POST", `/api/projects/${pidA}/reports`, tokenA, full("Alice finding", "a"));
+    const rb = await call("POST", `/api/projects/${pidB}/reports`, tokenB, full("Bob finding", "b"));
+    expect(ra.status).toBe(200);
+    expect(rb.status).toBe(200);
+    expect(ra.json.refId).toBe(rb.json.refId);
+
+    // The vulnerable query ordered by created_at DESC across every project. Pin
+    // Bob's row newer so a regression deterministically picks his report rather
+    // than tying with Alice's on the same millisecond.
+    const bobs = (stub.db.reports || []).find((r: any) => r.id === rb.json.id);
+    if (bobs) bobs.created_at = new Date(Date.now() + 60_000).toISOString();
+
+    // Alice shares her own report reference.
+    const shared = await call("POST", `/api/reports/${ra.json.refId}/share`, tokenA, { days: 3 });
+    expect(shared.status).toBe(200);
+
+    // The resulting public link must show Alice's report, not Bob's.
+    const pub = await call("GET", `/api/public/share/${shared.json.token}`, null);
+    expect(pub.status).toBe(200);
+    expect(pub.json.report.title).toBe("Alice finding");
+  });
+});
+
+describe("security signals endpoint", () => {
+  it("returns the caller's own signals and never another account's rows", async () => {
+    // Alice has a login from a brand-new device today.
+    const nowMs = Date.now();
+    stub.db.login_events = stub.db.login_events || [];
+    const alice = stub.db.profiles.find((p: any) => p.email === EMAIL_A);
+    const bob = stub.db.profiles.find((p: any) => p.email === EMAIL_B);
+    stub.db.login_events.push({
+      id: "le_a1", user_id: alice.id, kind: "sign-in", device_name: "Alice MacBook",
+      ip_hash: "a1", ua: "Alice MacBook", at: new Date(nowMs - 30 * 864e5).toISOString(),
+    });
+    stub.db.login_events.push({
+      id: "le_a2", user_id: alice.id, kind: "sign-in", device_name: "Alice Strange Device",
+      ip_hash: "a2", ua: "Alice Strange Device", at: new Date(nowMs - 60_000).toISOString(),
+    });
+    stub.db.login_events.push({
+      id: "le_b1", user_id: bob.id, kind: "sign-in", device_name: "Bob Secret Laptop",
+      ip_hash: "b1", ua: "Bob Secret Laptop", at: new Date(nowMs - 60_000).toISOString(),
+    });
+
+    const out = await call("GET", "/api/me/security-signals", tokenA);
+    expect(out.status).toBe(200);
+    expect(out.json.ok).toBe(true);
+    expect(typeof out.json.score).toBe("number");
+    // Alice's own new device is surfaced...
+    expect(JSON.stringify(out.json)).toContain("Alice Strange Device");
+    // ...and nothing from Bob's history leaks into it.
+    expect(JSON.stringify(out.json)).not.toContain("Bob Secret Laptop");
+  });
+});

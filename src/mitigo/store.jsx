@@ -530,6 +530,12 @@ export default function StoreProvider({ children }) {
     async myLoginHistory() {
       try { const out = await api.get('/api/me/login-history'); return out.events || [] } catch { return [] }
     },
+    async myActivity() {
+      try { const out = await api.get('/api/me/activity'); return out.events || [] } catch { return [] }
+    },
+    async mySecuritySignals() {
+      try { return await api.get('/api/me/security-signals') } catch { return null }
+    },
     async exportMyData() {
       try {
         const out = await api.post('/api/me/export', {})
@@ -557,6 +563,10 @@ export default function StoreProvider({ children }) {
       if (q) qs.set('q', q)
       return api.get('/api/connectors/recent?' + qs.toString())
         .catch(e => { say(e.message || 'Recent-CVE feed failed', true); return null })
+    },
+    rateLimitPolicy() {
+      return api.get('/api/rate-limit/policy')
+        .catch(e => { say(e.message || 'Could not read the rate-limit policy', true); return null })
     }
   }
 

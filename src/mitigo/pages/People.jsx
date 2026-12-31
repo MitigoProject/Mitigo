@@ -728,7 +728,9 @@ export function Settings() {
         <AdvancedUserCard />
         <SecurityCard />
         <AccountsCard />
-        <LoginHistoryCard />
+        <SecuritySignalsCard />
+      <LoginHistoryCard />
+        <ActivityCard />
         <Card title="API keys">
           <F label="Key name" value={keyName} onChange={setKeyName} />
           <F label="Expires (optional)" type="date" value={keyExpires} onChange={setKeyExpires} />
@@ -841,6 +843,113 @@ function LoginHistoryCard() {
       )}
       <div className="row" style={{ marginTop: 10 }}>
         <Btn onClick={() => ctx.signOutEverywhere()}>Sign out everywhere</Btn>
+      </div>
+    </Card>
+  )
+}
+
+// Fast security signal: the detector in detect.js ranked over this account's
+// own sign-in and activity history. Shown above the raw logs because it is the
+// thing someone actually needs to notice first - a new device, two networks in
+// minutes, a burst of actions, or a permission change.
+const SIGNAL_COLORS = { high: 'var(--red)', medium: 'var(--amber, var(--pur))', low: 'var(--muted, var(--pur))' }
+function SecuritySignalsCard() {
+  const ctx = useApp()
+  const [data, setData] = React.useState(null)
+  const [busy, setBusy] = React.useState(false)
+  const load = React.useCallback(() => {
+    setBusy(true)
+    ctx.mySecuritySignals().then(d => { setData(d); setBusy(false) }).catch(() => setBusy(false))
+  }, [])
+  React.useEffect(() => { load() }, [])
+  const level = data?.level || 'clear'
+  const levelText = { clear: 'Nothing unusual detected', elevated: 'Something worth a look', high: 'Investigate now', critical: 'Investigate now' }[level] || 'Nothing unusual detected'
+  const levelColor = level === 'clear' ? 'var(--lime)' : level === 'elevated' ? 'var(--amber, var(--pur))' : 'var(--red)'
+  return (
+    <Card title="Security signals" sub="fast checks over your own sign-in and activity history">
+      {!data && busy && <p className="m">Running checks…</p>}
+      {data && (
+        <>
+          <p style={{ color: levelColor, fontWeight: 600, marginBottom: 6 }}>{levelText} · score {data.score ?? 0}/100</p>
+          <p className="m" style={{ fontSize: 12, marginBottom: 8 }}>
+            {data.summary?.signInsLast24h ?? 0} sign-in(s) in the last 24h · {data.summary?.knownDevices ?? 0} known device(s) ·
+            {' '}{data.summary?.distinctNetworks ?? 0} network(s) · {data.summary?.actionsLast24h ?? 0} action(s) in the last 24h
+            {data.guest ? ' · guest mode (this browser only)' : ''}
+          </p>
+          {(data.signals || []).length === 0
+            ? <p className="m">No anomalies found in the last {data.summary?.windowDays ?? 30} days.</p>
+            : <Table
+                cols={['Severity', 'What we saw', 'When']}
+                rows={(data.signals || []).map(s => [
+                  <span key="s" style={{ color: SIGNAL_COLORS[s.severity] || 'inherit', fontWeight: 600 }}>{String(s.severity).toUpperCase()}</span>,
+                  <span key="t"><b>{s.title}</b><br /><span className="m" style={{ fontSize: 12 }}>{s.detail}</span></span>,
+                  s.at ? new Date(s.at).toLocaleString('en-GB') : '—',
+                ])}
+              />}
+          <div className="row" style={{ marginTop: 10 }}>
+            <Btn onClick={load} disabled={busy}>{busy ? 'Checking…' : 'Re-run checks'}</Btn>
+          </div>
+        </>
+      )}
+    </Card>
+  )
+}
+
+// Human labels for the activity kinds the server records, so the log reads
+// like a sentence ("created an invite") rather than a code.
+const ACTIVITY_LABELS = {
+  'sign-in': 'Signed in',
+  'data-export': 'Downloaded your data export',
+  'deletion-request': 'Requested account deletion',
+  'sign-out-everywhere': 'Signed out everywhere',
+  'avatar-changed': 'Changed your avatar',
+  'email-change-requested': 'Requested an email change',
+  'passkey-added': 'Added a passkey',
+  'passkey-removed': 'Removed a passkey',
+  'project-created': 'Created a project',
+  'project-deleted': 'Deleted a project',
+  'invite-created': 'Created an invite',
+  'invite-revoked': 'Revoked an invite',
+  'invite-accepted': 'Accepted an invite',
+  'join-approved': 'Approved a join request',
+  'join-rejected': 'Rejected a join request',
+  'join-requested': 'Asked to join a project',
+  'member-changed': 'Changed a member',
+  'member-removed': 'Removed a member',
+  'api-key-created': 'Created an API key',
+  'api-key-revoked': 'Revoked an API key',
+  'webhook-created': 'Added a webhook',
+  'webhook-deleted': 'Removed a webhook',
+  'rules-changed': 'Changed project rules',
+  'report-created': 'Filed a finding',
+  'report-deleted': 'Deleted a finding',
+  'backup-destination-added': 'Added a backup destination',
+  'backup-destination-removed': 'Removed a backup destination',
+  'backup-run': 'Ran a backup',
+  'org-created': 'Created an organisation',
+}
+
+function ActivityCard() {
+  const ctx = useApp()
+  const [events, setEvents] = React.useState([])
+  const [busy, setBusy] = React.useState(false)
+  const load = () => { ctx.myActivity().then(setEvents).catch(() => {}) }
+  React.useEffect(() => { load() }, [])
+  return (
+    <Card title="Your activity log" sub="what this account did, with the time of each event">
+      <p className="m" style={{ fontSize: 12.5, marginBottom: 10 }}>
+        A record of your own sign-ins and changes, so you can confirm nothing happened that you did not
+        do. Only you can see this list. If something looks wrong, sign out everywhere and change your password.
+      </p>
+      {events.length === 0 ? <p className="m">No activity recorded yet.</p> : (
+        <Table cols={['When', 'What', 'Detail']} rows={events.slice(0, 50).map(e => [
+          new Date(e.at || e.created_at || 0).toLocaleString('en-GB'),
+          ACTIVITY_LABELS[e.kind] || e.kind,
+          e.detail || '-',
+        ])} />
+      )}
+      <div className="row" style={{ marginTop: 10 }}>
+        <Btn disabled={busy} onClick={async () => { setBusy(true); load(); setBusy(false) }}>{busy ? 'Refreshing…' : 'Refresh'}</Btn>
       </div>
     </Card>
   )

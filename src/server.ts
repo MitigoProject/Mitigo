@@ -44,11 +44,32 @@ function isH3SwallowedErrorBody(body: string): boolean {
 // CompressionStream) or set content-encoding here or in a server route: the body gets encoded
 // twice and renders garbled.
 
-// Baseline response hardening that cannot break rendering: stop MIME sniffing,
-// trim referrer leakage, deny browser features the app never uses, and let
-// OAuth popups keep their opener. Deliberately no X-Frame-Options/CSP here -
-// the app is legitimately embedded (editor previews) and hydration uses
-// inline scripts, so a strict policy would break the product, not attackers.
+// The Supabase origin the browser talks to (auth + realtime websockets). Read
+// from the same env the client uses so a self-hosted deployment on another
+// project domain is not blocked by the policy.
+function supabaseOrigin(): string {
+  const raw =
+    (typeof process !== "undefined" && process.env["VITE_SUPABASE_URL"]) ||
+    (typeof process !== "undefined" && process.env["SUPABASE_URL"]) ||
+    "";
+  try {
+    return raw ? new URL(raw).origin : "";
+  } catch {
+    return "";
+  }
+}
+
+// Baseline response hardening: stop MIME sniffing, trim referrer leakage, deny
+// browser features the app never uses, and let OAuth popups keep their opener.
+//
+// Content-Security-Policy: the app hydrates with one inline bootstrap script
+// (appearance, reads localStorage only) and sets inline style attributes, so
+// script-src needs 'unsafe-inline' for hydration to run - React escapes all
+// rendered values and markdown is rendered to a whitelist of tags, so this does
+// not re-open script injection from content. Everything else is locked to this
+// origin plus the Supabase project (auth + realtime websocket). connect-src also
+// allows api.osv.dev / nvd because the connectors call them server-side through
+// /api/* - the browser itself only uses relative URLs and Supabase.
 function withSecurityHeaders(response: Response, pathname = ""): Response {
   const headers = new Headers(response.headers);
   if (!headers.has("x-content-type-options")) headers.set("X-Content-Type-Options", "nosniff");
@@ -60,6 +81,32 @@ function withSecurityHeaders(response: Response, pathname = ""): Response {
     headers.set("Cross-Origin-Opener-Policy", "same-origin-allow-popups");
   if (!headers.has("strict-transport-security"))
     headers.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+  if (!headers.has("x-frame-options")) headers.set("X-Frame-Options", "SAMEORIGIN");
+  if (!headers.has("content-security-policy")) {
+    const sb = supabaseOrigin();
+    const sbWs = sb ? sb.replace(/^https:/, "wss:") : "";
+    const connect = ["'self'", sb, sbWs].filter(Boolean).join(" ");
+    const img = ["'self'", "data:", "blob:", sb].filter(Boolean).join(" ");
+    const media = ["'self'", "blob:"].join(" ");
+    headers.set(
+      "Content-Security-Policy",
+      [
+        "default-src 'self'",
+        "base-uri 'self'",
+        "form-action 'self'",
+        "object-src 'none'",
+        "frame-ancestors 'self'",
+        // one inline hydration bootstrap script; see the comment above
+        "script-src 'self' 'unsafe-inline'",
+        // inline style attributes and <style> blocks; no remote stylesheets
+        "style-src 'self' 'unsafe-inline'",
+        `img-src ${img}`,
+        `media-src ${media}`,
+        "font-src 'self' data:",
+        `connect-src ${connect}`,
+      ].join("; "),
+    );
+  }
   // Hashed client assets never change under their URL; cache them long.
   // HTML documents declare no policy by default - without one, browsers
   // heuristically cache the page and can be left pointing at chunk files

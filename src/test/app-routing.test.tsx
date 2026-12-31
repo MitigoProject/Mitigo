@@ -15,3 +15,13 @@ describe("App routing", () => {
     expect(matches.at(-1)?.routeId).not.toBe(rootRouteId);
   });
 });
+
+describe("Explore hub", () => {
+  it("is reachable at /explore through the app shell", () => {
+    const router = createRouter({ routeTree, context: { queryClient: new QueryClient() } });
+    const matches = router.matchRoutes("/explore");
+    const ids = matches.map((m) => m.routeId);
+    expect(ids).toContain("/_app");
+    expect(ids.some((id) => id.endsWith("/explore"))).toBe(true);
+  });
+});
