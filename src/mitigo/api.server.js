@@ -936,6 +936,18 @@ on('GET', '/api/projects/:pid/join', async ({ user, profile, params: { pid } }) 
   if (!proj) fail(404, 'Project not found')
   const access = accessOf(await rulesFor(pid))
   const mine = await one(T('members').select('*').eq('project_id', pid).eq('user_id', user.id)).catch(() => null)
+
+  // A member (or someone with a pending/rejected request row) may see the
+  // project's identity. Anyone else only when the access rules already let
+  // them see it, or when the project is open to join requests - they need to
+  // know what they are asking to join. Everything else (invite-only, private
+  // or Confidential) must not confirm a project id: the name and description
+  // are the confidential part, and any signed-in account could read them by
+  // guessing an id.
+  const canSee = !!mine || canViewNonMember(access, { signedIn: true }) || access.joinPolicy !== 'invite'
+  if (!canSee) {
+    return { ok: true, project: { id: pid, name: '', description: '' }, joinPolicy: 'invite', status: 'none', hidden: true }
+  }
   return {
     ok: true, project: { id: pid, name: proj.name, description: proj.description || '' },
     joinPolicy: access.joinPolicy, status: mine?.status || 'none',
