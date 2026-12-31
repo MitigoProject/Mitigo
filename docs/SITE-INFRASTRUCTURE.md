@@ -108,7 +108,7 @@ The login page asks `GET /api/auth/providers` and renders exactly what that retu
 
 That endpoint reads Supabase's `GET /auth/v1/settings` server-side with the
 publishable key, caches the answer for 60 seconds, and maps
-`external` provider flags to Mitigo ids. Currently live:** email + Google**.
+`external` provider flags to Mitigo ids. **Currently live: email + Google.**
 
 - `oauth` is the ordered list of enabled providers. Button catalog (19):
   google, microsoft, github, gitlab, bitbucket, apple, linkedin, discord,
