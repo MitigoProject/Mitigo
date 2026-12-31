@@ -1,0 +1,13 @@
+# CodeQL configuration.
+#
+# The only exclusion is the legacy (pre-v2) decryption path in
+# src/mitigo/crypto.server.js. It hashes the encryption passphrase with bare
+# SHA-256 because that is the historical ciphertext format older rows were
+# written with; every new value is sealed with scrypt (deriveKeyV2). Removing
+# the rule globally would hide real problems, so it is scoped to that one rule
+# on that one file.
+query-filters:
+  - exclude:
+      id: js/insufficient-password-hash
+      paths:
+        - src/mitigo/crypto.server.js
