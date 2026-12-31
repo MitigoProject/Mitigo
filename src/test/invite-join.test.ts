@@ -514,3 +514,33 @@ describe("join endpoint enforces manager decisions", () => {
     expect(replay.status).toBe(400);
   });
 });
+
+describe("account activity log", () => {
+  it("records what the account did and shows it to the account only", async () => {
+    const pid = await createProject(tokenA);
+    await call("POST", `/api/projects/${pid}/invite`, tokenA, {
+      email: EMAIL_B,
+      role: "Developer",
+    });
+
+    const mine = await call("GET", "/api/me/activity", tokenA);
+    expect(mine.status).toBe(200);
+    const kinds = mine.json.events.map((e: any) => e.kind);
+    expect(kinds).toContain("project-created");
+    expect(kinds).toContain("invite-created");
+
+    // Bob's log is his own: nothing of Alice's shows up
+    const theirs = await call("GET", "/api/me/activity", tokenB);
+    expect(theirs.json.events.some((e: any) => e.kind === "project-created")).toBe(false);
+  });
+
+  it("never logs the raw IP address", async () => {
+    const account = seedAccount("user-c", "carol@example.com", "Carol");
+    await call("GET", "/api/me/login-history", account);
+    // Force a fresh sign-in record by making the endpoint see this account.
+    const history = await call("GET", "/api/me/login-history", account);
+    for (const e of history.json.events || []) {
+      expect(JSON.stringify(e)).not.toMatch(/198\.51\.100\./);
+    }
+  });
+});

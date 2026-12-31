@@ -530,6 +530,9 @@ export default function StoreProvider({ children }) {
     async myLoginHistory() {
       try { const out = await api.get('/api/me/login-history'); return out.events || [] } catch { return [] }
     },
+    async myActivity() {
+      try { const out = await api.get('/api/me/activity'); return out.events || [] } catch { return [] }
+    },
     async exportMyData() {
       try {
         const out = await api.post('/api/me/export', {})

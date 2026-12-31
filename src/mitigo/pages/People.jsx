@@ -729,6 +729,7 @@ export function Settings() {
         <SecurityCard />
         <AccountsCard />
         <LoginHistoryCard />
+        <ActivityCard />
         <Card title="API keys">
           <F label="Key name" value={keyName} onChange={setKeyName} />
           <F label="Expires (optional)" type="date" value={keyExpires} onChange={setKeyExpires} />
@@ -841,6 +842,66 @@ function LoginHistoryCard() {
       )}
       <div className="row" style={{ marginTop: 10 }}>
         <Btn onClick={() => ctx.signOutEverywhere()}>Sign out everywhere</Btn>
+      </div>
+    </Card>
+  )
+}
+
+// Human labels for the activity kinds the server records, so the log reads
+// like a sentence ("created an invite") rather than a code.
+const ACTIVITY_LABELS = {
+  'sign-in': 'Signed in',
+  'data-export': 'Downloaded your data export',
+  'deletion-request': 'Requested account deletion',
+  'sign-out-everywhere': 'Signed out everywhere',
+  'avatar-changed': 'Changed your avatar',
+  'email-change-requested': 'Requested an email change',
+  'passkey-added': 'Added a passkey',
+  'passkey-removed': 'Removed a passkey',
+  'project-created': 'Created a project',
+  'project-deleted': 'Deleted a project',
+  'invite-created': 'Created an invite',
+  'invite-revoked': 'Revoked an invite',
+  'invite-accepted': 'Accepted an invite',
+  'join-approved': 'Approved a join request',
+  'join-rejected': 'Rejected a join request',
+  'join-requested': 'Asked to join a project',
+  'member-changed': 'Changed a member',
+  'member-removed': 'Removed a member',
+  'api-key-created': 'Created an API key',
+  'api-key-revoked': 'Revoked an API key',
+  'webhook-created': 'Added a webhook',
+  'webhook-deleted': 'Removed a webhook',
+  'rules-changed': 'Changed project rules',
+  'report-created': 'Filed a finding',
+  'report-deleted': 'Deleted a finding',
+  'backup-destination-added': 'Added a backup destination',
+  'backup-destination-removed': 'Removed a backup destination',
+  'backup-run': 'Ran a backup',
+  'org-created': 'Created an organisation',
+}
+
+function ActivityCard() {
+  const ctx = useApp()
+  const [events, setEvents] = React.useState([])
+  const [busy, setBusy] = React.useState(false)
+  const load = () => { ctx.myActivity().then(setEvents).catch(() => {}) }
+  React.useEffect(() => { load() }, [])
+  return (
+    <Card title="Your activity log" sub="what this account did, with the time of each event">
+      <p className="m" style={{ fontSize: 12.5, marginBottom: 10 }}>
+        A record of your own sign-ins and changes, so you can confirm nothing happened that you did not
+        do. Only you can see this list. If something looks wrong, sign out everywhere and change your password.
+      </p>
+      {events.length === 0 ? <p className="m">No activity recorded yet.</p> : (
+        <Table cols={['When', 'What', 'Detail']} rows={events.slice(0, 50).map(e => [
+          new Date(e.at || e.created_at || 0).toLocaleString('en-GB'),
+          ACTIVITY_LABELS[e.kind] || e.kind,
+          e.detail || '-',
+        ])} />
+      )}
+      <div className="row" style={{ marginTop: 10 }}>
+        <Btn disabled={busy} onClick={async () => { setBusy(true); load(); setBusy(false) }}>{busy ? 'Refreshing…' : 'Refresh'}</Btn>
       </div>
     </Card>
   )

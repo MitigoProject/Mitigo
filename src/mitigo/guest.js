@@ -1254,6 +1254,7 @@ export async function guestRequest(method, url, body = {}) {
   blob.projectWatchers = blob.projectWatchers || []
 
   if (method === 'GET' && path === '/api/me/login-history') return { ok: true, events: [{ id: 'guest', kind: 'sign-in', at: meUserRow.createdAt || nowISO(), ua: 'Guest browser session', ip_hash: '' }] }
+  if (method === 'GET' && path === '/api/me/activity') return { ok: true, events: [{ id: 'guest', kind: 'sign-in', detail: 'Guest browser session', at: meUserRow.createdAt || nowISO() }], guest: true }
   if (method === 'GET' && path === '/api/me/sessions') return { ok: true, sessions: [{ current: true, note: 'This device - guest session in this browser', userId: me }] }
   if (method === 'POST' && path === '/api/me/signout-everywhere') { clearGuestSession(); return { ok: true } }
   if (method === 'POST' && path === '/api/me/export') return { ok: true, exportedAt: nowISO(), profile: meUserRow, memberships: blob.members.filter(m => m.userId === me), reports: blob.reports.filter(r => r.reporterId === me), comments: blob.reports.flatMap(r => (r.comments || []).filter(c => c.who === me)) }

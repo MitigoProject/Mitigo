@@ -280,7 +280,7 @@ async function ensureProfile(authUser) {
 
 const routes = []
 const on = (method, pattern, handler, opts = {}) =>
-  routes.push({ method, handler, public: !!opts.public, regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$') })
+  routes.push({ method, pattern, handler, public: !!opts.public, regex: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$') })
 
 const baseUrlOf = (urlObj) => `${urlObj.protocol}//${urlObj.host}`
 
@@ -292,6 +292,21 @@ on('GET', '/api/me/profile', async ({ user }) => {
 on('GET', '/api/me/login-history', async ({ user }) => {
   const rows = await q(T('login_events').select('*').eq('user_id', user.id).order('at', { ascending: false }).limit(50)).catch(() => [])
   return { ok: true, events: rows || [] }
+})
+
+// The account's own activity timeline: sign-ins plus the mutations it caused,
+// with time and a short detail so the holder can see what happened and when.
+// Only the signed-in account's own rows are ever returned.
+on('GET', '/api/me/activity', async ({ user }) => {
+  const [signIns, actions] = await Promise.all([
+    q(T('login_events').select('id,kind,at,ua,device_name').eq('user_id', user.id).order('at', { ascending: false }).limit(50)).catch(() => []),
+    q(T('activity_events').select('id,kind,detail,at').eq('user_id', user.id).order('at', { ascending: false }).limit(100)).catch(() => []),
+  ])
+  const merged = [
+    ...(signIns || []).map(e => ({ id: e.id, kind: 'sign-in', detail: e.device_name || e.ua || '', at: e.at })),
+    ...(actions || []).map(e => ({ id: e.id, kind: e.kind, detail: e.detail || '', at: e.at })),
+  ].sort((a, b) => new Date(b.at || 0).getTime() - new Date(a.at || 0).getTime()).slice(0, 120)
+  return { ok: true, events: merged }
 })
 
 on('GET', '/api/me/sessions', async ({ user, token, url }) => {
@@ -2485,6 +2500,58 @@ on('GET', '/api/state', async ({ user, profile }) => {
 
 
 const loginSeen = new Map()
+
+// A short, human label for the browser that just signed in - derived from the
+// User-Agent so the account's own log says something useful without storing a
+// fingerprint. No IP is kept in the clear (only a truncated hash).
+const deviceLabelOf = (ua) => {
+  const s = String(ua || '')
+  const browser = /Edg\//.test(s) ? 'Edge' : /Chrome\//.test(s) ? 'Chrome' : /Firefox\//.test(s) ? 'Firefox' : /Safari\//.test(s) ? 'Safari' : 'Browser'
+  const os = /Windows/.test(s) ? 'Windows' : /Android/.test(s) ? 'Android' : /iPhone|iPad/.test(s) ? 'iOS' : /Mac OS/.test(s) ? 'macOS' : /Linux/.test(s) ? 'Linux' : 'unknown OS'
+  return `${browser} on ${os}`.slice(0, 80)
+}
+
+// Activity kinds worth keeping in the account's own log: every one is something
+// the account holder did or caused, never a routine read. Written out of band
+// (void) so a logging failure can never fail the request that triggered it.
+const ACTIVITY_KINDS = {
+  'POST /api/me/export': 'data-export',
+  'POST /api/me/delete': 'deletion-request',
+  'POST /api/me/signout-everywhere': 'sign-out-everywhere',
+  'POST /api/me/avatar': 'avatar-changed',
+  'POST /api/me/email': 'email-change-requested',
+  'POST /api/passkeys': 'passkey-added',
+  'DELETE /api/passkeys': 'passkey-removed',
+  'POST /api/projects': 'project-created',
+  'DELETE /api/projects': 'project-deleted',
+  'POST /api/projects/:pid/invite': 'invite-created',
+  'DELETE /api/invites/:id': 'invite-revoked',
+  'POST /api/invites/accept': 'invite-accepted',
+  'POST /api/invites/:id/approve': 'join-approved',
+  'POST /api/invites/:id/reject': 'join-rejected',
+  'PATCH /api/members/:id': 'member-changed',
+  'DELETE /api/members/:id': 'member-removed',
+  'POST /api/keys': 'api-key-created',
+  'DELETE /api/keys/:id': 'api-key-revoked',
+  'POST /api/webhooks': 'webhook-created',
+  'DELETE /api/webhooks/:id': 'webhook-deleted',
+  'PATCH /api/projects/:pid/rules': 'rules-changed',
+  'POST /api/projects/:pid/join': 'join-requested',
+  'POST /api/reports': 'report-created',
+  'DELETE /api/reports/:id': 'report-deleted',
+  'POST /api/me/connections': 'backup-destination-added',
+  'DELETE /api/me/connections/:id': 'backup-destination-removed',
+  'POST /api/me/connections/:id/run': 'backup-run',
+  'POST /api/orgs': 'org-created',
+}
+
+// Record an account-scoped activity row. Called after a successful mutation,
+// never awaited (logging must not slow or fail the action).
+const recordActivity = (userId, kind, detail) => {
+  if (!userId || !kind) return
+  void q(T('activity_events').insert({ id: uid('ae'), user_id: userId, kind: String(kind).slice(0, 40), detail: String(detail || '').slice(0, 200) })).catch(() => { })
+}
+
 // The caller's address, taken from the end of the chain a trusted proxy writes.
 // A client can set any value it likes at the front of x-forwarded-for, so the
 // left-most entry is attacker-controlled and gives a fresh rate-limit bucket per
@@ -2571,7 +2638,11 @@ export async function handleApi(request) {
       const lastLogin = loginSeen.get(authUser.id) || 0
       if (Date.now() - lastLogin > 3600000) {
         loginSeen.set(authUser.id, Date.now())
-        void q(T('login_events').insert({ id: uid('le'), user_id: authUser.id, kind: 'sign-in', ip_hash: sha256(ip).slice(0, 32), ua: String(request.headers.get('user-agent') || '').slice(0, 200) })).catch(() => { })
+        const ua = String(request.headers.get('user-agent') || '').slice(0, 200)
+        void q(T('login_events').insert({
+          id: uid('le'), user_id: authUser.id, kind: 'sign-in',
+          ip_hash: sha256(ip).slice(0, 32), ua, device_name: deviceLabelOf(ua),
+        })).catch(() => { })
       }
     }
     const who = authUser?.id ? 'u:' + authUser.id : 'ip:' + ip
@@ -2629,6 +2700,15 @@ export async function handleApi(request) {
     }
 
     const out = await route.handler({ user: authUser, profile, token, params: params_, body, url: urlObj })
+    // An account-scoped activity line for anything that mutated state, recorded
+    // after the handler succeeded so the log never claims an action that failed.
+    if (authUser && !keyProject && !(out instanceof Response)) {
+      const kind = ACTIVITY_KINDS[`${request.method} ${route.pattern}`]
+      if (kind) {
+        const target = params_.pid || params_.id || params_.ref || String(body?.name || body?.email || '').slice(0, 60)
+        recordActivity(authUser.id, kind, target)
+      }
+    }
     return out instanceof Response ? out : json(out)
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.message }, e.status)
