@@ -408,6 +408,11 @@ on('POST', '/api/projects/:pid/archive-toggle', async ({ user, params: { pid }, 
 
 on('GET', '/api/projects/:pid/webhooks/:id/deliveries', async ({ user, params: { pid, id } }) => {
   await needAny(['manage_integrations', 'manage_members'], pid, user.id, 'Only integration managers can view webhook deliveries')
+  // The webhook must belong to the project the caller was authorised against.
+  // Without this, the path parameter only constrained permission on pid while
+  // the query read deliveries for any webhook id on the platform.
+  const hook = await one(T('webhooks').select('project_id').eq('id', id)).catch(() => null)
+  if (!hook || hook.project_id !== pid) fail(404, 'Webhook not found')
   const rows = await q(T('webhook_deliveries').select('*').eq('webhook_id', id).order('at', { ascending: false }).limit(50)).catch(() => [])
   return { ok: true, deliveries: rows || [] }
 })
