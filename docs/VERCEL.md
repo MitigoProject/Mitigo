@@ -8,8 +8,8 @@ project.
 See:
 
 - [`deployment.md`](../deployment.md): the local setup guide
-- [`docs/SITE-INFRASTRUCTURE.md`](SITE-INFRASTRUCTURE.md): full reference for
-  env vars, auth, API surface, data model, limits and quotas
+- [`docs/FULL-PRODUCTION.md`](FULL-PRODUCTION.md): env vars, auth,
+  database, mail, backups and monitoring
 - [`docs/GUIDE.md`](GUIDE.md): history of what the Vercel deployment did
 
 If you ever need a hosted copy, run `npm run build` and deploy the resulting

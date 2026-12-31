@@ -226,8 +226,6 @@ what those deployments did, and the in-app guide, are still readable in
 
 For deeper reference material see:
 
-- `docs/SITE-INFRASTRUCTURE.md`: full handover, auth, API surface, data model,
-  limits and quotas.
 - `docs/PRODUCTION.md`, `docs/FULL-PRODUCTION.md`, `docs/GOLIVE.md`: detailed
   checklists for running against your own Supabase project.
 - `CODEBASE.md`: file by file map of the code.
