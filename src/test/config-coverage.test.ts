@@ -112,3 +112,37 @@ describe("workflow permissions", () => {
     }
   });
 });
+
+// The Firestore rules are the security boundary for the static SPA, so the
+// collection that holds account emails must not be readable by every signed-in
+// user (a directory harvest) and the replacement lookup must refuse a list.
+describe("firestore rules (static SPA)", () => {
+  it("profile documents are private to their owner, not readable by any signed-in user", async () => {
+    const rules = await readFile(resolve(ROOT, "firebase-app", "firestore.rules"), "utf8");
+    const users = rules.match(/match \/users\/\{uid\}\s*\{([\s\S]*?)\n    \}/);
+    expect(users, "users/{uid} match block").toBeTruthy();
+    const body = users![1];
+    // the read rule must be scoped to the owner uid
+    expect(body).toContain("request.auth.uid == uid");
+    expect(body).not.toMatch(/allow read:\s*if\s+signedIn\(\)\s*;/);
+  });
+
+  it("the email directory answers an exact lookup but refuses a collection list", async () => {
+    const rules = await readFile(resolve(ROOT, "firebase-app", "firestore.rules"), "utf8");
+    const dir = rules.match(/match \/emailDirectory\/\{email\}\s*\{([\s\S]*?)\n    \}/);
+    expect(dir, "emailDirectory match block").toBeTruthy();
+    expect(dir![1]).toMatch(/allow get:\s*if\s+signedIn\(\)/);
+    expect(dir![1]).toMatch(/allow list:\s*if\s+false/);
+    // only your own email may be written
+    expect(dir![1]).toContain("request.auth.token.email.lower()");
+  });
+
+  it("the SPA writes its own directory entry and looks members up by that path", async () => {
+    const app = await readFile(resolve(ROOT, "firebase-app", "src", "App.jsx"), "utf8");
+    expect(app).toContain("emailDirectory");
+    const pv = await readFile(resolve(ROOT, "firebase-app", "src", "ProjectView.jsx"), "utf8");
+    expect(pv).toContain("emailDirectory");
+    // it must no longer scan the whole users collection
+    expect(pv).not.toContain("collection(db, 'users')");
+  });
+});

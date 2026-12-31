@@ -21,8 +21,13 @@ service cloud.firestore {
       return request.auth.uid == p.ownerId || request.auth.uid in p.managers;
     }
 
+    // A profile document is private to its owner. `allow read: if signedIn()`
+    // let any account list the whole `users` collection and harvest every email
+    // address in the project. The only cross-user lookup the UI needs is
+    // "find the account id for this email when adding a member", and that goes
+    // through the email directory below, which only answers an exact match.
     match /users/{uid} {
-      allow read: if signedIn();
+      allow read: if signedIn() && request.auth.uid == uid;
 
       allow create: if signedIn()
         && request.auth.uid == uid
@@ -34,6 +39,22 @@ service cloud.firestore {
         && request.auth.uid == uid
         && request.resource.data.email == resource.data.email
         && request.resource.data.keys().hasOnly(['email', 'displayName', 'photoURL', 'createdAt']);
+
+      allow delete: if false;
+    }
+
+    // Email directory: a document keyed by the normalised email, holding just
+    // the uid. Exact-match lookups work (a manager adding a member by email);
+    // listing the collection is refused so it cannot be used for enumeration.
+    // The owner writes only their own entry, and the email must match theirs.
+    match /emailDirectory/{email} {
+      allow get: if signedIn();
+      allow list: if false;
+
+      allow create, update: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid'])
+        && email == request.auth.token.email.lower();
 
       allow delete: if false;
     }
