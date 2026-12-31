@@ -59,8 +59,11 @@ export function ApiCenter() {
   }
   useEffect(() => {
     loadHealth()
-    const t = setInterval(loadHealth, 30000)
-    return () => clearInterval(t)
+    // Only poll while the tab is visible so a background tab costs no requests.
+    const t = setInterval(() => { if (document.visibilityState === 'visible') loadHealth() }, 30000)
+    const onVisible = () => { if (document.visibilityState === 'visible') loadHealth() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVisible) }
   }, [])
 
   const firstManageable = ctx.projects.find(p => ctx.can('manage_integrations', p.id) || ctx.can('manage_members', p.id))?.id

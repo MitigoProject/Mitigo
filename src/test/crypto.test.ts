@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   decryptText,
+  decryptTextAsync,
   encryptText,
   hmacSha256Hex,
   isLegacyCiphertext,
@@ -70,5 +71,44 @@ describe("webhook HMAC signing", () => {
     const a = hmacSha256Hex("secret-one", "{}");
     expect(hmacSha256Hex("secret-two", "{}")).not.toBe(a);
     expect(hmacSha256Hex("secret-one", '{"x":1}')).not.toBe(a);
+  });
+});
+
+describe("async decrypt and derived-key reuse", () => {
+  it("decryptTextAsync matches decryptText for v2 and legacy blobs", async () => {
+    const v2 = encryptText("asset-creds-123", PASS);
+    const legacy = legacyEncrypt("legacy-creds-456", PASS);
+    await expect(decryptTextAsync(v2, PASS)).resolves.toBe("asset-creds-123");
+    await expect(decryptTextAsync(legacy, PASS)).resolves.toBe("legacy-creds-456");
+    await expect(decryptTextAsync("", PASS)).resolves.toBe("");
+  });
+
+  it("fails closed on tampering and wrong passphrases", async () => {
+    const blob = encryptText("s3cr3t-value", PASS);
+    const tampered = blob.slice(0, -4) + "AAAA";
+    await expect(decryptTextAsync(tampered, PASS)).rejects.toThrow();
+    await expect(decryptTextAsync(blob, PASS + "x")).rejects.toThrow();
+    await expect(decryptTextAsync("v2.too.few", PASS)).rejects.toThrow();
+  });
+
+  it("reuses the derived key so a repeat decrypt of one blob is not a second scrypt", async () => {
+    // Encrypting derives the key once for the fresh salt; decrypting the same
+    // blob must hit the cache. A second derivation here would cost ~100 ms.
+    const blob = encryptText("cached-value", PASS);
+    const started = performance.now();
+    for (let i = 0; i < 20; i += 1) {
+      expect(decryptText(blob, PASS)).toBe("cached-value");
+    }
+    const elapsed = performance.now() - started;
+    // 20 uncached scrypts (N=32768) would be ~2 s; 20 cache hits are sub-ms.
+    expect(elapsed).toBeLessThan(500);
+  });
+
+  it("keeps distinct salts distinct - two blobs never share a derived key", async () => {
+    const a = encryptText("same-plaintext", PASS);
+    const b = encryptText("same-plaintext", PASS);
+    expect(a.split(".")[1]).not.toBe(b.split(".")[1]);
+    await expect(decryptTextAsync(a, PASS)).resolves.toBe("same-plaintext");
+    await expect(decryptTextAsync(b, PASS)).resolves.toBe("same-plaintext");
   });
 });

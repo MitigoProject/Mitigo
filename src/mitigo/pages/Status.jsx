@@ -29,8 +29,12 @@ export function Status() {
   }
   useEffect(() => {
     load()
-    const t = setInterval(load, 60000)
-    return () => clearInterval(t)
+    // Don't poll for a tab nobody is looking at - resume immediately when it
+    // becomes visible again so the panel is never stale after a switch back.
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load() }, 60000)
+    const onVisible = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVisible) }
   }, [])
   const services = data?.services ? Object.entries(data.services) : []
   const overall = data?.status || (err ? 'unreachable' : 'checking')

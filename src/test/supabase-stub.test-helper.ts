@@ -17,6 +17,7 @@ class Query implements PromiseLike<{ data: any; error: null }> {
   private single = false;
   private maybe = false;
   private limitN: number | null = null;
+  private rangeFrom = 0;
   private orderBy: { col: string; asc: boolean } | null = null;
   private payload: any = null;
   private returning: string | null = null;
@@ -48,8 +49,10 @@ class Query implements PromiseLike<{ data: any; error: null }> {
     return this;
   }
   in(col: string, vals: any[]) {
+    // PostgREST answers `in.(...)` with an empty list with zero rows; a stub that
+    // ignored the list would let the server read every row of the table.
     const set = new Set((vals || []).map(String));
-    this.filters.push((r) => set.has(String(r[col] ?? "")));
+    this.filters.push((r) => set.size > 0 && set.has(String(r[col] ?? "")));
     return this;
   }
   is(col: string, val: any) {
@@ -73,7 +76,9 @@ class Query implements PromiseLike<{ data: any; error: null }> {
     return this;
   }
   range(from: number, to: number) {
-    this.limitN = to - from + 1;
+    // PostgREST-style: an inclusive window slice, not "first N rows".
+    this.rangeFrom = from;
+    this.limitN = Math.max(0, to - from + 1);
     return this;
   }
   single() {
@@ -163,7 +168,7 @@ class Query implements PromiseLike<{ data: any; error: null }> {
         return asc ? av.localeCompare(bv) : bv.localeCompare(av);
       });
     }
-    if (this.limitN !== null) out = out.slice(0, this.limitN);
+    if (this.limitN !== null) out = out.slice(this.rangeFrom, this.rangeFrom + this.limitN);
     return out;
   }
 
