@@ -1423,7 +1423,12 @@ export async function guestRequest(method, url, body = {}) {
       return { ok: true, watch }
     }
     const pShares = seg(/^\/api\/projects\/([^/]+)\/share-links$/)
-    if (pShares && method === 'GET') { need('view', pShares[0], 'No access'); return { ok: true, links: blob.shareLinks.filter(x => x.projectId === pShares[0]) } }
+    if (pShares && method === 'GET') {
+      need('view', pShares[0], 'No access')
+      // Mirror the server: the share-link token is deliberately not listed,
+      // otherwise a read-only member could copy a link and use it externally.
+      return { ok: true, links: blob.shareLinks.filter(x => x.projectId === pShares[0]).map(l => ({ id: l.id, projectId: l.projectId, kind: l.kind, refId: l.refId, createdBy: l.createdBy, expiresAt: l.expiresAt, createdAt: l.createdAt })) }
+    }
     if (pShares && method === 'POST') {
       needAny(['manage_settings', 'manage_assets'], pShares[0], 'Only managers can create share links')
       const token = randFrom(24, 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789-_')

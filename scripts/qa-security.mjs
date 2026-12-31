@@ -256,6 +256,22 @@ await run('GET /api/audit never returns another account audit rows', async () =>
   return 'scoped (' + scoped.slice(0, 40) + ')'
 })
 
+await run('the share-link list does not expose the link token to a visitor', async () => {
+  as(A)
+  const created = await req('POST', `/api/projects/${PA}/share-links`, { kind: 'project' })
+  assert(created.ok, 'Alice could not create a share link')
+  // Bob is not a member: the whole list must be refused.
+  as(B)
+  const denied = await expectFail(() => req('GET', `/api/projects/${PA}/share-links`), 'Bob listed Alice share links')
+  // Even a member must not see the raw token in the list (matches the server).
+  as(A)
+  const list = await req('GET', `/api/projects/${PA}/share-links`)
+  const links = list.links || []
+  assert(links.length > 0, 'Alice sees no share links')
+  assert(links.every(l => !l.token), 'share-link list exposed a raw token')
+  return 'token withheld (' + String(denied).slice(0, 30) + ')'
+})
+
 const failed = results.filter(r => !r.ok)
 console.log(`\n=== SECURITY QA: ${results.length - failed.length}/${results.length} passed, ${failed.length} failed ===`)
 for (const f of failed) console.log('FAIL:', f.name, '->', f.error)
