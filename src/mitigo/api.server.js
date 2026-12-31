@@ -818,8 +818,8 @@ on('POST', '/api/invites/accept', async ({ user, profile, body }) => {
 
   // Who may use the link:
   //   * an invite sent to an email - that same email (proves they own the mailbox)
-  //   * a join link (no email on it) - anyone signed in, when the project manager
-  //     has set the project to "Anyone with the link can join"
+  //   * a join link (no email on it) - anyone signed in, and only while the project
+  //     still allows link joins
   const signedInEmail = String(user.email || '').toLowerCase()
   if (inv.email) {
     if (String(inv.email).toLowerCase() !== signedInEmail)
@@ -830,6 +830,11 @@ on('POST', '/api/invites/accept', async ({ user, profile, body }) => {
       fail(403, `This project is set to ${JOIN_POLICY_LABELS[access.joinPolicy]}. Ask a project manager for an invite or to change the join setting.`)
   }
 
+  // A row may already exist for this account in a non-member state: a rejected
+  // or declined request, or a suspended seat. memberOf() only matches 'active',
+  // so checking that alone would skip the upsert and leave the invite consumed
+  // without granting membership. Upsert whenever the seat is not active, so a
+  // fresh invite always takes effect (it also resets role from the fresh invite).
   if (!(await memberOf(inv.project_id, user.id)))
     await q(T('members').upsert({ id: uid('m'), project_id: inv.project_id, user_id: user.id, role: inv.role, status: 'active' }, { onConflict: 'project_id,user_id' }))
   await q(T('invites').update({ status: 'accepted' }).eq('id', inv.id))
@@ -856,6 +861,15 @@ on('POST', '/api/projects/:pid/join', async ({ user, profile, params: { pid } })
   if (!proj) fail(404, 'Project not found')
   if (await memberOf(pid, user.id)) return { ok: true, status: 'member', projectId: pid }
 
+  // A suspended seat is a manager decision, not a gap in the join policy: the
+  // account must never re-admit itself by hitting this endpoint. Same for an
+  // Owner-role seat that was suspended - promoting straight back would be a
+  // privilege escalation. Suspension is only lifted by a manager via PATCH
+  // /api/members/:id (or a fresh invite).
+  const existing = await one(T('members').select('*').eq('project_id', pid).eq('user_id', user.id)).catch(() => null)
+  if (existing?.status === 'suspended')
+    fail(403, 'Your access to this project was suspended by a manager. Ask a project manager to reactivate your seat.')
+
   if (access.joinPolicy === 'invite')
     fail(403, 'This project is invite only - ask a project manager to send you an invite link.')
 
@@ -867,8 +881,12 @@ on('POST', '/api/projects/:pid/join', async ({ user, profile, params: { pid } })
   }
 
   // request: queue a row a manager approves or rejects; it grants nothing yet.
-  const pendingRow = await one(T('members').select('*').eq('project_id', pid).eq('user_id', user.id))
+  const pendingRow = existing
   if (pendingRow?.status === 'requested') return { ok: true, status: 'requested', projectId: pid }
+  // A rejected request is a manager's answer; do not let the same account flip
+  // it back to requested by calling join again. Only a fresh invite re-opens it.
+  if (pendingRow?.status === 'rejected')
+    fail(403, 'Your earlier request to join was declined - ask a project manager for an invite.')
   if (pendingRow) await q(T('members').update({ status: 'requested', role: 'Developer' }).eq('id', pendingRow.id))
   else await q(T('members').insert({ id: uid('m'), project_id: pid, user_id: user.id, role: 'Developer', status: 'requested' }))
   await notifyMany((await managersOf(pid)).map(userId => ({ userId, text: `${profile.name} asked to join ${proj.name}`, kind: 'invite' })))
@@ -2467,6 +2485,20 @@ on('GET', '/api/state', async ({ user, profile }) => {
 
 
 const loginSeen = new Map()
+// The caller's address, taken from the end of the chain a trusted proxy writes.
+// A client can set any value it likes at the front of x-forwarded-for, so the
+// left-most entry is attacker-controlled and gives a fresh rate-limit bucket per
+// request. Vercel overwrites x-forwarded-for with the connecting address (one
+// entry); behind another proxy the real address is the right-most entry.
+// Unparseable / missing returns '', which the caller treats as one shared bucket.
+const clientIpOf = (request) => {
+  const xff = request.headers.get('x-forwarded-for') || ''
+  const parts = xff.split(',').map(x => x.trim()).filter(Boolean)
+  const candidate = parts.length ? parts[parts.length - 1] : ''
+  if (candidate && /^[0-9a-fA-F:.]{3,45}$/.test(candidate)) return candidate
+  return ''
+}
+
 const rateWindowMs = 60000
 const rateBuckets = new Map()
 const rateHit = (key, limit) => {
@@ -2502,7 +2534,7 @@ export async function handleApi(request) {
     if (!token) authFailed = json({ error: 'Sign in required' }, 401)
     else if (token.startsWith('mtg_')) {
       const key = await one(T('api_keys').select('*').eq('token_hash', sha256(token)))
-      const reqIp = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || ''
+      const reqIp = clientIpOf(request)
       if (key?.expires_at && new Date(key.expires_at).getTime() < Date.now()) authFailed = json({ error: 'API key has expired - create a new one in the project' }, 401)
       else if (key && String(key.allowed_ips || '').trim() && !String(key.allowed_ips).split(/[\s,]+/).filter(Boolean).includes(reqIp)) authFailed = json({ error: 'API key is not allowed from this IP', }, 403)
       else if (!key) authFailed = json({ error: 'Invalid API key' }, 401)
@@ -2534,7 +2566,7 @@ export async function handleApi(request) {
     }
     const profile = keyProfile || (authUser ? await ensureProfile(authUser) : null)
 
-    const ip = request.headers.get('cf-connecting-ip') || (request.headers.get('x-forwarded-for') || '').split(',')[0].trim() || 'unknown'
+    const ip = clientIpOf(request) || 'unknown'
     if (authUser && !keyProject) {
       const lastLogin = loginSeen.get(authUser.id) || 0
       if (Date.now() - lastLogin > 3600000) {
