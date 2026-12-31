@@ -795,7 +795,11 @@ export async function guestRequest(method, url, body = {}) {
       if (access.joinPolicy !== 'link')
         fail('This project is set to ' + (JOIN_POLICY_LABELS[access.joinPolicy] || 'invite only') + '. Ask a project manager for an invite or to change the join setting.')
     }
-    if (!memberOf(inv.projectId, me)) blob.members.push({ id: uid('m'), projectId: inv.projectId, userId: me, role: inv.role, customRole: '', status: 'active', invitedAt: nowISO() })
+    if (!memberOf(inv.projectId, me)) {
+      const row = blob.members.find(m => m.projectId === inv.projectId && m.userId === me)
+      if (row) { row.status = 'active'; row.role = inv.role; row.customRole = '' }
+      else blob.members.push({ id: uid('m'), projectId: inv.projectId, userId: me, role: inv.role, customRole: '', status: 'active', invitedAt: nowISO() })
+    }
     inv.status = 'accepted'
     audit(inv.projectId, 'Joined with an invite link', `${meName()} as ${inv.role}`)
     saveBlob(blob)
@@ -819,6 +823,10 @@ export async function guestRequest(method, url, body = {}) {
       const access = accessOf(rulesOf(pid))
       if (access.joinPolicy === 'invite') fail('This project is invite only - ask a project manager to send you an invite link.')
       const existing = blob.members.find(m => m.projectId === pid && m.userId === me)
+      // A suspended seat is a manager decision: never let the account re-admit
+      // itself by calling join (mirrors the server route).
+      if (existing?.status === 'suspended')
+        fail('Your access to this project was suspended by a manager. Ask a project manager to reactivate your seat.')
       if (access.joinPolicy === 'link') {
         if (existing) { existing.status = 'active'; existing.role = existing.role || 'Developer' }
         else blob.members.push({ id: uid('m'), projectId: pid, userId: me, role: 'Developer', customRole: '', status: 'active', invitedAt: nowISO() })
@@ -827,6 +835,10 @@ export async function guestRequest(method, url, body = {}) {
         return { ok: true, status: 'member', projectId: pid }
       }
       if (existing?.status === 'requested') return { ok: true, status: 'requested', projectId: pid }
+      // A rejected request is the manager's answer: the same account may not
+      // flip it back to requested on its own.
+      if (existing?.status === 'rejected')
+        fail('Your earlier request to join was declined - ask a project manager for an invite.')
       if (existing) { existing.status = 'requested'; existing.role = 'Developer' }
       else blob.members.push({ id: uid('m'), projectId: pid, userId: me, role: 'Developer', customRole: '', status: 'requested', invitedAt: nowISO() })
       audit(pid, 'Requested to join', 'Members')
