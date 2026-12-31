@@ -124,16 +124,22 @@ export function decryptText(blob, passphrase) {
     const parts = blob.split('.')
     if (parts.length !== 5) throw new Error('Malformed v2 ciphertext')
     const [, saltB64, ivB64, tagB64, ctB64] = parts
-    return openGcm(deriveKeyV2(passphrase, Buffer.from(saltB64, 'base64')), ivB64, tagB64, ctB64)
+    const salt = Buffer.from(saltB64, 'base64')
+    const d = crypto.createDecipheriv('aes-256-gcm', deriveKeyV2(passphrase, salt), Buffer.from(ivB64, 'base64'))
+    d.setAuthTag(Buffer.from(tagB64, 'base64'))
+    return Buffer.concat([d.update(Buffer.from(ctB64, 'base64')), d.final()]).toString('utf8')
   }
   const [ivB64, tagB64, ctB64] = blob.split('.')
-  return openGcm(legacyKey(passphrase), ivB64 || '', tagB64 || '', ctB64 || '')
+  const d = crypto.createDecipheriv('aes-256-gcm', legacyKey(passphrase), Buffer.from(ivB64 || '', 'base64'))
+  d.setAuthTag(Buffer.from(tagB64 || '', 'base64'))
+  return Buffer.concat([d.update(Buffer.from(ctB64 || '', 'base64')), d.final()]).toString('utf8')
 }
 
 /**
  * Same contract as decryptText, but awaits the scrypt derivation instead of
  * blocking the event loop. Use this on request paths that may touch many
- * encrypted values in one response.
+ * encrypted values in one response. Legacy (pre-v2) blobs use the SHA-256 key,
+ * which is a single fast hash, so they stay synchronous.
  */
 export async function decryptTextAsync(blob, passphrase) {
   if (!blob) return ''
@@ -144,8 +150,7 @@ export async function decryptTextAsync(blob, passphrase) {
     const key = await deriveKeyV2Async(passphrase, Buffer.from(saltB64, 'base64'))
     return openGcm(key, ivB64, tagB64, ctB64)
   }
-  const [ivB64, tagB64, ctB64] = blob.split('.')
-  return openGcm(legacyKey(passphrase), ivB64 || '', tagB64 || '', ctB64 || '')
+  return decryptText(blob, passphrase)
 }
 
 export function hmacSha256Hex(secret, message) {
