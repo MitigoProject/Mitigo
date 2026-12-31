@@ -78,6 +78,33 @@ function b2Origin(): string {
   }
 }
 
+// The Tigris origin the browser uploads to when MITIGO_STORAGE_DRIVER=tigris.
+// Tigris rejects path-style URLs, so the bucket is a subdomain of the endpoint:
+// https://<bucket>.t3.storage.dev. Empty unless the driver is active and the
+// bucket name is usable in a hostname (no dots), so the policy is unchanged
+// for every other deployment.
+function tigrisOrigin(): string {
+  const driver = String(
+    (typeof process !== "undefined" && process.env["MITIGO_STORAGE_DRIVER"]) || "",
+  )
+    .trim()
+    .toLowerCase();
+  if (driver !== "tigris") return "";
+  const bucket = String(
+    (typeof process !== "undefined" && process.env["TIGRIS_BUCKET"]) || "",
+  ).trim();
+  if (!bucket || bucket.includes(".")) return "";
+  const raw = String(
+    (typeof process !== "undefined" && process.env["TIGRIS_ENDPOINT"]) || "https://t3.storage.dev",
+  ).trim();
+  try {
+    const host = raw ? new URL(raw).host : "";
+    return host ? `https://${bucket}.${host}` : "";
+  } catch {
+    return "";
+  }
+}
+
 // Baseline response hardening: stop MIME sniffing, trim referrer leakage, deny
 // browser features the app never uses, and let OAuth popups keep their opener.
 //
@@ -105,7 +132,8 @@ function withSecurityHeaders(response: Response, pathname = ""): Response {
     const sb = supabaseOrigin();
     const sbWs = sb ? sb.replace(/^https:/, "wss:") : "";
     const b2 = b2Origin();
-    const connect = ["'self'", sb, sbWs, b2].filter(Boolean).join(" ");
+    const tigris = tigrisOrigin();
+    const connect = ["'self'", sb, sbWs, b2, tigris].filter(Boolean).join(" ");
     const img = ["'self'", "data:", "blob:", sb].filter(Boolean).join(" ");
     const media = ["'self'", "blob:"].join(" ");
     headers.set(

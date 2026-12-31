@@ -19,7 +19,10 @@ const CSP_HEADER =
   "default-src 'self'; base-uri 'self'; form-action 'self'; object-src 'none'; frame-ancestors 'self'; " +
   "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; " +
   "img-src 'self' data: blob: https://*.supabase.co; media-src 'self' blob:; font-src 'self' data:; " +
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co";
+  // Object-storage uploads go straight from the browser: B2 under its endpoint
+  // origin and Tigris under the virtual-hosted bucket. The runtime policy in
+  // src/server.ts narrows these to the exact origins that are configured.
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.backblazeb2.com https://*.t3.storage.dev";
 
 export default defineConfig({
   plugins: [

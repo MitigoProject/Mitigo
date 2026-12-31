@@ -33,18 +33,32 @@ here as manual steps.
      first (Dashboard → Authentication → Sign In / Providers).
    - **Storage limits** (`MITIGO_STORAGE_PROJECT_MB`, `MITIGO_STORAGE_OWNER_MB`,
      `MITIGO_STORAGE_TOTAL_MB`): optional overrides of the server ceilings,
-     default 50 MB per project / 100 MB per owner / 900 MB per deployment.
+     default 50 MB per project / 100 MB per owner / 900 MB per deployment
+     (5120 MB with the Tigris driver, 9000 MB with Backblaze B2).
      They are enforced by the API and cannot be raised from project settings;
      nothing is deleted for being over a ceiling.
-   - **Backblaze B2 attachments** (optional): set `MITIGO_STORAGE_DRIVER=b2`
-     together with `B2_KEY_ID`, `B2_APP_KEY`, `B2_BUCKET`, `B2_ENDPOINT` and
-     `B2_REGION`, using a bucket-scoped application key (never a master key).
-     Only new uploads go to B2; attachments already in Supabase Storage stay
-     readable where they are. Before switching the driver on, add a bucket
-     CORS rule allowing `s3_put,s3_get,s3_head,s3_delete` from the app origin
-     (the exact `b2 bucket update --cors-rules ...` command is in the pull
-     request that added this), and confirm one test upload works.
-     Restart the dev server after any env change.
+   - **Attachment storage** (Supabase holds the database and user data only;
+     attachment bytes belong in object storage). Pick one driver:
+     - **Tigris** (recommended, 5 GB free, no egress charge):
+       `MITIGO_STORAGE_DRIVER=tigris` plus `TIGRIS_ACCESS_KEY_ID`,
+       `TIGRIS_SECRET_ACCESS_KEY`, `TIGRIS_BUCKET` and (optionally)
+       `TIGRIS_ENDPOINT`, which defaults to `https://t3.storage.dev`. The
+       region is always `auto`. Tigris rejects path-style URLs, so the bucket
+       is addressed as `https://<bucket>.t3.storage.dev` and the bucket name
+       must not contain a dot. Keys start with `tid_` / `tsec_` and stay
+       server-only.
+     - **Backblaze B2**: `MITIGO_STORAGE_DRIVER=b2` together with `B2_KEY_ID`,
+       `B2_APP_KEY`, `B2_BUCKET`, `B2_ENDPOINT` and `B2_REGION`, using a
+       bucket-scoped application key (never a master key).
+     A driver only activates when all of its settings are present; until then
+     uploads keep using the legacy Supabase Storage bucket, and
+     `/api/public/health` names the missing settings. Only new uploads go to
+     the object store; attachments already in Supabase Storage stay readable
+     where they are. Before switching on, add a bucket CORS rule allowing
+     `s3_put,s3_get,s3_head,s3_delete` from the app origin (the exact
+     `b2 bucket update --cors-rules ...` command is in the pull request that
+     added the B2 driver), and confirm one test upload works. Restart the dev
+     server after any env change.
 3. **Supabase Auth** (Dashboard → Authentication):
    - Site URL = `http://localhost:5173`; redirect URLs include
      `http://localhost:5173/auth/callback` and `http://localhost:5173/invite/*`.

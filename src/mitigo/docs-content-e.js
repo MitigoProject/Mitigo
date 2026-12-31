@@ -314,7 +314,16 @@ The page is a thin view over a public JSON endpoint:
 curl https://YOUR-MITIGO-HOST/api/public/health
 \`\`\`
 
-The response carries an overall status (operational or degraded), per-service ok flags with timings and uptime, and a probe timestamp. Alert on degraded or unreachable - and keep the raw responses, they double as incident evidence.
+The response carries an overall status (operational or degraded), per-service ok flags with timings and uptime, a \`dependenciesUp\` flag for the services the app itself needs, and a probe timestamp. Alert on degraded or unreachable - and keep the raw responses, they double as incident evidence.
+
+## How the checks behave
+
+- Every probe has its own deadline, so a slow third party (OSV, NVD) cannot hold the response
+- A failed probe marks only that service; the endpoint still answers 200 with JSON and the last known state
+- A missing server setting is reported as \`misconfigured\` with the variable names, never a 500
+- Concurrent checks share one run, so a burst of monitors costs one probe
+
+Point an external uptime monitor (a free 5-minute HTTP check) at \`/api/public/health\` and alert on anything other than a 200 with \`status: operational\`. On hosts whose own scheduler cannot run more often than once a day, the external monitor is the keep-alive that matters.
 `,
       },
       {
@@ -444,7 +453,7 @@ Uploads refuse when they cross project limits (defaults: 25 MB each, 10 per find
 - “This project has N MB of storage and X MB is left” - delete old attachments or raise the storage quota in Project settings
 - “Storage limit: one project can hold ...” - the operator ceiling of 50 MB per project (server setting, a project manager cannot raise it); delete a file, or share a link instead (below)
 - “Storage limit: one owner can hold ...” - the operator ceiling of 100 MB across every project the account created
-- “Storage limit: this deployment can hold ...” - the operator ceiling of 900 MB for the whole install (9000 MB with Backblaze storage)
+- “Storage limit: this deployment can hold ...” - the operator ceiling of 900 MB for the whole install (5120 MB with Tigris storage, 9000 MB with Backblaze storage)
 - “Max N files per report” - remove old files (uploader or managers can delete) or consolidate evidence into fewer, better files
 
 A storage limit never deletes anything: files already stored stay downloadable, and only the new upload is refused until a file is deleted.

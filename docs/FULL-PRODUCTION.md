@@ -244,9 +244,19 @@ Then the guest check:
 
 - **Health:** `GET /api/public/health` is the health endpoint. It reports each
   service plus `misconfigured`/`missing` when a required env var is absent.
+  Each probe has its own deadline and its own error path, so a slow third
+  party or a missing env var returns a 200 with `status: degraded` instead of
+  a 500; concurrent probes share one run. `dependenciesUp` covers the services
+  the app itself needs (the database).
 - **Uptime:** the scheduled keep-awake and refresh workflows were removed with
-  the public-hosting targets; the local server needs no keep-alive. Check
-  `/api/public/health` whenever something looks wrong.
+  the public-hosting targets; the local server needs no keep-alive. Point an
+  external uptime monitor at `/api/public/health` and alert on any status that
+  is not a 200 with `status: operational`. On Vercel Hobby the built-in cron
+  can run at most once a day, so a 5-minute external HTTP check is the check
+  that actually catches an outage.
+- **Attachment storage:** Supabase is the database and the user directory.
+  Attachment bytes go to Tigris (`MITIGO_STORAGE_DRIVER=tigris`, 5 GB free) or
+  Backblaze B2 (`MITIGO_STORAGE_DRIVER=b2`). See `docs/GOLIVE.md` section 2.
 - **Rate limits** (per IP / per account, from `RATE_POLICY`): gate 600, pubx
   60, pub 300, invite 10, join 30, write 120, state 120, cve 120, health 30,
   test 20 per minute. They protect CPU and the Supabase bill; the Explore page

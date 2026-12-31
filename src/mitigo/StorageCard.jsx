@@ -14,7 +14,7 @@ export const fmtBytes = (n) => {
 const CLOUD_PROVIDERS = [
   {
     id: "s3",
-    name: "S3 bucket (AWS, Cloudflare R2, Backblaze B2)",
+    name: "S3 bucket (AWS, Cloudflare R2, Backblaze B2, Tigris)",
     hint: "Create a bucket and an access key, then paste the endpoint, bucket name, region and keys.",
   },
   {

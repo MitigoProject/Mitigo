@@ -416,7 +416,19 @@ Three ceilings come from the server environment, not from any project setting, s
 | \`MITIGO_STORAGE_OWNER_MB\` | 100 | One account, across all the projects it created |
 | \`MITIGO_STORAGE_TOTAL_MB\` | 900 | The whole deployment |
 
-With the Backblaze B2 driver on, the default total becomes 9000 MB and the other two defaults stay as they are. Zero or unreadable values fall back to the defaults.
+With the Tigris driver on, the default total becomes 5120 MB (its 5 GB free tier). With the Backblaze B2 driver on it becomes 9000 MB. The other two defaults stay as they are, and zero or unreadable values fall back to the defaults.
+
+## Where attachment bytes live
+
+Supabase holds the database and the user data (auth, profiles) only. Attachment bytes live in object storage, chosen with \`MITIGO_STORAGE_DRIVER\`:
+
+| Value | Store | Default total |
+| --- | --- | --- |
+| \`tigris\` | Tigris, S3-compatible (\`TIGRIS_ACCESS_KEY_ID\`, \`TIGRIS_SECRET_ACCESS_KEY\`, \`TIGRIS_BUCKET\`) | 5120 MB |
+| \`b2\` | Backblaze B2 (\`B2_KEY_ID\`, \`B2_APP_KEY\`, \`B2_BUCKET\`, \`B2_ENDPOINT\`, \`B2_REGION\`) | 9000 MB |
+| unset | legacy Supabase Storage bucket | 900 MB |
+
+A driver only activates when every setting it needs is present; until then uploads keep using the legacy bucket, and \`/api/public/health\` names the missing settings. Tigris rejects path-style URLs, so the bucket is addressed as a subdomain (\`https://<bucket>.t3.storage.dev\`) and its name must not contain a dot. Every upload goes straight from the browser with a presigned URL, and the bucket needs a CORS rule allowing PUT/GET/HEAD/DELETE from your origin.
 
 A ceiling only refuses a **new** upload: files already stored are never deleted for being over it and stay downloadable. The project quota is still checked as well - whichever is tighter wins.
 
@@ -428,7 +440,7 @@ On any report, **Proof-of-concept file links** takes Google Drive or OneDrive li
 
 Under the same card, **Set up cloud storage** opens the destination form. Pick a provider, fill the fields and run **Test connection** before relying on it.
 
-### S3-compatible (AWS, Cloudflare R2, Backblaze B2, MinIO)
+### S3-compatible (AWS, Cloudflare R2, Backblaze B2, Tigris, MinIO)
 
 1. Create a bucket (private) and an access key scoped to it
 2. Endpoint: blank for AWS, or the provider's URL (for example \`https://<account>.r2.cloudflarestorage.com\`)
@@ -531,7 +543,7 @@ Settings → **Backup destinations** sends a complete JSON backup of everything 
 ## Destination types
 
 - **HTTPS endpoint** - any server that accepts a PUT (your VPS, a tiny script, n8n, a serverless webhook)
-- **S3-compatible** - AWS S3, MinIO on your VPS, Cloudflare R2, Backblaze B2 (SigV4-signed PUT)
+- **S3-compatible** - AWS S3, MinIO on your VPS, Cloudflare R2, Backblaze B2, Tigris (SigV4-signed PUT)
 - **WebDAV** - Nextcloud, rclone serve, Apache/Nginx WebDAV on a VPS
 
 ## What a backup contains
@@ -577,7 +589,7 @@ Mitigo sends header \`X-Mitigo-Backup: 1\`. Filenames are \`mitigo-backup-<times
         slug: "backup-s3",
         title: "S3-compatible backups",
         body: `
-Works with AWS S3, MinIO (great on a VPS), Cloudflare R2 and Backblaze B2.
+Works with AWS S3, MinIO (great on a VPS), Cloudflare R2, Backblaze B2 and Tigris.
 
 ## Configure
 
