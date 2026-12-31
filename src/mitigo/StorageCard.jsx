@@ -80,7 +80,7 @@ export function StorageCard() {
       <div style={{ display: 'grid', gap: 10 }}>
         {projects.map(p => (
           <ProjectFolder key={p.id} p={p} entry={storage.byProject?.[p.id]} reports={ctx.reportsIn(p.id)}
-            canEdit={ctx.can('edit_rules', p.id)} onEdit={() => ctx.nav('settings/' + p.id)} />
+            canEdit={ctx.can('edit_rules', p.id)} onEdit={() => ctx.nav('project-settings/' + p.id)} />
         ))}
       </div>
       <hr className="sep" />
