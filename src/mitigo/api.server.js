@@ -730,7 +730,11 @@ on('POST', '/api/me/digest/test', async ({ user, profile }) => {
 })
 
 on('GET', '/api/projects/:pid/evidence-zip', async ({ user, params: { pid } }) => {
-  await need('view', pid, user.id, 'No access')
+  // The evidence manifest is an export artefact: the Export page shows it only
+  // to a role with the export permission, so the endpoint must enforce the
+  // same thing. Requiring just 'view' let a read-only Viewer pull the full
+  // list of findings and evidence file names.
+  await need('export', pid, user.id, 'Your role cannot export evidence')
   const reports = await q(T('reports').select('*').eq('project_id', pid).is('deleted_at', null)).catch(() => q(T('reports').select('*').eq('project_id', pid)))
   const files = await q(T('files').select('*').eq('project_id', pid)).catch(() => [])
   const manifest = (reports || []).map(r => ({ ref: r.ref_id, title: r.title, severity: r.severity, status: r.status, files: (files || []).filter(f => f.report_id === r.id).map(f => f.name) }))

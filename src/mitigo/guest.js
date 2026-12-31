@@ -1475,7 +1475,7 @@ export async function guestRequest(method, url, body = {}) {
     if (method === 'POST' && pDigestSend) return { ok: true, mail: { skipped: true, reason: 'Guest mode has no mailer configured' } }
     const pEvidence = seg(/^\/api\/projects\/([^/]+)\/evidence-zip$/)
     if (method === 'GET' && pEvidence) {
-      need('view', pEvidence[0], 'No access')
+      need('export', pEvidence[0], 'Your role cannot export evidence')
       const reports = blob.reports.filter(r => r.projectId === pEvidence[0] && !r.deletedAt)
       return { ok: true, manifest: reports.map(r => ({ ref: r.refId, title: r.title, severity: r.severity, status: r.status, files: (r.files || []).map(f => f.name) })), note: 'Evidence manifest (guest).' }
     }
