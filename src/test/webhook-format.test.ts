@@ -30,7 +30,12 @@ describe("webhook payload formats", () => {
   });
 
   it("slack payload has text and blocks", () => {
-    const p = buildWebhookPayload("slack", "closure", { refId: "MTG-0007", severity: "High" }, meta);
+    const p = buildWebhookPayload(
+      "slack",
+      "closure",
+      { refId: "MTG-0007", severity: "High" },
+      meta,
+    );
     expect(p.text).toContain("MTG-0007");
     expect(p.text).toContain("High");
     expect(p.blocks[0].type).toBe("section");
@@ -38,7 +43,12 @@ describe("webhook payload formats", () => {
   });
 
   it("teams payload is a MessageCard with the summary", () => {
-    const p = buildWebhookPayload("teams", "sla breach", { findings: [{ refId: "MTG-0002" }] }, meta);
+    const p = buildWebhookPayload(
+      "teams",
+      "sla breach",
+      { findings: [{ refId: "MTG-0002" }] },
+      meta,
+    );
     expect(p["@type"]).toBe("MessageCard");
     expect(p.summary).toContain("sla breach");
     expect(p.sections[0].text).toContain("sla breach");
@@ -52,7 +62,11 @@ describe("webhook payload formats", () => {
   });
 
   it("summary includes ref, severity and message without leaking huge bodies", () => {
-    const s = webhookSummary("comment", { refId: "MTG-0003", severity: "Low", message: "x".repeat(500) });
+    const s = webhookSummary("comment", {
+      refId: "MTG-0003",
+      severity: "Low",
+      message: "x".repeat(500),
+    });
     expect(s).toContain("MTG-0003 (Low)");
     expect(s.length).toBeLessThan(260);
   });

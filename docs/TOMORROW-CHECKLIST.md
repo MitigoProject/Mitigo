@@ -20,10 +20,7 @@ These block everything else. Do them in order and tick each one.
       log and fix it before anything else. (Last known state at hand-off:
       `BUILDING`.)
 - [ ] **Health check on the live URL.** Open
-      `https://mitigo-seven.vercel.app/api/health`.
-      - `ok: true`
-      - `storage.driver` is `supabase` until B2 is switched on
-      - no `misconfigured` block
+      `https://mitigo-seven.vercel.app/api/health`. - `ok: true` - `storage.driver` is `supabase` until B2 is switched on - no `misconfigured` block
       If `storage.wanted: "b2"` appears with `missing`, one of the five B2
       variables is empty in Vercel.
 - [ ] **Backblaze bucket CORS rule is set.** Run this once with the b2 CLI
@@ -31,8 +28,8 @@ These block everything else. Do them in order and tick each one.
       slash):
 
       ```
-      b2 bucket update --cors-rules '[{"corsRuleName":"mitigo-browser-upload","allowedOrigins":["https://mitigo-seven.vercel.app","http://localhost:5173"],"allowedOperations":["s3_put","s3_get","s3_head","s3_delete"],"allowedHeaders":["*"],"exposeHeaders":["etag"],"maxAgeSeconds":3600}]' mitigo-attachments allPrivate
-      ```
+          b2 bucket update --cors-rules '[{"corsRuleName":"mitigo-browser-upload","allowedOrigins":["https://mitigo-seven.vercel.app","http://localhost:5173"],"allowedOperations":["s3_put","s3_get","s3_head","s3_delete"],"allowedHeaders":["*"],"exposeHeaders":["etag"],"maxAgeSeconds":3600}]' mitigo-attachments allPrivate
+          ```
 
 - [ ] **Upload proof, driver off.** With `MITIGO_STORAGE_DRIVER` unset, upload
       one file over 2 MB (the direct-upload path) and one small file (the

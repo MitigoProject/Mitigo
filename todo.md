@@ -17,56 +17,56 @@ Legend: **[x] = done in code and verified** (tests/builds/smoke). **[ ] = still 
 Do this in your own Supabase project (supabase.com dashboard):
 
 - [ ] **Project Settings > API**: copy Project URL, `anon`/publishable key,
-  project ref, and `service_role` key into your server `.env` (root
-  `.env.example` documents every variable). Service-role key is a secret -
-  server only, never in browser code or git.
+      project ref, and `service_role` key into your server `.env` (root
+      `.env.example` documents every variable). Service-role key is a secret -
+      server only, never in browser code or git.
 - [ ] **Authentication > URL Configuration**:
   - Site URL = `http://localhost:5173`
   - Redirect URLs: add `http://localhost:5173/auth/callback` and
     `http://localhost:5173/invite/*`.
 - [ ] **Authentication > Providers > Email**: decide confirm-email on/off;
-  turn **off** public sign-ups if this is a private team instance.
+      turn **off** public sign-ups if this is a private team instance.
 - [ ] **Custom SMTP** (strongly recommended): Supabase > Project Settings >
-  Auth > SMTP, using Resend/Postmark or a mailbox you control, so OTP and
-  invite emails land in inboxes instead of the built-in 2-per-hour limit.
+      Auth > SMTP, using Resend/Postmark or a mailbox you control, so OTP and
+      invite emails land in inboxes instead of the built-in 2-per-hour limit.
 - [ ] **Google sign-in**: Google Cloud Console > APIs & Services >
-  Credentials > OAuth client (Web). Authorized redirect URI:
-  `https://<PROJECT_REF>.supabase.co/auth/v1/callback`. Paste the client ID
-  + secret into Supabase > Authentication > Providers > Google.
+      Credentials > OAuth client (Web). Authorized redirect URI:
+      `https://<PROJECT_REF>.supabase.co/auth/v1/callback`. Paste the client ID
+  - secret into Supabase > Authentication > Providers > Google.
 - [ ] **Microsoft/Azure sign-in**: Entra ID (Azure) > App registrations >
-  New registration. Redirect URI (platform: Web):
-  `https://<PROJECT_REF>.supabase.co/auth/v1/callback`. Copy client ID +
-  secret into Supabase > Authentication > Providers > Azure.
+      New registration. Redirect URI (platform: Web):
+      `https://<PROJECT_REF>.supabase.co/auth/v1/callback`. Copy client ID +
+      secret into Supabase > Authentication > Providers > Azure.
 - [x] Terms/Privacy pages in the app are already linked from the footer -
-  optionally have a lawyer glance at them before public launch (the glance is the only remaining step).
+      optionally have a lawyer glance at them before public launch (the glance is the only remaining step).
 
 ## 2. Server / environment configuration
 
 - [ ] `cp .env.example .env` and fill in **your own** values; confirm
-  `VITE_SUPABASE_*` (build time) and `SUPABASE_*` (runtime) point at the
-  same project. Never commit `.env` (it is gitignored now - verify with
-  `git status` that it never appears).
+      `VITE_SUPABASE_*` (build time) and `SUPABASE_*` (runtime) point at the
+      same project. Never commit `.env` (it is gitignored now - verify with
+      `git status` that it never appears).
 - [ ] Set `MITIGO_ENCRYPTION_KEY` (`openssl rand -hex 32`) in the server
-  environment - the API refuses to boot without it, and losing it later
-  makes encrypted asset credential notes unreadable. Back it up offline.
+      environment - the API refuses to boot without it, and losing it later
+      makes encrypted asset credential notes unreadable. Back it up offline.
 - [x] `.env` is untracked from git and gitignored (verified 2026-12-30, PR #13):
-  `git status` will never list your real env files, only `.env.example` templates.
+      `git status` will never list your real env files, only `.env.example` templates.
 - [ ] Run it: `npm install && npm run dev` (http://localhost:5173). Remember
-  `VITE_*` changes need a dev-server restart or a rebuild, `SUPABASE_*`
-  changes need only a restart.
+      `VITE_*` changes need a dev-server restart or a rebuild, `SUPABASE_*`
+      changes need only a restart.
 - [ ] Update flow: `git pull && npm install`. There is no deploy step; the app
-  runs from this checkout.
+      runs from this checkout.
 
 ## 3. GitHub configuration
 
 - [x] Repo is public-ready: `SECURITY.md`, this `todo.md`, templates only in
-  `.env.example` files, no hardcoded keys (done 2026-12-30, PR #13).
+      `.env.example` files, no hardcoded keys (done 2026-12-30, PR #13).
 - [ ] **Rotate** the Supabase publishable key if you want (an old `.env` with
-  a real publishable key + URL was tracked in git history until 2026-12-30;
-  publishable keys are public by design, so this is optional insurance -
-  only you can do it, in the Supabase dashboard).
+      a real publishable key + URL was tracked in git history until 2026-12-30;
+      publishable keys are public by design, so this is optional insurance -
+      only you can do it, in the Supabase dashboard).
 - [ ] Optional: branch protection on `main` (require PR + checks), Dependabot
-  for dependency updates.
+      for dependency updates.
 
 ## 4. Verification (do every box, in order)
 
@@ -77,35 +77,35 @@ Do this in your own Supabase project (supabase.com dashboard):
 
 - [ ] Visit `http://localhost:5173` - the app boots, no console errors.
 - [ ] Create account with email OTP (mail arrives from your domain, check
-  inbox **and** spam folder once).
+      inbox **and** spam folder once).
 - [ ] Sign in with Google (and Microsoft if configured) - lands on
-  onboarding, not a redirect loop.
+      onboarding, not a redirect loop.
 - [ ] Create a project, invite a teammate, accept the invite end-to-end.
 - [ ] File a test finding, run CVSS + CVE lookup, add a comment + file.
 - [ ] Settings: create an API key, call the API with curl (`/api/state`
-  should reject the key; project endpoints should work).
+      should reject the key; project endpoints should work).
 - [ ] Set up one backup destination and Run it; confirm the payload lands
-  in your storage.
+      in your storage.
 - [ ] Set up one webhook and Test it at a request bin.
 - [x] Profile page: confirm your User ID shows masked (`••••••••1234`) and
-  only reveals on **View**; Developer settings copy button works.
-  (Shipped in Developer settings, PR #13 - masked by default, View/Hide toggle.) Verify once on your live instance.
+      only reveals on **View**; Developer settings copy button works.
+      (Shipped in Developer settings, PR #13 - masked by default, View/Hide toggle.) Verify once on your live instance.
 - [ ] Mobile viewport pass on the main app (nav wraps, search visible).
 
 ## 5. Ongoing maintenance
 
 - [ ] Database backups on your own schedule (Supabase free tier: export
-  regularly; Mitigo's built-in destinations help but are not a substitute).
+      regularly; Mitigo's built-in destinations help but are not a substitute).
 - [ ] Monthly: `npm outdated`, pull `main`, `npm install`.
 - [ ] Rotate any credential that was ever pasted into a chat, screenshot,
-  issue, or commit. Service-role key + OAuth secrets especially.
+      issue, or commit. Service-role key + OAuth secrets especially.
 - [x] Encryption hardened in code (2026-12-30, PR #15): field encryption now
-  uses scrypt-derived AES-256-GCM (v2 versioned ciphertexts; pre-v2 rows
-  remain readable with the same key), the server warns at boot if
-  `MITIGO_ENCRYPTION_KEY` is under 32 characters, encrypted-backup payloads
-  use stronger scrypt parameters stored in the file envelope, and the site
-  sends HSTS. Your only job: make sure the key itself is long
-  (`openssl rand -hex 32`) and backed up - see `.env.example` rotation steps.
+      uses scrypt-derived AES-256-GCM (v2 versioned ciphertexts; pre-v2 rows
+      remain readable with the same key), the server warns at boot if
+      `MITIGO_ENCRYPTION_KEY` is under 32 characters, encrypted-backup payloads
+      use stronger scrypt parameters stored in the file envelope, and the site
+      sends HSTS. Your only job: make sure the key itself is long
+      (`openssl rand -hex 32`) and backed up - see `.env.example` rotation steps.
 
 ---
 
@@ -118,75 +118,75 @@ live-service testing that cannot happen inside this repo.
 ### Authentication and accounts
 
 - [ ] Passkeys/WebAuthn and TOTP two-factor authentication
-  *(needs your Supabase project settings + live-device testing)*
+      _(needs your Supabase project settings + live-device testing)_
 - [ ] SAML / OIDC enterprise SSO; auto-join by verified email domain
-  *(needs IdP configuration on your side)*
-- [x] Magic-link as an alternative to OTP codes *(shipped: "Email me a
-  sign-in link instead" on the login page, PR #14)*
+      _(needs IdP configuration on your side)_
+- [x] Magic-link as an alternative to OTP codes _(shipped: "Email me a
+      sign-in link instead" on the login page, PR #14)_
 - [ ] Active-session list with revoke
-  *(Supabase admin session listing is limited; needs a sessions table design.
-  API-key last-used timestamps shipped PR #15 as the integrations-side audit.)*
+      _(Supabase admin session listing is limited; needs a sessions table design.
+      API-key last-used timestamps shipped PR #15 as the integrations-side audit.)_
 
 ### Integrations
 
 - [ ] Two-way sync with Jira, Linear, GitHub Issues, GitLab issues
-  *(needs OAuth apps registered by you)*
+      _(needs OAuth apps registered by you)_
 - [x] Slack / Microsoft Teams / Discord notification destinations
-  *(shipped: webhook payload formats for Slack, Teams and Discord inbound
-  webhooks, PR #14 - no extra configuration, just paste the channel URL)*
+      _(shipped: webhook payload formats for Slack, Teams and Discord inbound
+      webhooks, PR #14 - no extra configuration, just paste the channel URL)_
 - [x] Import from HackerOne, Bugcrowd, and generic CSV/SARIF (scanner output)
-  *(shipped: Reports -> Import findings accepts SARIF (.sarif/.json) and
-  CSV exports, creates drafts, PR #14)*
+      _(shipped: Reports -> Import findings accepts SARIF (.sarif/.json) and
+      CSV exports, creates drafts, PR #14)_
 - [ ] Scheduled scan connectors (nuclei, ZAP) that file findings automatically
-  *(manual SARIF import shipped above; scheduled runs need a runner/VPS cron)*
+      _(manual SARIF import shipped above; scheduled runs need a runner/VPS cron)_
 
 ### Reporting and workflow
 
 - [x] Branded PDF report export (pentest-deliverable style)
-  *(PDF export already shipped via pdfmake. Per-organisation logo/branding
-  inside the PDF is still future polish.)*
+      _(PDF export already shipped via pdfmake. Per-organisation logo/branding
+      inside the PDF is still future polish.)_
 - [ ] Scheduled digest emails (daily/weekly per project)
-  *(needs your SMTP (section 1) plus a cron runner)*
+      _(needs your SMTP (section 1) plus a cron runner)_
 - [x] SLA timers with breach escalation and owner notifications
-  *(already shipped earlier: per-severity SLA rules, business-days mode,
-  warnings/escalation, `sla breach` webhooks, SLA badges + health % in UI)*
+      _(already shipped earlier: per-severity SLA rules, business-days mode,
+      warnings/escalation, `sla breach` webhooks, SLA badges + health % in UI)_
 - [x] Auto-assign and triage rules engine (severity/asset-based routing)
-  *(auto-assign on create already shipped in earlier rounds)*
+      _(auto-assign on create already shipped in earlier rounds)_
 - [x] Custom fields per project; finding templates library
-  *(already shipped earlier: rules-driven custom fields + templates)*
+      _(already shipped earlier: rules-driven custom fields + templates)_
 - [x] Report watchers (follow a finding without being assignee/reporter)
-  *(shipped PR #15: Watch toggle on the report page; watchers get comment +
-  status notifications respecting their notification/kind preferences)*
+      _(shipped PR #15: Watch toggle on the report page; watchers get comment +
+      status notifications respecting their notification/kind preferences)_
 - [x] Bulk triage actions (assign / set severity for many findings at once)
-  *(shipped PR #15: selection checkboxes + bulk bar on the Reports page)*
+      _(shipped PR #15: selection checkboxes + bulk bar on the Reports page)_
 - [x] "Assigned to me" / "Reported by me" queue filters + workload-by-assignee card
-  *(shipped PR #15: assignee filter on Reports; severity-weighted workload
-  bars on the project Overview for PMs)*
+      _(shipped PR #15: assignee filter on Reports; severity-weighted workload
+      bars on the project Overview for PMs)_
 
 ### Intelligence
 
 - [x] EPSS probability and richer KEV due-date enrichment on CVE cards
-  *(EPSS shipped PR #14: probability + percentile next to KEV/CVSS; KEV
-  due dates already shown)*
+      _(EPSS shipped PR #14: probability + percentile next to KEV/CVSS; KEV
+      due dates already shown)_
 - [ ] AI-assisted summary, duplicate detection, and fix suggestions
-  *(needs an AI provider key configured by you)*
+      _(needs an AI provider key configured by you)_
 - [ ] Asset discovery helpers (subdomain enumeration surface in Assets)
 
 ### Platform
 
 - [x] PWA installable/offline draft mode
-  *(installable manifest shipped PR #14 (`/manifest.webmanifest`, theme
-  color, standalone display). Offline drafting + service-worker cache are
-  still future work - deliberately not shipped half-baked.)*
+      _(installable manifest shipped PR #14 (`/manifest.webmanifest`, theme
+      color, standalone display). Offline drafting + service-worker cache are
+      still future work - deliberately not shipped half-baked.)_
 - [x] Public status page from `/api/public/health`
-  *(shipped PR #14 at `/status`, linked from the public header)*
+      _(shipped PR #14 at `/status`, linked from the public header)_
 - [x] API-key usage audit (last-used timestamps)
-  *(shipped PR #15: `last_used_at` tracked on key auth (throttled writes),
-  shown in Settings - stale keys are revoke candidates)*
+      _(shipped PR #15: `last_used_at` tracked on key auth (throttled writes),
+      shown in Settings - stale keys are revoke candidates)_
 - [x] Webhook delivery queue with retries and dead-letter handling
-  *(bounded retries shipped PR #14: 3 attempts with backoff inside the
-  server process. A persistent cross-restart queue/DLQ still needs a
-  database-backed job table activated by a scheduler.)*
+      _(bounded retries shipped PR #14: 3 attempts with backoff inside the
+      server process. A persistent cross-restart queue/DLQ still needs a
+      database-backed job table activated by a scheduler.)_
 - [ ] Audit log streaming to SIEM (Splunk/Sentinel/Elastic webhook)
 - [ ] Multi-organization tenancy and per-org branding
 - [ ] i18n (the 130-topic guide is a natural first translation surface)
@@ -214,7 +214,7 @@ live-service testing that cannot happen inside this repo.
 ### Metrics and trend reporting
 
 - [x] Executive summary card (open count, SLA overdue, avg days to close, new vs closed 30d, severity split, hottest assets)
-  *(shipped PR #16 on the Dashboard; util `executiveSummary` in metrics.js)*
+      _(shipped PR #16 on the Dashboard; util `executiveSummary` in metrics.js)_
 - [x] MTTR/MTTD trend lines per severity over 12 months (not just averages)
 - [x] SLA burndown chart (open overdue trend) for PM standups
 - [x] Asset × severity heatmap (which systems concentrate risk)
@@ -235,7 +235,7 @@ live-service testing that cannot happen inside this repo.
 ## 8. Collaboration features to add
 
 - [x] Emoji reactions on comments (👍 ❤️ 👀 🎉, toggle, counts + your state)
-  *(shipped PR #16; migration 0005)*
+      _(shipped PR #16; migration 0005)_
 - [ ] Threaded comment replies (one level deep, collapsible threads)
 - [ ] @mention groups (@pentesters, @managers) expanding to role members
 - [ ] Presence: "Alice is viewing this finding" avatars via realtime channels
@@ -255,7 +255,7 @@ live-service testing that cannot happen inside this repo.
 ## 9. Project advanced settings to add
 
 - [x] Webhook payload signing (HMAC-SHA256 `X-Mitigo-Signature` header, secret encrypted at rest)
-  *(shipped PR #16; migration 0006)*
+      _(shipped PR #16; migration 0006)_
 - [ ] Webhook replay: resend a past delivery from the UI (delivery log per webhook)
 - [x] Project archiving: freeze a finished project read-only (mutations blocked server-side, banner in UI, Owner can unfreeze)
 - [x] Project cloning: copy settings/rules/assets/members to a new project (optionally without reports)
@@ -276,7 +276,7 @@ live-service testing that cannot happen inside this repo.
 ## 10. User settings to add
 
 - [x] Default landing project ("On sign-in, open" in Settings; falls back to Dashboard if the project is gone)
-  *(shipped PR #16)*
+      _(shipped PR #16)_
 - [ ] Per-kind email notifications once SMTP exists (today: in-app kinds + quiet hours)
 - [ ] Digest frequency setting (immediate / hourly rollup / daily digest / off per kind)
 - [ ] Watchlist page: all findings I watch across projects in one queue
@@ -318,7 +318,6 @@ live-service testing that cannot happen inside this repo.
 - [ ] Field-level encryption for custom fields marked "sensitive" (reuse crypto.server.js patterns)
 - [ ] Download watermarking on exports (exported-by + timestamp in footer)
 - [ ] Project-level audit webhook stream (see section 12 SIEM item)
-
 
 ## 13. Open-source readiness (going public)
 

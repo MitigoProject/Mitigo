@@ -1,14 +1,32 @@
 import { describe, expect, it } from "vitest";
 
-import { adjacencyOf, buildGraphData, buildTimelineData, cumulativeSeries, workloadByAssignee } from "@/mitigo/tracker-data.js";
+import {
+  adjacencyOf,
+  buildGraphData,
+  buildTimelineData,
+  cumulativeSeries,
+  workloadByAssignee,
+} from "@/mitigo/tracker-data.js";
 
 const DAY = 864e5;
 const T0 = Date.parse("2026-12-01T09:00:00Z");
 const iso = (t: number) => new Date(t).toISOString();
 const report = (over: Record<string, unknown>) => ({
-  id: "r1", refId: "MTG-0001", title: "SQLi", severity: "High", status: "In Progress",
-  projectId: "p1", assetId: "a1", reporterId: "u1", assigneeId: "u2", type: "Injection",
-  createdAt: iso(T0), closedAt: null, history: [], comments: [], files: [],
+  id: "r1",
+  refId: "MTG-0001",
+  title: "SQLi",
+  severity: "High",
+  status: "In Progress",
+  projectId: "p1",
+  assetId: "a1",
+  reporterId: "u1",
+  assigneeId: "u2",
+  type: "Injection",
+  createdAt: iso(T0),
+  closedAt: null,
+  history: [],
+  comments: [],
+  files: [],
   ...over,
 });
 const ctxLike = {
@@ -21,7 +39,15 @@ describe("graph data", () => {
   it("links findings to assets, people and types, counting degrees", () => {
     const rs = [
       report({}),
-      report({ id: "r2", refId: "MTG-0002", title: "XSS", severity: "Low", reporterId: "u1", assigneeId: "u1", assetId: "a1" }),
+      report({
+        id: "r2",
+        refId: "MTG-0002",
+        title: "XSS",
+        severity: "Low",
+        reporterId: "u1",
+        assigneeId: "u1",
+        assetId: "a1",
+      }),
     ];
     const { nodes, links } = buildGraphData(rs, ctxLike);
     const kinds = nodes.map((n) => n.kind);
@@ -29,7 +55,9 @@ describe("graph data", () => {
     expect(kinds).toContain("person");
     expect(kinds).toContain("type");
     expect(kinds.filter((k) => k === "report")).toHaveLength(2);
-    expect(new Set(links.map((l) => l.rel))).toEqual(new Set(["asset", "Reporter", "Assignee", "type"]));
+    expect(new Set(links.map((l) => l.rel))).toEqual(
+      new Set(["asset", "Reporter", "Assignee", "type"]),
+    );
     const api = nodes.find((n) => n.kind === "asset");
     expect(api?.label).toBe("API");
     expect(api?.degree).toBe(2);
@@ -62,7 +90,13 @@ describe("timeline data", () => {
   it("sorts oldest first and ends closed findings at closure", () => {
     const rows = buildTimelineData(
       [
-        report({ id: "r2", createdAt: iso(T0 + 3 * DAY), closedAt: iso(T0 + 4 * DAY), status: "Closed", history: [] }),
+        report({
+          id: "r2",
+          createdAt: iso(T0 + 3 * DAY),
+          closedAt: iso(T0 + 4 * DAY),
+          status: "Closed",
+          history: [],
+        }),
         report({ id: "r1" }),
       ],
       rulesFor,

@@ -292,17 +292,23 @@ describe("guest watch, reactions and webhook signing", () => {
     await guestRequest("POST", `/api/reports/${rid}/comments`, { text: "Checking now" });
     let state = await guestRequest("GET", "/api/state");
     const cid = state.reports[0].comments[0].id;
-    const r1 = await guestRequest("POST", `/api/reports/${rid}/comments/${cid}/react`, { emoji: "👍" });
+    const r1 = await guestRequest("POST", `/api/reports/${rid}/comments/${cid}/react`, {
+      emoji: "👍",
+    });
     expect(r1.reactions).toHaveLength(1);
     expect(r1.reactions[0]).toMatchObject({ emoji: "👍" });
-    const r2 = await guestRequest("POST", `/api/reports/${rid}/comments/${cid}/react`, { emoji: "👀" });
+    const r2 = await guestRequest("POST", `/api/reports/${rid}/comments/${cid}/react`, {
+      emoji: "👀",
+    });
     expect(r2.reactions).toHaveLength(2);
     await guestRequest("POST", `/api/reports/${rid}/comments/${cid}/react`, { emoji: "👍" });
     state = await guestRequest("GET", "/api/state");
     expect(state.reports[0].comments[0].reactions).toHaveLength(1);
     expect(state.reports[0].comments[0].reactions[0].emoji).toBe("👀");
     // Non-allowlisted emoji is ignored, not stored.
-    const r3 = await guestRequest("POST", `/api/reports/${rid}/comments/${cid}/react`, { emoji: "🚀" });
+    const r3 = await guestRequest("POST", `/api/reports/${rid}/comments/${cid}/react`, {
+      emoji: "🚀",
+    });
     expect(r3.reactions).toHaveLength(1);
   });
 
@@ -327,7 +333,10 @@ describe("guest watch, reactions and webhook signing", () => {
     const secretInvite = await (async () => {
       // Switch to Alice (the manager) to create another invite.
       const store = JSON.parse(localStorage.getItem("mitigo-guest-session") as string);
-      localStorage.setItem("mitigo-guest-session", JSON.stringify({ guestId: alice.guestId, at: new Date().toISOString() }));
+      localStorage.setItem(
+        "mitigo-guest-session",
+        JSON.stringify({ guestId: alice.guestId, at: new Date().toISOString() }),
+      );
       const created = await guestRequest("POST", `/api/projects/${pid}/invite`, {
         email: "someone@example.com",
         role: "Developer",
@@ -347,9 +356,14 @@ describe("guest watch, reactions and webhook signing", () => {
     const alice = createGuestSession("Alice Branding");
     const proj = await guestRequest("POST", "/api/projects", { name: "Brand Project" });
     const pid = proj.id;
-    await guestRequest("POST", `/api/projects/${pid}/branding`, { name: "Acme Inc", color: "#123456" });
+    await guestRequest("POST", `/api/projects/${pid}/branding`, {
+      name: "Acme Inc",
+      color: "#123456",
+    });
     const hook = await guestRequest("POST", "/api/webhooks", {
-      url: "https://hooks.example/brand", projectId: pid, events: ["status change"],
+      url: "https://hooks.example/brand",
+      projectId: pid,
+      events: ["status change"],
     });
 
     // Bob is a separate account with no membership.
@@ -381,16 +395,25 @@ describe("guest watch, reactions and webhook signing", () => {
 describe("guest account quotas", () => {
   it("caps a guest at 3 projects (create and clone) and allows a normal account more", async () => {
     const { GUEST_LIMITS } = await import("@/mitigo/guest.js");
-    expect(GUEST_LIMITS).toEqual({ maxProjects: 3, maxReports: 20, maxGuestAccounts: 3, maxStoragePerProjectMb: 25 });
+    expect(GUEST_LIMITS).toEqual({
+      maxProjects: 3,
+      maxReports: 20,
+      maxGuestAccounts: 3,
+      maxStoragePerProjectMb: 25,
+    });
     createGuestSession("Quota Guest");
     for (let i = 0; i < 3; i++) {
       const p = await guestRequest("POST", "/api/projects", { name: `Project ${i + 1}` });
       expect(p.id).toBeTruthy();
     }
-    await expect(guestRequest("POST", "/api/projects", { name: "Project 4" })).rejects.toThrow(/3 projects/);
+    await expect(guestRequest("POST", "/api/projects", { name: "Project 4" })).rejects.toThrow(
+      /3 projects/,
+    );
     // cloning must respect the same cap
     const state = await guestRequest("GET", "/api/state");
-    await expect(guestRequest("POST", `/api/projects/${state.projects[0].id}/clone`, {})).rejects.toThrow(/3 projects/);
+    await expect(
+      guestRequest("POST", `/api/projects/${state.projects[0].id}/clone`, {}),
+    ).rejects.toThrow(/3 projects/);
   });
 
   it("caps a guest at 20 reports but still lets them edit what they have", async () => {
@@ -400,20 +423,32 @@ describe("guest account quotas", () => {
     let lastRef = "";
     for (let i = 0; i < 20; i++) {
       const r = await guestRequest("POST", `/api/projects/${pid}/reports`, {
-        title: `Finding ${i + 1}`, severity: "High", impact: "i", steps: "s", poc: "p", remediation: "r",
+        title: `Finding ${i + 1}`,
+        severity: "High",
+        impact: "i",
+        steps: "s",
+        poc: "p",
+        remediation: "r",
       });
       lastRef = r.refId || r.id;
     }
     await expect(
       guestRequest("POST", `/api/projects/${pid}/reports`, {
-        title: "Finding 21", severity: "Low", impact: "i", steps: "s", poc: "p", remediation: "r",
+        title: "Finding 21",
+        severity: "Low",
+        impact: "i",
+        steps: "s",
+        poc: "p",
+        remediation: "r",
       }),
     ).rejects.toThrow(/20 reports/);
     // the existing reports stay editable after the cap is hit
     const state = await guestRequest("GET", "/api/state");
     const first = state.reports[0];
     expect(first).toBeTruthy();
-    const edited = await guestRequest("PATCH", `/api/reports/${first.refId}`, { title: "Edited after cap" });
+    const edited = await guestRequest("PATCH", `/api/reports/${first.refId}`, {
+      title: "Edited after cap",
+    });
     expect(edited).toBeTruthy();
     void lastRef;
   });
@@ -421,7 +456,9 @@ describe("guest account quotas", () => {
   it("a second guest account gets its own quota, not the first account's", async () => {
     createGuestSession("Guest One");
     for (let i = 0; i < 3; i++) await guestRequest("POST", "/api/projects", { name: `One ${i}` });
-    await expect(guestRequest("POST", "/api/projects", { name: "One extra" })).rejects.toThrow(/3 projects/);
+    await expect(guestRequest("POST", "/api/projects", { name: "One extra" })).rejects.toThrow(
+      /3 projects/,
+    );
 
     // A separate guest account is a separate quota.
     createGuestSession("Guest Two");
@@ -445,14 +482,26 @@ describe("guest account quotas", () => {
     // Shrink the quota so the fixture fits inside jsdom's ~5 MB localStorage.
     await guestRequest("PATCH", `/api/projects/${proj.id}/rules`, { storageQuotaMb: 1 });
     const rep = await guestRequest("POST", `/api/projects/${proj.id}/reports`, {
-      title: "Big file", severity: "Low",
-      impact: "Impact text", steps: "Steps text", poc: "PoC text", remediation: "Remediation text",
+      title: "Big file",
+      severity: "Low",
+      impact: "Impact text",
+      steps: "Steps text",
+      poc: "PoC text",
+      remediation: "Remediation text",
     });
     // base64 inflates ~4/3, so 900 KB of base64 is ~675 KB on disk; two of them overrun 1 MB.
     const chars = (n: number) => "A".repeat(n * 1024);
-    await guestRequest("POST", `/api/reports/${rep.refId}/files`, { name: "a.bin", mime: "application/octet-stream", b64: chars(900) });
+    await guestRequest("POST", `/api/reports/${rep.refId}/files`, {
+      name: "a.bin",
+      mime: "application/octet-stream",
+      b64: chars(900),
+    });
     await expect(
-      guestRequest("POST", `/api/reports/${rep.refId}/files`, { name: "b.bin", mime: "application/octet-stream", b64: chars(900) }),
+      guestRequest("POST", `/api/reports/${rep.refId}/files`, {
+        name: "b.bin",
+        mime: "application/octet-stream",
+        b64: chars(900),
+      }),
     ).rejects.toThrow(/MB of attachments/);
     const st = await guestRequest("GET", "/api/state");
     expect(st.storage.byProject[proj.id].quotaMb).toBe(1);

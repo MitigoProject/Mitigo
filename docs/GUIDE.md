@@ -18,18 +18,18 @@ To add a feature: model it in `drizzle/schema.ts` plus a migration, add server h
 
 Roles and permissions live in one shared list, `src/mitigo/roles.js`, used by both the browser and the server.
 
-| Built-in role | Can |
-| --- | --- |
-| Owner | Everything, including deleting reports and transferring ownership |
-| Project Manager | Everything except deleting reports |
-| Security Lead | Triage, approvals, rules, settings, audit - no member admin |
-| Pentester | Report, retest, assign, export |
-| QA / Retester | Verify fixes and record retest evidence |
-| Developer | Comment and move findings to Fixed |
-| DevOps | Integrations: API keys, webhooks, backup destinations |
-| Auditor | Read-only plus full audit log and exports |
-| Client | Follow findings, comment, export |
-| Viewer | Look only |
+| Built-in role   | Can                                                               |
+| --------------- | ----------------------------------------------------------------- |
+| Owner           | Everything, including deleting reports and transferring ownership |
+| Project Manager | Everything except deleting reports                                |
+| Security Lead   | Triage, approvals, rules, settings, audit - no member admin       |
+| Pentester       | Report, retest, assign, export                                    |
+| QA / Retester   | Verify fixes and record retest evidence                           |
+| Developer       | Comment and move findings to Fixed                                |
+| DevOps          | Integrations: API keys, webhooks, backup destinations             |
+| Auditor         | Read-only plus full audit log and exports                         |
+| Client          | Follow findings, comment, export                                  |
+| Viewer          | Look only                                                         |
 
 Permissions (16): `view`, `create_report`, `edit_report`, `assign`, `comment`, `change_status`, `retest`, `approve_closure`, `delete_report`, `manage_assets`, `manage_members`, `manage_settings`, `manage_integrations`, `edit_rules`, `export`, `view_audit`. Custom roles (Members page) can combine any of them and must include `view`; they can be renamed, re-permissioned and deleted there (renames follow members automatically).
 
@@ -54,11 +54,11 @@ Developer settings: project API keys (`mtg_…`) now work - they act as their cr
 
 Add where backups go - your VPS or anywhere else:
 
-| Type | Destination | How it is sent |
-| --- | --- | --- |
-| HTTPS endpoint | Any server you control (your VPS, a tiny script, n8n…) | `PUT` the backup JSON, optional `Bearer` token |
-| S3-compatible | AWS S3, MinIO on your VPS, Cloudflare R2, Backblaze B2 | SigV4-signed `PUT` of `mitigo-backup-<timestamp>.json` |
-| WebDAV | Nextcloud, rclone serve, Apache/Nginx WebDAV on a VPS | `PUT` with Basic auth (folder created best-effort) |
+| Type           | Destination                                            | How it is sent                                         |
+| -------------- | ------------------------------------------------------ | ------------------------------------------------------ |
+| HTTPS endpoint | Any server you control (your VPS, a tiny script, n8n…) | `PUT` the backup JSON, optional `Bearer` token         |
+| S3-compatible  | AWS S3, MinIO on your VPS, Cloudflare R2, Backblaze B2 | SigV4-signed `PUT` of `mitigo-backup-<timestamp>.json` |
+| WebDAV         | Nextcloud, rclone serve, Apache/Nginx WebDAV on a VPS  | `PUT` with Basic auth (folder created best-effort)     |
 
 A backup contains, for every project where your role has `export`: findings with comments, history and attachment files (base64, up to 20 MB total), assets (credential notes excluded), members, custom roles, rules, invites (no tokens), the full audit log, API-key and webhook metadata, plus your notifications. Secrets for the destination are encrypted on the server (AES-256-GCM) and never shown again; use **Test connection** before relying on a new one. An optional **payload passphrase** stores the backup as an encrypted envelope (scrypt + AES-256-GCM; keys/salt/iv/tag are in the file).
 
@@ -117,7 +117,7 @@ The “Everything (.zip)” download now contains the report in all eight format
 - **Typography** - docs pages use Inter Variable (`@fontsource-variable/inter`, imported by `DocsGuide.jsx`) scoped to `.guide` in `styles.css` - deliberately a different font from the app's Nohemi - with a sticky blurred top bar, a centred 760px article column, ruled section headings with hover anchor marks, styled code blocks/tables/blockquotes, and a purple-accented active topic and on-this-page rail (GitBook look).
 - **Search** - sidebar search (⌘K / Ctrl+K to focus) matches topic titles, section names and body text, ranked title-first, with a context snippet per result.
 - **Deep links** - the active topic lives in the URL hash (`/docs#permission-matrix`); the back button and `hashchange` keep the guide in sync. SSR renders the welcome topic and the mount effect applies the hash, avoiding hydration mismatches.
-- **External references** - the sidebar footer links NVD, OSV, the CISA KEV catalog, FIRST CVSS, OWASP and CVE.org, and the Security section's *External resources & references* topic lists them all in context. Connector topics explain rate limits and fallbacks.
+- **External references** - the sidebar footer links NVD, OSV, the CISA KEV catalog, FIRST CVSS, OWASP and CVE.org, and the Security section's _External resources & references_ topic lists them all in context. Connector topics explain rate limits and fallbacks.
 - **Troubleshooting** - a dedicated section decodes the errors users actually meet ("Sign in required", "Access denied", required fields, file-size limits, archived projects, invite failures, CVE/NVD/webhook failures, live-update lag), and the right rail's "Stuck?" box links straight to them.
 - **Generated content** - the permission-matrix topic is built from `roles.js` at import time (`matrixMd()` in `docs-content-c.js`), so it can never drift from what the server enforces.
 - **Guardrails** - `src/test/docs-content.test.ts` pins the 14 sections, ≥100 topics, unique URL-safe slugs, substantive bodies, the troubleshooting/external-resources/matrix topics, and that every body renders to safe HTML.
@@ -128,7 +128,7 @@ To add a topic: append `{ slug, title, body }` (Markdown, template literal - esc
 
 **Public navigation is real links now.** The landing hero ("Read the guide", "Create an account", "Sign in", "Open dashboard"), the landing cards, the guide's top bar and the Terms/Privacy "Guide" buttons render as `<a class="btnlink" href="/docs">` anchors (styled `.btnlink` in `styles.css`) instead of JS-driven `<button>`s - so they work before hydration, support right-click/open-in-new-tab, and can never silently do nothing.
 
-**Needs attention (dashboard, top).** `attentionQueues()` in `metrics.js` builds seven queues from the findings you can see - Overdue SLA, Due soon (inside each project's `slaWarnDays` window), Assigned to me, Unassigned, Awaiting revalidation, Awaiting closure approval, and Fixed-going-stale (past `staleFixedWarnDays`) - worst first, each row linking to its finding. The card headline counts *distinct* findings, and shows "All clear" when every queue is empty. The old "My assigned items and overdue SLA" table was removed as redundant with this.
+**Needs attention (dashboard, top).** `attentionQueues()` in `metrics.js` builds seven queues from the findings you can see - Overdue SLA, Due soon (inside each project's `slaWarnDays` window), Assigned to me, Unassigned, Awaiting revalidation, Awaiting closure approval, and Fixed-going-stale (past `staleFixedWarnDays`) - worst first, each row linking to its finding. The card headline counts _distinct_ findings, and shows "All clear" when every queue is empty. The old "My assigned items and overdue SLA" table was removed as redundant with this.
 
 **Project filter & export.** The dashboard header gained a project selector (All projects / one project) that scopes KPIs, trends, charts, the attention queue, recent findings and team activity, plus **Export CSV** for the scoped set. KPI cards (Reported / Open / Overdue / Closed) are now real buttons that open the tracker.
 
@@ -204,7 +204,6 @@ On phones the in-app header no longer hides anything: the nav wraps onto its own
 
 **todo.md** gained sections 10-15: reporting features, collaboration, project advanced settings, user settings, major people-helpful features, and security hardeners, with shipped items from this round ticked.
 
-
 ## 13. Guest mode restored, GitBook docs theme and feature guides
 
 **Guest login is back** (reversing the guest half of the PR #12 removal; the Explore/Public projects page stays removed). The engine (`src/mitigo/guest.js`) and its tests were restored from git history and re-wired exactly where they were removed: `api.js` branches to `guestRequest`/`guestFileBlob` when a guest session exists, `store.jsx` boots into the guest workspace when there is no Supabase session (and clears the guest session when a real account signs in), `auth-ui.jsx` shows the Continue-as-guest / resume-by-guest-ID block again, the landing page has a Continue as guest button, Profile shows the Guest workspace card (ID masked behind View, copy, sign out, erase), and project access regained the guestAccess checkbox and wording (`access.js`). Drift fixes while re-wiring: the guest engine now also handles report **watch** (local `watchers`, `watchedIds` in state), comment **reactions** (allowlist toggle via `reactions.js`), **EPSS** in the guest CVE lookup, and webhook create stores **format + signing secret** (state exposes only `hasSigningSecret`, never the secret). Guest tests: 8 restored + 3 new (watch toggle, reaction toggle, webhook signing secrecy). The reaction quick-add in Work.jsx now offers all four emojis (+ thumbs-up/heart/eyes/party), not just thumbs-up.
@@ -218,7 +217,6 @@ On phones the in-app header no longer hides anything: the nav wraps onto its own
 **todo.md** gained sections 16-18 for the open-source push. **Section 16 (open-source readiness)**: LICENSE choice, CONTRIBUTING.md, issue/PR templates, a CI workflow running tests+builds (only the manual Firebase deploy existed), Dependabot, CHANGELOG + tagged releases, code of conduct, README badges/screenshots, Discussions, FUNDING.yml, `/.well-known/security.txt`, brand/social assets, good-first-issues labelling, DCO sign-off, folding the legacy `roadmap.md` stub into todo.md, and a guest-mode visitor demo path. **Section 17 (more to build)**: mailer (SMTP/Resend) config, MCP server for AI assistants, a `mitigo` CLI, a GitHub Action gate, VS Code and browser extensions, Burp/Nuclei/Dependabot importers, bulk asset import, CVE watchlist digest, comment edit/delete, guest-workspace export/import, plain-language client summaries, an API playground + OpenAPI spec, a Caddy/Traefik compose profile, a community templates directory, and scale hygiene (virtualized tables). **Section 18**: the landing page is explicitly a placeholder pending the maintainer's own design - preserve the real-link CTAs and mobile menu behaviour when it lands.
 
 **Docs GitBook parity**: the search box moved into the sticky header (centred, Cmd+K) on wide screens and stays in the sidebar on narrow ones; sidebar section heads are now small-caps group labels without count pills (GitBook style); topic counts left the header on wide screens; each article ends with a "guide source lives in the repo" edit row. Inter Variable font and the 145-topic guide from section 13 are unchanged.
-
 
 ## 15. Feature backlog round: trash, approvals, mail, compliance, OSS pack
 
@@ -273,12 +271,14 @@ On phones the in-app header no longer hides anything: the nav wraps onto its own
 **The real break was the server environment.** The Vercel project had `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, the `VITE_*` build vars and an empty `MITIGO_ENCRYPTION_KEY`, but no `SUPABASE_SERVICE_ROLE_KEY`. `supabaseAdmin` throws without it, so the API half of the app could not reach Postgres: `/api/public/health` showed `database.ok:false`, `/api/public/projects` and `/api/public/stats` returned empty zeroes, and, the symptom people reported, `GET /api/public/invite/:token` returned `404` for every genuine token, because a database error was swallowed into the same "not found" branch. A working invite link therefore read as **invalid**. Adding `SUPABASE_SERVICE_ROLE_KEY` (and a real `MITIGO_ENCRYPTION_KEY`) in Vercel and redeploying fixes it. Render was asleep because GitHub Actions only ran its keep-awake workflow sporadically (two runs in seven hours).
 
 **Diagnosis, not guesswork:**
+
 - `/api/public/health` and `/api/public/invite/...` now separate a database outage (`503`, "invite service is temporarily unavailable") from a genuinely bad token (`404`), and `/api/public/health` (plus the private `/api/health`) reports `misconfigured: true` with `missing: [...]` naming any absent server variables, which the `/status` page renders. No secret values are ever exposed.
 - `/api/public/share/:token` got the same treatment so a dead database no longer looks like "share link not found".
 
 **Invite links in guest mode, and a dead Copy button.** Guest workspaces live in this browser's `localStorage`, so a link created in one browser cannot resolve in another; the same message ("invalid, already used or revoked") was used for a token that simply was not in this browser's workspace. The invite page now says that plainly ("not in this browser's guest workspace - it may have been created on a real account, in another browser, or already used or revoked") and a browser with no guest workspace says so too. On the Members page, "Copy link for last invite" looked up the invite by the email box, which the Create button clears right after use, so it copied `/invite/invalid`; it now resolves the token from the project's pending invites, falls back to the single pending invite when unambiguous, and shows the invite card, and refuses with a message rather than copying a bogus link when there is nothing to copy.
 
 **Workflows (the "every-minute" request).** GitHub Actions does not honour `cron: "* * * * *"`: it downgrades it to roughly once every five minutes. So both workflows run on `*/5` and spend five minutes inside the job doing the real work once a minute, leaving roughly a one-minute gap between runs:
+
 - `.github/workflows/keep-uat-awake.yml` pings the Render UAT health endpoint every minute (cold-start retries), keeping the free instance hot and the gap between runs to about a minute.
 - `.github/workflows/refresh-live.yml` + `.github/scripts/refresh-live.sh` checks every minute whether the Vercel production deployment is on the current `main` commit and redeploys from `main` when it is behind (or the deployment reports missing server env), and dispatches `keep-uat-awake` when Render is asleep. It needs `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` secrets and degrades to reporting without them.
 
@@ -290,7 +290,7 @@ On phones the in-app header no longer hides anything: the nav wraps onto its own
 
 **The single expensive thing in the app was scrypt.** Every asset credential note is encrypted with AES-256-GCM under a key derived by `scrypt` at `N=32768`, about **99 ms of one CPU core per derivation**. The derivation is deterministic for a given `(passphrase, salt)`, but nothing remembered it: `GET /api/state` decrypted every credential on every refresh, synchronously. Measured against the stub database (so essentially pure CPU) with encrypted credentials on the assets: 1 asset ~105 ms, 10 ~990 ms, 30 ~2.9 s, 60 ~5.7 s, **per state refresh**, on the event loop. The client refreshes state on a 60 s timer, on every visibility change and after every action, so a 60-asset workspace pinned a core and stalled every other request.
 
-**The fix is a derived-key cache, not a weaker KDF.** `crypto.server.js` keeps an LRU of derived keys keyed on `(passphrase, salt)` - no digest of the secret is written anywhere and nothing leaves the process, and a distinct salt still means a distinct key - bounded by count (4096) *and* by a 10-minute TTL - a workspace with more encrypted assets than the count limit pays the derivation once per window instead of once per request. `decryptTextAsync` awaits `crypto.scrypt` on the libuv thread pool, so the state path no longer blocks the loop while the cache is cold; `/api/state` decrypts asset credentials with it. The ciphertext format, the `v2.` prefix, the legacy SHA-256 fallback and the fail-closed tamper behaviour are unchanged. `encryptBackupPayload` (the other inline `scryptSync`) is async for the same reason.
+**The fix is a derived-key cache, not a weaker KDF.** `crypto.server.js` keeps an LRU of derived keys keyed on `(passphrase, salt)` - no digest of the secret is written anywhere and nothing leaves the process, and a distinct salt still means a distinct key - bounded by count (4096) _and_ by a 10-minute TTL - a workspace with more encrypted assets than the count limit pays the derivation once per window instead of once per request. `decryptTextAsync` awaits `crypto.scrypt` on the libuv thread pool, so the state path no longer blocks the loop while the cache is cold; `/api/state` decrypts asset credentials with it. The ciphertext format, the `v2.` prefix, the legacy SHA-256 fallback and the fail-closed tamper behaviour are unchanged. `encryptBackupPayload` (the other inline `scryptSync`) is async for the same reason.
 
 **The rest of the state path.** History, comments and files were filtered per report (`hist.filter(h => h.report_id === r.id)` inside a `reports.map`), which is quadratic on a busy project and runs on every refresh; they are now grouped once into maps. The account-wide lookups (notifications, watchers, organizations, announcements) were a separate sequential round of queries after the project-scoped batch, and `profiles.in('id', userIds)` was issued with an empty list for a brand-new account: the account-wide batch now starts alongside the project-scoped one, and queries whose filter list is empty are skipped rather than sent. The Supabase stub also learned that an empty `.in([])` returns zero rows (real PostgREST behaviour) and that `range(from, to)` is a window, not "first N" - the latter had been masking an unbounded `all()` paging loop.
 
@@ -303,20 +303,22 @@ On phones the in-app header no longer hides anything: the nav wraps onto its own
 Everything in this section came out of a full read of the `/api/*` router, guest mode's re-implementation of it, and the static-host configs - not from tools that "felt" secure. Each finding has a test that fails on the old code.
 
 **Join and invite links only work for the person they are for.**
+
 - A suspended seat could re-admit itself: `POST /api/projects/:pid/join` flipped a `suspended` member row back to `active` and kept the role, so a suspended Owner could restore themselves whenever the project allowed link joins. A rejected join request could also be re-queued by calling join again. Suspended and rejected rows now fail, and only a manager (or a fresh invite) can reactivate.
 - Accepting an invite when a member row already existed skipped the update and left the invitee inactive; the accept path now activates the existing row. Mirrored in guest mode, which has its own copy of these rules.
 - Invite tokens are single-use; share links are hashed at rest, expire, and refuse an expired token with 410. Link-join is gated on `joinPolicy === 'link'` both when the link is made and when it is accepted, so switching the project back to invite-only turns existing link joins off.
 
 **Cross-tenant reads were possible in five places.**
+
 - `GET /api/orgs` returned every organisation and every project name in the database to any signed-in account - a directory leak. `GET /api/state` did the same for the org list. Both are now scoped to orgs the caller created or reaches through an active project membership, and to the caller's own projects inside each.
 - `GET /api/projects/:pid/webhooks/:id/deliveries` checked permission against `pid` but read deliveries for whatever webhook id was in the path; a manager of one project could read another project's webhook log. The hook's `project_id` must now match, and a mismatch is a 404.
-- `POST /api/reports/:ref/share` threw away the authorised report and re-selected *any* report with that `ref_id` (references are `prefix-0001` per project, so two projects can collide). It now shares the row `loadReport` authorised.
+- `POST /api/reports/:ref/share` threw away the authorised report and re-selected _any_ report with that `ref_id` (references are `prefix-0001` per project, so two projects can collide). It now shares the row `loadReport` authorised.
 - Guest mode shared one localStorage blob and did not scope organisations at all, and let any guest archive any organisation. Both now match the server.
 - `GET /api/me/security-signals` (below) reads only the caller's own `login_events`/`activity_events` plus audit rows for projects they are an active member of.
 
 **Session and cookie behaviour (checked with two guest accounts, in `scripts/qa-security.mjs`).** The bearer token is the only credential the API accepts - no cookie session to fixate, and a guest session lives in `mitigo-guest-session` under the guest's own blob. Signing out everywhere calls `signOut(token, 'global')`. The QA script drives two accounts in one browser through the real request layer and asserts: one account's project is invisible to the other, an invite cannot be replayed, switching accounts does not leave the previous workspace state on screen, a cleared guest session cannot read `/api/state`, and the activity log never carries the other account's events.
 
-**Floods and server heating.** `rateHit` is a fixed-window counter per key (`{n, resetAt}` in a `Map` capped at 20,000 keys - one number per key, O(1) per request, so an attacker can neither grow memory nor make each request cost more), plus a coarse per-IP `gate:<ip>` of 600/min applied *before* the Supabase `getUser()` round trip and body read, so a flood of garbage tokens cannot make the server call Auth on every request. Per-route budgets are listed in `RATE_POLICY` and served read-only at `GET /api/rate-limit/policy`; the Explore page's **Test rate limiting** card shows that table and can send a bounded burst to confirm the limiter is live on a deployment. Client IP comes from `clientIpOf()` (the right-most `x-forwarded-for` entry, which is what Vercel sets); `cf-connecting-ip` is not trusted.
+**Floods and server heating.** `rateHit` is a fixed-window counter per key (`{n, resetAt}` in a `Map` capped at 20,000 keys - one number per key, O(1) per request, so an attacker can neither grow memory nor make each request cost more), plus a coarse per-IP `gate:<ip>` of 600/min applied _before_ the Supabase `getUser()` round trip and body read, so a flood of garbage tokens cannot make the server call Auth on every request. Per-route budgets are listed in `RATE_POLICY` and served read-only at `GET /api/rate-limit/policy`; the Explore page's **Test rate limiting** card shows that table and can send a bounded burst to confirm the limiter is live on a deployment. Client IP comes from `clientIpOf()` (the right-most `x-forwarded-for` entry, which is what Vercel sets); `cf-connecting-ip` is not trusted.
 
 **Headers.** `src/server.ts` now sets a Content-Security-Policy alongside the existing six headers, and the same policy plus `X-Frame-Options`/HSTS/COOP/Referrer-Policy/Permissions-Policy is declared in `firebase.json`, `vite.config.ts` and `vite.config.docker.ts` for the hosts that serve the built SPA without the runtime code. The policy forbids `object-src`, locks `frame-ancestors` to self, has no `'unsafe-eval'`, and limits images/media/fonts and `connect-src` to this origin plus Supabase; `'unsafe-inline'` for script and style is deliberate (one hydration bootstrap and React style attributes).
 
@@ -337,8 +339,9 @@ A second exhaustive QA pass, run with two accounts in one browser (Alice owns da
 **Sessions.** `src/test/session-handling.test.ts` drives the real auth path with a stub that models Supabase Auth expiry and revocation: no/garbage/expired tokens are 401 with no data leaked; "sign out everywhere" revokes the other device's token at once; one account's token never acts as the other; a bare token still authenticates (possession, not header spelling); an API key is refused on account endpoints (`/api/state`, `/api/me/*`, `/api/auth/*`), honours its allowed-IP list, and an expired key is 401.
 
 **Confidentiality holes found and fixed (server and guest mirror):**
-- `/api/state` returned every announcement row, so a project's notice text leaked to another tenant through the dashboard payload even though `GET /api/announcements` had been scoped. It now filters to the caller's projects (workspace-wide posts with an empty `project_id` still show). The announcement query also fetched only 20 rows *before* filtering, so other tenants' posts could crowd out your own; it now fetches a wider pool then filters and slices.
-- Guest `/api/state` returned invite tokens, API-key metadata, webhooks and join requests to *any* member, so a read-only Viewer could read an invite token and self-escalate. It now scopes all four to manager roles (`manage_members`/`manage_integrations`), matching the server.
+
+- `/api/state` returned every announcement row, so a project's notice text leaked to another tenant through the dashboard payload even though `GET /api/announcements` had been scoped. It now filters to the caller's projects (workspace-wide posts with an empty `project_id` still show). The announcement query also fetched only 20 rows _before_ filtering, so other tenants' posts could crowd out your own; it now fetches a wider pool then filters and slices.
+- Guest `/api/state` returned invite tokens, API-key metadata, webhooks and join requests to _any_ member, so a read-only Viewer could read an invite token and self-escalate. It now scopes all four to manager roles (`manage_members`/`manage_integrations`), matching the server.
 - Guest `GET /api/audit` returned the entire audit log across every tenant and the guest state returned audit rows to any member. Both now require membership plus `view_audit` or `export`, matching the server; guest QA confirmed Bob could read 9 of Alice's rows before the fix.
 - Guest `GET /api/projects/:pid/branding` read a project's branding without a membership check and `POST /api/webhooks/:id/test` accepted a stranger; both now mirror the server's `view` and creator/manager gates.
 - The evidence manifest (`GET /api/projects/:pid/evidence-zip`) required only `view`, so a Viewer could pull the findings plus evidence file names; it now requires `export` (both server and guest).

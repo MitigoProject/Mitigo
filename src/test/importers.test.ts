@@ -27,15 +27,31 @@ describe("SARIF import", () => {
     $schema: "https://json.schemastore.org/sarif-2.1.0.json",
     runs: [
       {
-        tool: { driver: { name: "CodeScanner", rules: [
-          { id: "SQLI-1", shortDescription: { text: "SQL injection" }, fullDescription: { text: "User input reaches a query." } },
-        ] } },
+        tool: {
+          driver: {
+            name: "CodeScanner",
+            rules: [
+              {
+                id: "SQLI-1",
+                shortDescription: { text: "SQL injection" },
+                fullDescription: { text: "User input reaches a query." },
+              },
+            ],
+          },
+        },
         results: [
           {
             ruleId: "SQLI-1",
             level: "error",
             message: { text: "Unsanitized input in login query" },
-            locations: [{ physicalLocation: { artifactLocation: { uri: "src/login.ts" }, region: { startLine: 42 } } }],
+            locations: [
+              {
+                physicalLocation: {
+                  artifactLocation: { uri: "src/login.ts" },
+                  region: { startLine: 42 },
+                },
+              },
+            ],
             properties: { "security-severity": "9.1" },
           },
           { ruleId: "SQLI-1", message: { text: "CVE-2024-3094 pattern in dependency" } },
@@ -72,7 +88,11 @@ describe("CSV import", () => {
     ].join("\n");
     const out = parseFindingsCsv(csv);
     expect(out).toHaveLength(2);
-    expect(out[0]).toMatchObject({ severity: "High", cve: "CVE-2023-12345", assetName: "https://app.example/search" });
+    expect(out[0]).toMatchObject({
+      severity: "High",
+      cve: "CVE-2023-12345",
+      assetName: "https://app.example/search",
+    });
     expect(out[0].title).toContain("Stored XSS, reflected");
     expect(out[0].description).toContain('Script "injected"');
     expect(out[1].severity).toBe("Low");
@@ -84,8 +104,12 @@ describe("CSV import", () => {
   });
 
   it("dispatches by extension and by content sniffing", () => {
-    expect(parseImportFile("scan.sarif", '{"version":"2.1.0","runs":[{"results":[]}]}')).toEqual([]);
+    expect(parseImportFile("scan.sarif", '{"version":"2.1.0","runs":[{"results":[]}]}')).toEqual(
+      [],
+    );
     expect(parseImportFile("export.csv", "title,severity\nBug,High")).toHaveLength(1);
-    expect(parseImportFile("data.json", '{"runs":[{"results":[{"message":{"text":"x"}}]}]}')).toHaveLength(1);
+    expect(
+      parseImportFile("data.json", '{"runs":[{"results":[{"message":{"text":"x"}}]}]}'),
+    ).toHaveLength(1);
   });
 });

@@ -45,7 +45,9 @@ async function envVarsRead(): Promise<Set<string>> {
     for (const m of text.matchAll(/(?:process\.env|import\.meta\.env)\.([A-Z_][A-Z0-9_]*)/g)) {
       found.add(m[1]);
     }
-    for (const m of text.matchAll(/(?:process\.env|import\.meta\.env)\[['"]([A-Z_][A-Z0-9_]*)['"]\]/g)) {
+    for (const m of text.matchAll(
+      /(?:process\.env|import\.meta\.env)\[['"]([A-Z_][A-Z0-9_]*)['"]\]/g,
+    )) {
       found.add(m[1]);
     }
   }
@@ -67,7 +69,8 @@ describe("configuration coverage", () => {
     // A VITE_ prefix is compiled into the browser bundle, so anything secret
     // carrying it is a disclosure. Service-role, encryption and SMTP keys must
     // never be VITE_.
-    const dangerous = /VITE_[A-Z0-9_]*(SERVICE_ROLE|SECRET|ENCRYPTION|SMTP|RESEND|NVD|PASSWORD|PRIVATE)/;
+    const dangerous =
+      /VITE_[A-Z0-9_]*(SERVICE_ROLE|SECRET|ENCRYPTION|SMTP|RESEND|NVD|PASSWORD|PRIVATE)/;
     expect(example).not.toMatch(dangerous);
 
     const files = await walk(resolve(ROOT, "src"));
@@ -151,8 +154,10 @@ describe("database RLS lockdown", () => {
     }
     for (const m of sql.matchAll(/foreach t in array array\[([^\]]+)\]/g)) {
       const after = sql.slice(m.index!);
-      const hasEnable = /execute format\('alter table public\.%I enable row level security', t\)/.test(after);
-      const hasRevoke = /execute format\('revoke all on public\.%I from anon, authenticated', t\)/.test(after);
+      const hasEnable =
+        /execute format\('alter table public\.%I enable row level security', t\)/.test(after);
+      const hasRevoke =
+        /execute format\('revoke all on public\.%I from anon, authenticated', t\)/.test(after);
       for (const t of m[1].matchAll(/'(\w+)'/g)) {
         if (hasEnable) rls.add(t[1]);
         if (hasRevoke) revoked.add(t[1]);
@@ -169,7 +174,9 @@ describe("database RLS lockdown", () => {
     const sql = await readFile(resolve(ROOT, "supabase", "schema.sql"), "utf8");
     // Either a direct enable/revoke pair or inclusion in a revoke loop.
     const direct = /alter table public\.report_watchers enable row level security/.test(sql);
-    const inLoop = (sql.match(/foreach t in array array\[([^\]]+)\]/g) || []).some((block) => block.includes("'report_watchers'"));
+    const inLoop = (sql.match(/foreach t in array array\[([^\]]+)\]/g) || []).some((block) =>
+      block.includes("'report_watchers'"),
+    );
     expect(direct || inLoop, "report_watchers is not covered by an RLS lockdown").toBe(true);
     // and a browser role can no longer read it
     expect(sql).toContain("revoke all on public.%I from anon, authenticated");
@@ -187,20 +194,32 @@ describe("generated schema is re-runnable", () => {
     const bad: string[] = [];
     lines.forEach((line, i) => {
       const l = line.trim().toLowerCase();
-      if (/^create table public\./i.test(l)) bad.push(`line ${i + 1}: create table without if not exists`);
-      if (/^create (unique )?index (?!if not exists)/i.test(l)) bad.push(`line ${i + 1}: create index without if not exists`);
-      if (/^create function public\./i.test(l)) bad.push(`line ${i + 1}: create function without or replace`);
+      if (/^create table public\./i.test(l))
+        bad.push(`line ${i + 1}: create table without if not exists`);
+      if (/^create (unique )?index (?!if not exists)/i.test(l))
+        bad.push(`line ${i + 1}: create index without if not exists`);
+      if (/^create function public\./i.test(l))
+        bad.push(`line ${i + 1}: create function without or replace`);
       if (/^create (unique )?index on /i.test(l)) bad.push(`line ${i + 1}: unnamed index`);
       // a trigger or policy must be preceded by its drop-if-exists (or wrapped)
       if (/^create trigger /i.test(l)) {
-        const prev = lines.slice(Math.max(0, i - 2), i).join("\n").toLowerCase();
-        if (!/drop trigger if exists/.test(prev)) bad.push(`line ${i + 1}: create trigger without a preceding drop`);
+        const prev = lines
+          .slice(Math.max(0, i - 2), i)
+          .join("\n")
+          .toLowerCase();
+        if (!/drop trigger if exists/.test(prev))
+          bad.push(`line ${i + 1}: create trigger without a preceding drop`);
       }
       if (/^create policy /i.test(l)) {
-        const prev = lines.slice(Math.max(0, i - 3), i).join("\n").toLowerCase();
-        if (!/drop policy if exists/.test(prev)) bad.push(`line ${i + 1}: create policy without a preceding drop`);
+        const prev = lines
+          .slice(Math.max(0, i - 3), i)
+          .join("\n")
+          .toLowerCase();
+        if (!/drop policy if exists/.test(prev))
+          bad.push(`line ${i + 1}: create policy without a preceding drop`);
       }
-      if (/^create table [a-z]/i.test(l) && !/if not exists/.test(l)) bad.push(`line ${i + 1}: create table without if not exists`);
+      if (/^create table [a-z]/i.test(l) && !/if not exists/.test(l))
+        bad.push(`line ${i + 1}: create table without if not exists`);
     });
     expect(bad).toEqual([]);
   });

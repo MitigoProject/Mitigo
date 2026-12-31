@@ -119,8 +119,13 @@ describe("dashboard attention queues", () => {
 describe("executiveSummary", () => {
   const rulesFor = () => ({ sla: { Critical: 3, High: 7, Medium: 30, Low: 90, Info: 0 } });
   const R = (over: Record<string, unknown>) => ({
-    status: "Reported", severity: "High", assetId: "a1", projectId: "p1",
-    createdAt: daysAgo(40), closedAt: null, ...over,
+    status: "Reported",
+    severity: "High",
+    assetId: "a1",
+    projectId: "p1",
+    createdAt: daysAgo(40),
+    closedAt: null,
+    ...over,
   });
 
   it("summarizes open risk, MTTR, 30-day flow and hottest assets", () => {
@@ -139,7 +144,10 @@ describe("executiveSummary", () => {
     expect(ex.closedLast30).toBe(1);
     expect(ex.newLast30).toBe(3);
     expect(ex.overdue).toBe(1);
-    expect(ex.topAssets).toEqual([{ assetId: "a2", count: 2 }, { assetId: "a1", count: 1 }]);
+    expect(ex.topAssets).toEqual([
+      { assetId: "a2", count: 2 },
+      { assetId: "a1", count: 1 },
+    ]);
   });
 
   it("handles empty input", () => {

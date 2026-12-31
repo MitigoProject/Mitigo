@@ -4,7 +4,7 @@ import { renderMarkdown } from "@/mitigo/markdown.js";
 
 describe("markdown renderer", () => {
   it("escapes raw HTML instead of rendering it", () => {
-    const out = renderMarkdown('<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>');
+    const out = renderMarkdown("<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>");
     expect(out).not.toContain("<script>");
     expect(out).not.toContain("onerror=alert(1)>");
     expect(out).toContain("&lt;script&gt;");
@@ -25,7 +25,9 @@ describe("markdown renderer", () => {
   });
 
   it("only links http(s) and mailto targets", () => {
-    expect(renderMarkdown("[NVD](https://nvd.nist.gov/vuln/detail/CVE-2024-1)")).toContain('href="https://nvd.nist.gov/vuln/detail/CVE-2024-1"');
+    expect(renderMarkdown("[NVD](https://nvd.nist.gov/vuln/detail/CVE-2024-1)")).toContain(
+      'href="https://nvd.nist.gov/vuln/detail/CVE-2024-1"',
+    );
     const evil = renderMarkdown("[click](javascript:alert(1))");
     expect(evil).not.toContain('href="javascript:');
     expect(evil).not.toContain("javascript:");

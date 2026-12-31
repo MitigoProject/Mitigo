@@ -1,11 +1,12 @@
-
-
-
-
 export const DOCS_A = [
   {
-    id: 'getting-started', title: 'Getting started', topics: [
-      { slug: 'welcome', title: 'Welcome to Mitigo', body: `
+    id: "getting-started",
+    title: "Getting started",
+    topics: [
+      {
+        slug: "welcome",
+        title: "Welcome to Mitigo",
+        body: `
 Mitigo is a vulnerability tracker built around one idea: a finding should travel a clear, auditable path from discovery to verified closure - and every step should be enforceable by rules, not goodwill.
 
 ## What you can do here
@@ -27,8 +28,12 @@ Draft → Reported → Triaged → Assigned → In Progress → Fixed → Revali
 2. Invite your team
 3. File your first finding
 4. Export the ZIP and see what a complete handover looks like
-` },
-      { slug: 'creating-your-account', title: 'Creating your account', body: `
+`,
+      },
+      {
+        slug: "creating-your-account",
+        title: "Creating your account",
+        body: `
 Mitigo uses passwordless sign-in. There is nothing to install and no password to choose.
 
 ## Ways to sign in
@@ -48,8 +53,12 @@ Mitigo uses passwordless sign-in. There is nothing to install and no password to
 - Use the **same email** everywhere. A different email creates a separate account, and projects do not merge across accounts.
 - You can connect additional sign-in methods later under **Settings → Connected accounts**.
 - Invited by email? Sign in with that exact address, then open your invite link.
-` },
-      { slug: 'your-profile', title: 'Your profile', body: `
+`,
+      },
+      {
+        slug: "your-profile",
+        title: "Your profile",
+        body: `
 Your profile is how teammates recognise you in assignee lists, chats and the audit log.
 
 ## What is on it
@@ -66,8 +75,12 @@ Your profile is how teammates recognise you in assignee lists, chats and the aud
 Good profiles make assignment faster: a accurate job role, current skills, and a real photo or initials avatar. Update them when your focus changes.
 
 Open **Profile** from the account menu (top-right avatar) to edit.
-` },
-      { slug: 'first-project', title: 'Your first project', body: `
+`,
+      },
+      {
+        slug: "first-project",
+        title: "Your first project",
+        body: `
 A project is the container for everything: findings, assets, members, roles, rules and the audit log. Your first project takes about a minute.
 
 ## Create it
@@ -87,8 +100,12 @@ You become its **Project Manager** automatically, and you are the project's Owne
 ## Next steps
 
 Add assets (the things being tested), invite the team, and file the first finding. Everything else can be tuned as you learn how your team works.
-` },
-      { slug: 'project-overview', title: 'Project overview tour', body: `
+`,
+      },
+      {
+        slug: "project-overview",
+        title: "Project overview tour",
+        body: `
 The project overview is the home page of a project. You reach it from **Projects → Open**, or from the project name on most screens.
 
 ## What you see
@@ -106,8 +123,12 @@ Assets, Members, Project settings, Audit log, Reports, Graph and Timeline take y
 ## Tip
 
 Pin the overview in your routine: it answers “are we healthy?” in five seconds: open count, SLA health, and the newest findings.
-` },
-      { slug: 'inviting-teammates', title: 'Inviting teammates', body: `
+`,
+      },
+      {
+        slug: "inviting-teammates",
+        title: "Inviting teammates",
+        body: `
 People join projects through invite links. There is no email server required - you share the link, they sign in with that email, and they land in the project.
 
 ## Invite someone
@@ -124,8 +145,12 @@ People join projects through invite links. There is no email server required - y
 - Roles at invite time can be changed immediately from the Team table
 
 See **Members & invites** for expiry, revocation and troubleshooting.
-` },
-      { slug: 'dashboard-tour', title: 'Dashboard & analytics tour', body: `
+`,
+      },
+      {
+        slug: "dashboard-tour",
+        title: "Dashboard & analytics tour",
+        body: `
 The dashboard aggregates every project you belong to. It answers three questions: what changed, what is late, and what is risky.
 
 ## Period switcher
@@ -145,8 +170,12 @@ Trends (reported vs patched, severity donut), SLA health, findings by status, ag
 ## Analytics page
 
 Deeper cuts: time-to-fix by severity against SLA targets, OWASP distribution, and per-member fixed/reopened counts. The CSV export button downloads the headline dataset.
-` },
-      { slug: 'navigation-search', title: 'Navigation & search', body: `
+`,
+      },
+      {
+        slug: "navigation-search",
+        title: "Navigation & search",
+        body: `
 ## The header
 
 Dashboard, Analytics, Reports (tracker), Projects, Settings and Docs sit in the top bar. The right side holds **Search**, your **Inbox** (with unread count), and the **account menu** (Profile, sign out).
@@ -163,8 +192,12 @@ Many pages accept an optional project: without one they default to your first pr
 
 - Enter on a focused table row opens it
 - In Docs, press **/** to focus search, **Esc** to clear
-` },
-      { slug: 'guest-mode', title: 'Guest mode (no account)', body: `
+`,
+      },
+      {
+        slug: "guest-mode",
+        title: "Guest mode (no account)",
+        body: `
 Guest mode is a full Mitigo workspace **without signing up**: no email, no password, and nothing leaves this browser.
 
 ## How it works
@@ -182,8 +215,12 @@ Guest mode is a full Mitigo workspace **without signing up**: no email, no passw
 - No invite links, API keys, webhooks or backups for guests
 
 Guest mode is for trying Mitigo, demos and offline drafting. Create a free account for sync, teammates, larger attachments and backups.
-` },
-      { slug: 'magic-link-sign-in', title: 'Sign-in options: magic link', body: `
+`,
+      },
+      {
+        slug: "magic-link-sign-in",
+        title: "Sign-in options: magic link",
+        body: `
 Email codes and sign-in links let you get in **without remembering a password**. They sit alongside email + password and the Google/Azure buttons on the sign-in page.
 
 ## Sign in with a link, step by step
@@ -203,8 +240,12 @@ Email codes and sign-in links let you get in **without remembering a password**.
 - **New device**: a link works anywhere the email can be opened, but finish in the browser you started from if the app asks you to
 
 Prefer passwords? Nothing changes: email + password and the provider buttons keep working exactly as before.
-` },
-      { slug: 'install-app', title: 'Install Mitigo as an app', body: `
+`,
+      },
+      {
+        slug: "install-app",
+        title: "Install Mitigo as an app",
+        body: `
 Mitigo ships a web app manifest (app name, icon and theme colour), so most browsers offer an **Install** option that pins Mitigo to your home screen or dock in its own window.
 
 ## Install it, step by step
@@ -233,12 +274,18 @@ iPhone and iPad (Safari):
 - Signing in works the same inside the installed app - email, password, OAuth and magic link all behave normally
 - A guest workspace lives in the browser profile that created it, so install from the profile you guest in
 - Firefox on desktop has no install prompt; bookmark Mitigo instead
-` },
-    ]
+`,
+      },
+    ],
   },
   {
-    id: 'reports', title: 'Reports & writing', topics: [
-      { slug: 'filing-a-report', title: 'Filing a report (quick start)', body: `
+    id: "reports",
+    title: "Reports & writing",
+    topics: [
+      {
+        slug: "filing-a-report",
+        title: "Filing a report (quick start)",
+        body: `
 ## The 60-second version
 
 1. **Reports → New report** (or the dashboard button)
@@ -255,8 +302,12 @@ Status becomes **Reported**, the team is notified, and (depending on rules) an a
 ## Required fields
 
 Projects can require specific fields at submit time. If submission is refused, the error names the missing fields - drafts are your friend while gathering evidence.
-` },
-      { slug: 'markdown-headings', title: 'Markdown: headings & structure', body: `
+`,
+      },
+      {
+        slug: "markdown-headings",
+        title: "Markdown: headings & structure",
+        body: `
 Good structure is kindness to the reader. Mitigo renders a Markdown subset safely (raw HTML is escaped).
 
 ## Headings
@@ -285,8 +336,12 @@ What an attacker gains.
 \`\`\`
 
 Keep headings descriptive - they double as skimmable navigation in long reports and exports.
-` },
-      { slug: 'markdown-emphasis-links', title: 'Markdown: emphasis & links', body: `
+`,
+      },
+      {
+        slug: "markdown-emphasis-links",
+        title: "Markdown: emphasis & links",
+        body: `
 ## Emphasis
 
 - **Bold** with double asterisks - for the one thing the reader must not miss
@@ -305,8 +360,12 @@ and the vendor advisory for details.
 ## References section
 
 Put durable links in the **References** field, one per line. The editor's add-link form formats common cases for you, and CVE lookup appends upstream references automatically.
-` },
-      { slug: 'markdown-lists', title: 'Markdown: lists & checklists', body: `
+`,
+      },
+      {
+        slug: "markdown-lists",
+        title: "Markdown: lists & checklists",
+        body: `
 Lists are how humans scan steps. Mitigo supports bullet lists and numbered lists.
 
 ## Bullets
@@ -334,8 +393,12 @@ Numbered lists renumber automatically:
 - End with the observable result, not your interpretation
 
 Checklist-style lines with brackets are rendered as plain text bullets - fine for evidence notes, just do not expect tick-box interactivity.
-` },
-      { slug: 'markdown-code', title: 'Markdown: code & proof of concept', body: `
+`,
+      },
+      {
+        slug: "markdown-code",
+        title: "Markdown: code & proof of concept",
+        body: `
 ## Inline code
 
 Wrap single tokens in backticks: \`grant_type\`, \`../etc/passwd\`, \`403\`. The renderer escapes anything dangerous inside.
@@ -355,8 +418,12 @@ Content-Type: application/json
 ## PoC field
 
 The **Proof of concept** field is deliberately literal text - paste the exact request and response there. Description and Steps can use fences too, but keep the PoC field as the canonical evidence; exports preserve it verbatim.
-` },
-      { slug: 'markdown-tables', title: 'Markdown: tables', body: `
+`,
+      },
+      {
+        slug: "markdown-tables",
+        title: "Markdown: tables",
+        body: `
 Pipe tables render when a header row is followed by a separator row of dashes.
 
 ## Example
@@ -375,8 +442,12 @@ Pipe tables render when a header row is followed by a separator row of dashes.
 - Alignment colons in the separator row are accepted and ignored
 
 Tables shine in test matrices (“role × endpoint → result”), environment inventories and before/after comparisons. For long prose, prefer lists.
-` },
-      { slug: 'markdown-images-quotes', title: 'Markdown: images, quotes & rules', body: `
+`,
+      },
+      {
+        slug: "markdown-images-quotes",
+        title: "Markdown: images, quotes & rules",
+        body: `
 ## Images
 
 \`![alt text](https://…)\` embeds an image from an http(s) URL. Mitigo **attachments** are usually better: they travel inside exports and backups, while hot-linked images depend on the host staying up.
@@ -396,8 +467,12 @@ A line of three or more dashes, asterisks or underscores separates major section
 ## Safety
 
 Everything you type is escaped first, so HTML and scripts in findings render as inert text. JavaScript URLs in links are neutralised.
-` },
-      { slug: 'poc-best-practices', title: 'Proof of concept best practices', body: `
+`,
+      },
+      {
+        slug: "poc-best-practices",
+        title: "Proof of concept best practices",
+        body: `
 A PoC should let a stranger reproduce your finding and convince a sceptic. Treat it as evidence, not decoration.
 
 ## Include
@@ -420,8 +495,12 @@ Paste into the PoC field literally. If the request is long, trim noise headers b
 ## Large files: share a link instead of uploading
 
 If the evidence is a big file (a poc.zip, a recording, a capture), you do not have to upload it into Mitigo. Paste a **Google Drive** or **OneDrive** link into the **Proof-of-concept file links** field on the report instead. Mitigo stores the link only and never downloads the file, so the evidence stays in your own drive. Share the file with the people who need it - sharing with specific people is safer than sharing with anyone who has the link. Small files can still be attached directly.
-` },
-      { slug: 'steps-to-reproduce', title: 'Steps to reproduce that work', body: `
+`,
+      },
+      {
+        slug: "steps-to-reproduce",
+        title: "Steps to reproduce that work",
+        body: `
 Steps are a script another engineer can perform. Write them for a competent stranger with access to the same environment.
 
 ## A reliable shape
@@ -440,8 +519,12 @@ Steps are a script another engineer can perform. Write them for a competent stra
 ## Markdown help
 
 Numbered lists renumber themselves; keep backticks around parameter names and endpoints. If step 3 needs a payload, either inline it in a code fence or point at the PoC field.
-` },
-      { slug: 'impact-writing', title: 'Writing impact (technical & business)', body: `
+`,
+      },
+      {
+        slug: "impact-writing",
+        title: "Writing impact (technical & business)",
+        body: `
 Impact answers: **so what?** Mitigo keeps two impact boxes because the audiences differ.
 
 ## Technical impact
@@ -457,8 +540,12 @@ What the organisation loses: regulatory exposure, fraud potential, downtime, sup
 Match words to severity. A Critical with a business impact paragraph that says “minor inconvenience” reads as inflated; align the story with the CVSS score and the technical facts.
 
 Both boxes support Markdown - short paragraphs and bullets beat walls of text.
-` },
-      { slug: 'remediation-writing', title: 'Remediation that gets followed', body: `
+`,
+      },
+      {
+        slug: "remediation-writing",
+        title: "Remediation that gets followed",
+        body: `
 Remediation text decides whether the fix is right or merely plausible. Write for the engineer who opens it at 9 a.m. with three other tickets.
 
 ## Include
@@ -477,8 +564,12 @@ Remediation text decides whether the fix is right or merely plausible. Write for
 ## Code snippets
 
 Markdown code fences are welcome here. A five-line correct snippet outperforms five paragraphs of advice. Reference the project's own patterns when they exist (“mirror the check already in \`InvoicePolicy\`”).
-` },
-      { slug: 'attachments', title: 'Attachments & evidence files', body: `
+`,
+      },
+      {
+        slug: "attachments",
+        title: "Attachments & evidence files",
+        body: `
 Attach screenshots, short videos, logs and request/response dumps directly to the finding.
 
 ## Limits
@@ -501,8 +592,12 @@ The **Everything (.zip)** download includes every attachment organised by projec
 - Name files meaningfully: \`01-session-cookie-reuse.png\` beats \`screenshot.png\`
 - Redact real user data and live tokens before attaching
 - Keep the PoC field textual - attachments complement it, they do not replace it
-` },
-      { slug: 'templates-drafts', title: 'Templates & drafts', body: `
+`,
+      },
+      {
+        slug: "templates-drafts",
+        title: "Templates & drafts",
+        body: `
 ## Finding templates
 
 Start from a built-in template (SQL injection, XSS, IDOR) or your project's own templates in the editor's **Template** picker. Templates prefill type, CWE/OWASP, description, steps, PoC and remediation skeletons - edit everything afterwards.
@@ -516,8 +611,12 @@ Projects define templates in **Project settings → Project templates**, cloned 
 ## When drafts are off
 
 A project can disable drafts entirely: the button disappears and submissions must be complete. Plan evidence gathering accordingly - the error message names missing fields precisely.
-` },
-      { slug: 'import-findings', title: 'Import findings from SARIF or CSV', body: `
+`,
+      },
+      {
+        slug: "import-findings",
+        title: "Import findings from SARIF or CSV",
+        body: `
 Bring scanner results in bulk instead of retyping them. The **Import findings** button on the Reports page accepts SARIF and CSV files and creates **draft** reports you triage before publishing.
 
 ## Import, step by step
@@ -557,7 +656,8 @@ Severity accepts words (critical, high, medium, low, info) or a CVSS-style numbe
 - Required-field rules apply on publish, not import, so rough rows become drafts safely
 - Duplicates are **not** merged - de-dupe in the scanner export, or triage drafts into Duplicate afterwards
 - Large evidence still belongs in attachments; imports carry text only
-` },
-    ]
-  }
-]
+`,
+      },
+    ],
+  },
+];

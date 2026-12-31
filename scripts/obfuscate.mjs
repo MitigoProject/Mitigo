@@ -1,16 +1,3 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
 import { readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join, relative, resolve } from "node:path";
@@ -23,7 +10,6 @@ if (typeof obfuscate !== "function") {
 }
 
 const PUBLIC_DIR = join(process.cwd(), ".output", "public");
-
 
 const CFF_MAX_BYTES = 1_500_000;
 
@@ -58,16 +44,12 @@ const baseOptions = {
   stringArrayWrappersParametersMaxCount: 4,
   stringArrayWrappersType: "function",
   transformObjectKeys: false,
-  
-  
+
   unicodeEscapeSequence: false,
   ignoreImports: true,
   sourceMap: false,
   target: "browser",
 };
-
-
-
 
 const largeOptions = {
   ...baseOptions,
@@ -190,7 +172,9 @@ async function syncPublicAssetManifest() {
     try {
       data = JSON.parse(code.slice(jsonStart, jsonEnd + 1));
     } catch {
-      console.warn(`obfuscate: could not parse public asset manifest in ${relative(process.cwd(), file)}, skipping sync`);
+      console.warn(
+        `obfuscate: could not parse public asset manifest in ${relative(process.cwd(), file)}, skipping sync`,
+      );
       continue;
     }
 
@@ -219,7 +203,9 @@ async function syncPublicAssetManifest() {
     if (changed) {
       code = code.slice(0, jsonStart) + JSON.stringify(data, null, 2) + code.slice(jsonEnd + 1);
       await writeFile(file, code);
-      console.log(`obfuscate: synced public asset manifest in ${relative(process.cwd(), file)} (${patched} entries)`);
+      console.log(
+        `obfuscate: synced public asset manifest in ${relative(process.cwd(), file)} (${patched} entries)`,
+      );
     }
   }
   if (!patched) console.log("obfuscate: public asset manifest already in sync");

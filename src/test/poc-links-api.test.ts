@@ -27,15 +27,24 @@ let fetchMock: ReturnType<typeof vi.fn>;
 
 async function call(method: string, path: string, body?: any, caller = token) {
   seq += 1;
-  const headers: Record<string, string> = { authorization: `Bearer ${caller}`, "x-forwarded-for": `198.51.100.${(seq % 50) + 1}` };
+  const headers: Record<string, string> = {
+    authorization: `Bearer ${caller}`,
+    "x-forwarded-for": `198.51.100.${(seq % 50) + 1}`,
+  };
   if (body) headers["content-type"] = "application/json";
   const res = await handleApi(
-    new Request(`http://localhost${path}`, { method, headers, body: body ? JSON.stringify(body) : undefined }),
+    new Request(`http://localhost${path}`, {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    }),
   );
   let json: any = null;
   try {
     json = await res.json();
-  } catch { }
+  } catch {
+    // response body is not JSON in this stub; ignore
+  }
   return { status: res.status, json };
 }
 
@@ -43,7 +52,13 @@ async function seedReport(extra: any = {}) {
   const proj = await call("POST", "/api/projects", { name: "PoC links project" });
   const pid = proj.json.id as string;
   const rep = await call("POST", `/api/projects/${pid}/reports`, {
-    title: "Finding", severity: "Low", impact: "i", steps: "s", poc: "p", remediation: "r", ...extra,
+    title: "Finding",
+    severity: "Low",
+    impact: "i",
+    steps: "s",
+    poc: "p",
+    remediation: "r",
+    ...extra,
   });
   return { pid, id: rep.json.id as string, refId: rep.json.refId as string };
 }
@@ -55,8 +70,17 @@ beforeEach(() => {
   stub.objects.clear();
   stub.db.profiles = [
     {
-      id: "user-a", email: "alice@example.com", name: "Alice", job_role: "", org: "", tz: "UTC",
-      skills: "", theme: "Dark", prefs: {}, onboarded: true, created_at: new Date().toISOString(),
+      id: "user-a",
+      email: "alice@example.com",
+      name: "Alice",
+      job_role: "",
+      org: "",
+      tz: "UTC",
+      skills: "",
+      theme: "Dark",
+      prefs: {},
+      onboarded: true,
+      created_at: new Date().toISOString(),
     },
   ];
   token = stub.addUser("user-a", "alice@example.com", { full_name: "Alice" });
@@ -76,9 +100,18 @@ describe("external PoC links", () => {
 
   it("refuses a link on any other host, an http link, or a script URL", async () => {
     const { pid } = await seedReport();
-    for (const bad of ["https://evil.example/poc.zip", "http://drive.google.com/x", "javascript:alert(1)"]) {
+    for (const bad of [
+      "https://evil.example/poc.zip",
+      "http://drive.google.com/x",
+      "javascript:alert(1)",
+    ]) {
       const out = await call("POST", `/api/projects/${pid}/reports`, {
-        title: "Bad link", severity: "Low", impact: "i", steps: "s", poc: "p", remediation: "r",
+        title: "Bad link",
+        severity: "Low",
+        impact: "i",
+        steps: "s",
+        poc: "p",
+        remediation: "r",
         details: { pocLinks: bad },
       });
       expect(out.status, bad).toBe(400);
@@ -95,14 +128,18 @@ describe("external PoC links", () => {
     st = await call("GET", "/api/state");
     expect(st.json.reports.find((x: any) => x.id === id).pocLinks).toBe("https://1drv.ms/u/s!abc");
 
-    const bad = await call("PATCH", `/api/reports/${id}`, { details: { pocLinks: "https://evil.example/x" } });
+    const bad = await call("PATCH", `/api/reports/${id}`, {
+      details: { pocLinks: "https://evil.example/x" },
+    });
     expect(bad.status).toBe(400);
   });
 
   it("still lets a reporter upload a file instead of a link", async () => {
     const { id } = await seedReport({ details: { pocLinks: LINK } });
     const up = await call("POST", `/api/reports/${id}/files`, {
-      name: "poc.zip", mime: "application/zip", b64: Buffer.from("PK\u0003\u0004").toString("base64"),
+      name: "poc.zip",
+      mime: "application/zip",
+      b64: Buffer.from("PK\u0003\u0004").toString("base64"),
     });
     expect(up.status).toBe(200);
     expect((stub.db.files || []).length).toBe(1);

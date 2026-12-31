@@ -16,30 +16,31 @@
 // ceiling. Over a ceiling, existing files stay downloadable and nothing is
 // deleted - only new uploads are refused.
 
-export const STORAGE_MB = 1024 * 1024
+export const STORAGE_MB = 1024 * 1024;
 
 export const STORAGE_CAP_DEFAULTS = {
   projectMb: 50,
   ownerMb: 100,
   totalMb: 900,
   b2TotalMb: 9000,
-}
+};
 
 const positiveMb = (raw, fallback) => {
-  const n = Number(String(raw ?? '').trim())
-  return Number.isFinite(n) && n > 0 ? n : fallback
-}
+  const n = Number(String(raw ?? "").trim());
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+};
 
 /**
  * The storage ceilings for this deployment, in MB and in bytes.
  * `driver` is 'b2' while the Backblaze B2 driver is active, which lifts the
  * default deployment total to the larger Backblaze allowance.
  */
-export function storageCaps(env = process.env, driver = 'supabase') {
-  const totalDefault = driver === 'b2' ? STORAGE_CAP_DEFAULTS.b2TotalMb : STORAGE_CAP_DEFAULTS.totalMb
-  const projectMb = positiveMb(env['MITIGO_STORAGE_PROJECT_MB'], STORAGE_CAP_DEFAULTS.projectMb)
-  const ownerMb = positiveMb(env['MITIGO_STORAGE_OWNER_MB'], STORAGE_CAP_DEFAULTS.ownerMb)
-  const totalMb = positiveMb(env['MITIGO_STORAGE_TOTAL_MB'], totalDefault)
+export function storageCaps(env = process.env, driver = "supabase") {
+  const totalDefault =
+    driver === "b2" ? STORAGE_CAP_DEFAULTS.b2TotalMb : STORAGE_CAP_DEFAULTS.totalMb;
+  const projectMb = positiveMb(env["MITIGO_STORAGE_PROJECT_MB"], STORAGE_CAP_DEFAULTS.projectMb);
+  const ownerMb = positiveMb(env["MITIGO_STORAGE_OWNER_MB"], STORAGE_CAP_DEFAULTS.ownerMb);
+  const totalMb = positiveMb(env["MITIGO_STORAGE_TOTAL_MB"], totalDefault);
   return {
     projectMb,
     ownerMb,
@@ -47,11 +48,11 @@ export function storageCaps(env = process.env, driver = 'supabase') {
     projectBytes: Math.round(projectMb * STORAGE_MB),
     ownerBytes: Math.round(ownerMb * STORAGE_MB),
     totalBytes: Math.round(totalMb * STORAGE_MB),
-  }
+  };
 }
 
 /** The ceilings in MB, the shape /api/state reports for the Storage card. */
-export const storageCapsSummary = (env = process.env, driver = 'supabase') => {
-  const c = storageCaps(env, driver)
-  return { projectMb: c.projectMb, ownerMb: c.ownerMb, totalMb: c.totalMb }
-}
+export const storageCapsSummary = (env = process.env, driver = "supabase") => {
+  const c = storageCaps(env, driver);
+  return { projectMb: c.projectMb, ownerMb: c.ownerMb, totalMb: c.totalMb };
+};

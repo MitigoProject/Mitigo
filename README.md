@@ -105,7 +105,7 @@ own values in `.env`, and never commit that file.
 | Backend           | Nitro server routes, Supabase (Postgres, Auth, Realtime)        |
 | Documents         | pdfmake for PDF export                                          |
 | Tests             | Vitest                                                          |
-| Hosting           | Local (Nitro server), your own Supabase project                  |
+| Hosting           | Local (Nitro server), your own Supabase project                 |
 
 ## Project structure
 
@@ -127,13 +127,13 @@ scripts/       Checks and QA helpers
 
 ## Scripts
 
-| Command          | Purpose             |
-| ---------------- | ------------------- |
-| `npm run dev`    | Development server  |
-| `npm run build`  | Production build    |
-| `npm test`       | Test suite          |
-| `npm run lint`   | Lint                |
-| `npm run qa`     | Guest, collab and security QA scripts |
+| Command         | Purpose                               |
+| --------------- | ------------------------------------- |
+| `npm run dev`   | Development server                    |
+| `npm run build` | Production build                      |
+| `npm test`      | Test suite                            |
+| `npm run lint`  | Lint                                  |
+| `npm run qa`    | Guest, collab and security QA scripts |
 
 `make install`, `make dev`, `make build` and `make test` wrap the same commands.
 

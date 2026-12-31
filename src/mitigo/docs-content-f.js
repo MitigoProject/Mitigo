@@ -1,7 +1,12 @@
 export const DOCS_F = [
   {
-    id: 'appearance-vulnerabilities', title: 'Appearance, cookies & legal', topics: [
-      { slug: 'appearance-accent', title: 'Accent colour, fonts and text size', body: `
+    id: "appearance-vulnerabilities",
+    title: "Appearance, cookies & legal",
+    topics: [
+      {
+        slug: "appearance-accent",
+        title: "Accent colour, fonts and text size",
+        body: `
 Mitigo adapts to the way you read a dense tracker. Open **Settings → Appearance** to change the accent colour, the font family and the base text size. Choices are saved to your profile so they follow you between devices, and mirrored into a first-party cookie on each browser so the page paints in your colours before your account finishes loading.
 
 ## What you can change
@@ -17,8 +22,12 @@ Mitigo adapts to the way you read a dense tracker. Open **Settings → Appearanc
 - The accent is darkened or lightened automatically for text and hover states so contrast stays readable on both dark and light themes
 - **Reset to defaults** puts everything back to the shipped look at any time
 - Your font and colour choices are applied before React boots, so you will not see a flash of the default look on reload
-` },
-      { slug: 'appearance-themes', title: 'Dark, light and system themes', body: `
+`,
+      },
+      {
+        slug: "appearance-themes",
+        title: "Dark, light and system themes",
+        body: `
 Mitigo ships with a dark interface by default because that is what most security teams want on a long engagement, but a light theme is fully supported.
 
 ## How the theme is decided
@@ -34,8 +43,12 @@ Your theme choice is saved on the profile and remembered in a first-party prefer
 ## Readable contrast
 
 The light theme is not a simple inversion. Background colours, borders, muted text and code blocks are separately tuned so tables of findings stay legible and copy buttons remain visible. If a custom accent is too pale for light mode, choose one of the presets; they are chosen to sit well on both themes.
-` },
-      { slug: 'appearance-density', title: 'Density and date formats', body: `
+`,
+      },
+      {
+        slug: "appearance-density",
+        title: "Density and date formats",
+        body: `
 Dense trackers reward compact layouts, but readability matters more on a large screen.
 
 ## Density
@@ -50,8 +63,12 @@ Dense trackers reward compact layouts, but readability matters more on a large s
 - **US** - month-day-year (12/31/2026)
 
 Both settings are stored with your profile and applied everywhere in the interface, including report history and the audit log view. Exports keep ISO timestamps so a spreadsheet can sort them correctly regardless of the display format you chose.
-` },
-      { slug: 'appearance-cookies', title: 'Cookies and browser storage: the full list', body: `
+`,
+      },
+      {
+        slug: "appearance-cookies",
+        title: "Cookies and browser storage: the full list",
+        body: `
 Mitigo sets no advertising, analytics, cross-site or fingerprinting cookies. Everything it writes to a browser exists to remember a choice you made, and every entry is listed on the privacy page as well.
 
 ## Cookies Mitigo sets
@@ -71,8 +88,12 @@ Mitigo sets no advertising, analytics, cross-site or fingerprinting cookies. Eve
 ## Clearing them
 
 Signing out removes the session token. Clearing site data in your browser removes every preference. Nothing in browser storage contains your findings or your account data beyond the session token.
-` },
-      { slug: 'privacy-page-explained', title: 'The privacy page, section by section', body: `
+`,
+      },
+      {
+        slug: "privacy-page-explained",
+        title: "The privacy page, section by section",
+        body: `
 The privacy notice at /privacy is written to describe what the published code actually does, not a generic template. It has no placeholder organisation because Mitigo is an open source project, not a company.
 
 ## What it covers
@@ -90,8 +111,12 @@ The privacy notice at /privacy is written to describe what the published code ac
 ## Exporting it
 
 Every legal page has a **Download PDF** button that renders the same content through the built-in exporter, plus Markdown, plain text and a print view. Export it once if you need a copy for a client's procurement process, but remember it is versioned with the source and should be re-read after an update.
-` },
-      { slug: 'terms-page-explained', title: 'The terms page, in plain language', body: `
+`,
+      },
+      {
+        slug: "terms-page-explained",
+        title: "The terms page, in plain language",
+        body: `
 The terms at /terms set out what Mitigo is and what it is not, in the same plain-language style as the privacy notice.
 
 ## The key points
@@ -106,8 +131,12 @@ The terms at /terms set out what Mitigo is and what it is not, in the same plain
 ## Exporting
 
 Like the privacy page, the terms export to PDF, Markdown, plain text and HTML. A procurement or legal review can take the PDF away with the date it was last reviewed.
-` },
-      { slug: 'cookie-consent-position', title: 'Why there is no cookie banner', body: `
+`,
+      },
+      {
+        slug: "cookie-consent-position",
+        title: "Why there is no cookie banner",
+        body: `
 Most cookie banners exist to get consent for tracking the law requires consent for. Mitigo does not do that tracking, so a banner would be asking for permission you do not need to give.
 
 ## The reasoning
@@ -119,8 +148,12 @@ Most cookie banners exist to get consent for tracking the law requires consent f
 ## What that means in practice
 
 Because nothing is used for tracking, the app does not need to interrupt your first visit with a consent dialog. It does still tell you exactly what is stored, in the privacy notice and in the appearance card, so you can see the inventory without accepting anything. If you are adapting Mitigo for a jurisdiction that wants a notice anyway, the inventory in the privacy page is the list to show.
-` },
-      { slug: 'helpful-free-apis', title: 'Helpful free security APIs (no key)', body: `
+`,
+      },
+      {
+        slug: "helpful-free-apis",
+        title: "Helpful free security APIs (no key)",
+        body: `
 Mitigo uses free, public, no-key vulnerability APIs so you get live intelligence without purchasing a subscription. Every one of them is fetched server-side so your session and your findings never reach the upstream service.
 
 ## Used by the app
@@ -142,8 +175,12 @@ Mitigo uses free, public, no-key vulnerability APIs so you get live intelligence
 ## Rate limits matter
 
 Unauthenticated NVD calls are throttled. If a search fails with a rate-limit message, wait a minute and try again. The app caches KEV entries for several hours so repeated lookups do not hammer CISA.
-` },
-      { slug: 'recent-vulnerabilities-section', title: 'The Recent vulnerabilities section', body: `
+`,
+      },
+      {
+        slug: "recent-vulnerabilities-section",
+        title: "The Recent vulnerabilities section",
+        body: `
 The Recent vulnerabilities section keeps newly published CVEs one glance away. It is available without signing in on the landing page, and again on the API and health page once you are in.
 
 ## How to use it
@@ -166,8 +203,12 @@ The Recent vulnerabilities section keeps newly published CVEs one glance away. I
 - NVD publishes at its own pace, so very new CVE ids may not have a full record yet
 - Recent lists are built from publication date, which is why a CVE updated today but published months ago will not appear
 - Everything is read-only here; to turn a CVE into a finding, use the CVE lookup inside the report editor which can prefill a draft
-` },
-      { slug: 'recent-cves-search', title: 'Searching recent CVEs by product', body: `
+`,
+      },
+      {
+        slug: "recent-cves-search",
+        title: "Searching recent CVEs by product",
+        body: `
 The keyword box narrows the feed from the whole of NVD to the products you actually care about.
 
 ## Useful searches
@@ -184,8 +225,12 @@ The keyword box narrows the feed from the whole of NVD to the products you actua
 - The search is a keyword match on the advisory text, so vendor names and product names both work
 - If a search returns nothing, widen the window first, then try a shorter product name
 - Copy a CVE id from the list and paste it into a finding, or look it up with the detail toggle for its KEV and EPSS values
-` },
-      { slug: 'legal-export-pdf', title: 'Exporting the legal pages as PDF', body: `
+`,
+      },
+      {
+        slug: "legal-export-pdf",
+        title: "Exporting the legal pages as PDF",
+        body: `
 Both the privacy notice and the terms of use export as PDF, Markdown, plain text and HTML, so you can attach either to a client engagement, a vendor review or a procurement pack.
 
 ## From the page
@@ -201,8 +246,12 @@ The exported file carries the same headings, paragraphs and tables you see on sc
 ## If PDF generation fails
 
 Print to PDF uses your browser's own dialog as a fallback. If the direct PDF button falls back to a print window, choose "Save as PDF" there; the resulting file carries the same content.
-` },
-      { slug: 'self-hosting-liability', title: 'Self-hosting: who is responsible for what', body: `
+`,
+      },
+      {
+        slug: "self-hosting-liability",
+        title: "Self-hosting: who is responsible for what",
+        body: `
 Mitigo is software you can run yourself. That is the point of an open source tracker, and it also splits responsibility in a way worth understanding before you put real engagements into it.
 
 ## You own, when you self-host
@@ -221,7 +270,8 @@ Mitigo is software you can run yourself. That is the point of an open source tra
 ## A public test instance
 
 A test instance run by a contributor is for evaluation. It has no uptime promise, may be reset, and should never hold real client data or live credentials. Treat it as a demo, keep a copy of anything you care about, and stand up your own instance when the work is real.
-` },
-    ]
+`,
+      },
+    ],
   },
-]
+];

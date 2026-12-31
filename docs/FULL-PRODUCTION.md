@@ -12,11 +12,11 @@ checklist to tick off on the day you go live.
 
 ## 0. What you will end up with
 
-| Piece | Runs on | Notes |
-| --- | --- | --- |
-| App + `/api/*` backend | Your machine (`npm run dev`, port 5173) | SSR Node server |
-| Database + auth + realtime | Your own Supabase project | Postgres, Auth, Realtime, Storage |
-| Mail (optional) | SMTP or Resend | invites and digests; without it they stay in-app |
+| Piece                      | Runs on                                 | Notes                                            |
+| -------------------------- | --------------------------------------- | ------------------------------------------------ |
+| App + `/api/*` backend     | Your machine (`npm run dev`, port 5173) | SSR Node server                                  |
+| Database + auth + realtime | Your own Supabase project               | Postgres, Auth, Realtime, Storage                |
+| Mail (optional)            | SMTP or Resend                          | invites and digests; without it they stay in-app |
 
 Guest mode works with **no** account and **no** server: it is a local trial
 capped at **3 projects and 20 reports** per guest workspace. A real account has
@@ -47,13 +47,13 @@ variable.
 
 ### Optional keys (tell me which you want, and I will wire them)
 
-| Key | What it turns on |
-| --- | --- |
-| `MITIGO_ENCRYPTION_KEY` | **required** - encrypts asset credentials and backup secrets at rest. `openssl rand -hex 32`. I can generate one for you; back it up offline (losing it makes existing encrypted values unreadable). |
-| `MITIGO_RESEND_API_KEY` + `MITIGO_MAIL_FROM` | email invites and digests via Resend |
-| `MITIGO_SMTP_HOST`/`_PORT`/`_USER`/`_PASS`/`_SECURE` + `MITIGO_MAIL_FROM` | the same over your own SMTP |
-| `NVD_API_KEY` | raises the CVE lookup rate limit (optional) |
-| `MITIGO_PASSKEYS=true` | reserved: passkey sign-in is not implemented in this build, so setting it has no effect |
+| Key                                                                       | What it turns on                                                                                                                                                                                     |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `MITIGO_ENCRYPTION_KEY`                                                   | **required** - encrypts asset credentials and backup secrets at rest. `openssl rand -hex 32`. I can generate one for you; back it up offline (losing it makes existing encrypted values unreadable). |
+| `MITIGO_RESEND_API_KEY` + `MITIGO_MAIL_FROM`                              | email invites and digests via Resend                                                                                                                                                                 |
+| `MITIGO_SMTP_HOST`/`_PORT`/`_USER`/`_PASS`/`_SECURE` + `MITIGO_MAIL_FROM` | the same over your own SMTP                                                                                                                                                                          |
+| `NVD_API_KEY`                                                             | raises the CVE lookup rate limit (optional)                                                                                                                                                          |
+| `MITIGO_PASSKEYS=true`                                                    | reserved: passkey sign-in is not implemented in this build, so setting it has no effect                                                                                                              |
 
 ---
 
@@ -72,21 +72,21 @@ migrations you have not applied yet (they are all written to be re-runnable).
 
 Migrations in order:
 
-| File | What it adds |
-| --- | --- |
-| `0000_migration.sql` | core tables + RLS on them, revoke browser roles |
-| `0001_live_updates_doorbell.sql` | realtime refresh triggers |
-| `0002_webhook_format.sql` | webhook format column |
-| `0003_report_watchers.sql` | report watchers |
-| `0004_api_key_last_used.sql` | `api_keys.last_used_at` |
-| `0005_comment_reactions.sql` | comment reactions |
-| `0006_webhook_signing_secret.sql` | webhook signing secret |
-| `0007_indexes.sql` | hot-path indexes |
-| `0008_feature_tables.sql` | orgs, share links, login events, announcements, health probes, webhook deliveries, report versions, passkeys |
-| `0009_columns.sql` | trash, approvals, edit tracking, API key expiry/scope/IP, audit hash chain |
-| `0010_go_live_columns.sql` | `reports.comments_disabled`, `reports.scope`, `assets.owner_name`, `assets.credentials_enc` |
-| `0011_account_activity.sql` | `activity_events` (per-account activity log) |
-| `0012_rls_lockdown.sql` | RLS + revoke for every table added after `0000` |
+| File                              | What it adds                                                                                                 |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `0000_migration.sql`              | core tables + RLS on them, revoke browser roles                                                              |
+| `0001_live_updates_doorbell.sql`  | realtime refresh triggers                                                                                    |
+| `0002_webhook_format.sql`         | webhook format column                                                                                        |
+| `0003_report_watchers.sql`        | report watchers                                                                                              |
+| `0004_api_key_last_used.sql`      | `api_keys.last_used_at`                                                                                      |
+| `0005_comment_reactions.sql`      | comment reactions                                                                                            |
+| `0006_webhook_signing_secret.sql` | webhook signing secret                                                                                       |
+| `0007_indexes.sql`                | hot-path indexes                                                                                             |
+| `0008_feature_tables.sql`         | orgs, share links, login events, announcements, health probes, webhook deliveries, report versions, passkeys |
+| `0009_columns.sql`                | trash, approvals, edit tracking, API key expiry/scope/IP, audit hash chain                                   |
+| `0010_go_live_columns.sql`        | `reports.comments_disabled`, `reports.scope`, `assets.owner_name`, `assets.credentials_enc`                  |
+| `0011_account_activity.sql`       | `activity_events` (per-account activity log)                                                                 |
+| `0012_rls_lockdown.sql`           | RLS + revoke for every table added after `0000`                                                              |
 
 `0012` matters: without it the publishable (anon) key can reach the newer
 tables through PostgREST. Do not skip it.
@@ -142,16 +142,16 @@ protection on (if your plan has it).
 Set these in `.env` at the repo root (`cp .env.example .env`; `.env` is
 gitignored):
 
-| Variable | Secret? | Notes |
-| --- | --- | --- |
-| `SUPABASE_URL` | no | `https://<your-project-ref>.supabase.co` |
-| `SUPABASE_PUBLISHABLE_KEY` | no | `sb_publishable_…` |
-| `SUPABASE_SERVICE_ROLE_KEY` | **yes** | from Supabase dashboard; the server also accepts `SUPABASE_SECRET_KEY` (the newer `sb_secret_…` name) |
-| `MITIGO_ENCRYPTION_KEY` | **yes** | 64 hex chars, `openssl rand -hex 32` |
-| `VITE_SUPABASE_URL` | build-time | same URL |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | build-time | same publishable key |
-| `VITE_SUPABASE_PROJECT_ID` | build-time | your project ref |
-| `MITIGO_MAIL_FROM` etc. | yes/no | optional mail, section 5 |
+| Variable                        | Secret?    | Notes                                                                                                 |
+| ------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------- |
+| `SUPABASE_URL`                  | no         | `https://<your-project-ref>.supabase.co`                                                              |
+| `SUPABASE_PUBLISHABLE_KEY`      | no         | `sb_publishable_…`                                                                                    |
+| `SUPABASE_SERVICE_ROLE_KEY`     | **yes**    | from Supabase dashboard; the server also accepts `SUPABASE_SECRET_KEY` (the newer `sb_secret_…` name) |
+| `MITIGO_ENCRYPTION_KEY`         | **yes**    | 64 hex chars, `openssl rand -hex 32`                                                                  |
+| `VITE_SUPABASE_URL`             | build-time | same URL                                                                                              |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | build-time | same publishable key                                                                                  |
+| `VITE_SUPABASE_PROJECT_ID`      | build-time | your project ref                                                                                      |
+| `MITIGO_MAIL_FROM` etc.         | yes/no     | optional mail, section 5                                                                              |
 
 `VITE_*` values are baked into the browser bundle and are public by design;
 everything else must stay server-side.

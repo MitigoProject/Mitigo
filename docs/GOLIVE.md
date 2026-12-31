@@ -44,7 +44,7 @@ here as manual steps.
      CORS rule allowing `s3_put,s3_get,s3_head,s3_delete` from the app origin
      (the exact `b2 bucket update --cors-rules ...` command is in the pull
      request that added this), and confirm one test upload works.
-   Restart the dev server after any env change.
+     Restart the dev server after any env change.
 3. **Supabase Auth** (Dashboard → Authentication):
    - Site URL = `http://localhost:5173`; redirect URLs include
      `http://localhost:5173/auth/callback` and `http://localhost:5173/invite/*`.
@@ -72,7 +72,7 @@ Tick each box in `todo.md` as you complete it.
 1. **Boot**: open `http://localhost:5173` in a private window. The app loads
    with no console errors and no mixed-content warnings.
 2. **Email OTP sign-in**: create an account with email + OTP. Open the
-   inbox *and* the spam folder once; confirm the mail came from your
+   inbox _and_ the spam folder once; confirm the mail came from your
    configured sender. If it lands in spam, fix before proceeding (see
    `todo.md` section 1).
 3. **Google / Microsoft sign-in**: sign in with Google (and Microsoft if

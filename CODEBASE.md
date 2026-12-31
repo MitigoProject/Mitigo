@@ -12,35 +12,35 @@ targets in the repo.
 
 ## Root files
 
-| File | Purpose |
-|---|---|
-| `package.json`, `package-lock.json` | app dependencies and scripts (`dev`, `build`, `test`, `lint`, `qa`) |
-| `vite.config.ts` | Vite + TanStack Start + Nitro (cloudflare-module preset; plain plugins, no preset package) |
-| `.nvmrc`, `Makefile` | Node 22 pin and one-command task targets |
-| `.env.example` | documented copy-me template; real `.env` is gitignored |
-| `SECURITY.md` | responsible-disclosure policy (incl. out-of-scope list) + secure deployment checklist |
-| `deployment.md` | local setup guide (Supabase project, env vars, running the app) |
-| `todo.md` | operator to-do list: domain purchase, DNS, dashboard configuration, go-live checks, future-feature roadmap |
-| `docs/GUIDE.md` | chronological change log paired with the in-app guide |
-| `docs/QA-COVERAGE.md` | maps every QA area (routes, roles, sessions, buttons, config, confidentiality) to the test/script that proves it |
-| `docs/FULL-PRODUCTION.md` | full production manual: database, auth, keys, mail, hosting, guest limits, backups, monitoring |
-| `scripts/obfuscate.mjs` | optional post-build obfuscator (not run by default; kept as opt-in tooling) |
+| File                                | Purpose                                                                                                          |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `package.json`, `package-lock.json` | app dependencies and scripts (`dev`, `build`, `test`, `lint`, `qa`)                                              |
+| `vite.config.ts`                    | Vite + TanStack Start + Nitro (cloudflare-module preset; plain plugins, no preset package)                       |
+| `.nvmrc`, `Makefile`                | Node 22 pin and one-command task targets                                                                         |
+| `.env.example`                      | documented copy-me template; real `.env` is gitignored                                                           |
+| `SECURITY.md`                       | responsible-disclosure policy (incl. out-of-scope list) + secure deployment checklist                            |
+| `deployment.md`                     | local setup guide (Supabase project, env vars, running the app)                                                  |
+| `todo.md`                           | operator to-do list: domain purchase, DNS, dashboard configuration, go-live checks, future-feature roadmap       |
+| `docs/GUIDE.md`                     | chronological change log paired with the in-app guide                                                            |
+| `docs/QA-COVERAGE.md`               | maps every QA area (routes, roles, sessions, buttons, config, confidentiality) to the test/script that proves it |
+| `docs/FULL-PRODUCTION.md`           | full production manual: database, auth, keys, mail, hosting, guest limits, backups, monitoring                   |
+| `scripts/obfuscate.mjs`             | optional post-build obfuscator (not run by default; kept as opt-in tooling)                                      |
 
 ## Frontend (`src/mitigo`, plain JSX)
 
-| File | Purpose |
-|---|---|
-| `store.jsx` | `StoreProvider` + `useStore()`: session boot, navigation, toasts, all domain actions (projects, reports, comments, files, lifecycle, rules, audit) |
-| `shell.jsx` | app gate: signed-out public header (sign-in / create account CTAs + kebab), header search, kebab menus, sidebar nav, command palette |
-| `auth-ui.jsx` | login page (Supabase native OAuth Google/Azure + email OTP sign-in) and callback page (PKCE session exchange) |
-| `api.js` | browser-side API client (`api.get/post/patch/del`, file download) |
-| `ui.jsx`, `ui2.jsx`, `advanced.jsx` | design-system primitives, cards, modals, charts |
-| `pages/*.jsx` | route pages: landing (`Auth.jsx`), dashboard, work/reports (with findings import), project admin, people, settings, templates, audit, notifications, docs viewer, exports, API center, tracker, terms/privacy, public status (`Status.jsx` at `/status`) |
-| `docs-content-a..f.js` | the 165-topic in-app guide data rendered to `/docs` |
-| `access.js`, `permissions.jsx`, `roles.js`, `lifecycle.js`, `workflow.jsx`, `details.js`, `files.js`, `rules.jsx`, `markdown.js`, `cvss.js`, `connectors.js`, `structured.jsx`, `importers.js`, `webhook-format.js`, `reactions.js` | shared pure logic, permissions, Markdown/CVSS/CVE helpers, SARIF/CSV importers, webhook payload formats (Slack/Teams/Discord/generic), comment reactions |
-| `netguard.js` | SSRF validation for webhook/backup outbound URLs |
-| `crypto.server.js` | server-only field encryption: scrypt-derived AES-256-GCM v2 ciphertexts + legacy decrypt, key-strength checks |
-| `audit.jsx` | audit log page helpers |
+| File                                                                                                                                                                                                                                | Purpose                                                                                                                                                                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `store.jsx`                                                                                                                                                                                                                         | `StoreProvider` + `useStore()`: session boot, navigation, toasts, all domain actions (projects, reports, comments, files, lifecycle, rules, audit)                                                                                                       |
+| `shell.jsx`                                                                                                                                                                                                                         | app gate: signed-out public header (sign-in / create account CTAs + kebab), header search, kebab menus, sidebar nav, command palette                                                                                                                     |
+| `auth-ui.jsx`                                                                                                                                                                                                                       | login page (Supabase native OAuth Google/Azure + email OTP sign-in) and callback page (PKCE session exchange)                                                                                                                                            |
+| `api.js`                                                                                                                                                                                                                            | browser-side API client (`api.get/post/patch/del`, file download)                                                                                                                                                                                        |
+| `ui.jsx`, `ui2.jsx`, `advanced.jsx`                                                                                                                                                                                                 | design-system primitives, cards, modals, charts                                                                                                                                                                                                          |
+| `pages/*.jsx`                                                                                                                                                                                                                       | route pages: landing (`Auth.jsx`), dashboard, work/reports (with findings import), project admin, people, settings, templates, audit, notifications, docs viewer, exports, API center, tracker, terms/privacy, public status (`Status.jsx` at `/status`) |
+| `docs-content-a..f.js`                                                                                                                                                                                                              | the 165-topic in-app guide data rendered to `/docs`                                                                                                                                                                                                      |
+| `access.js`, `permissions.jsx`, `roles.js`, `lifecycle.js`, `workflow.jsx`, `details.js`, `files.js`, `rules.jsx`, `markdown.js`, `cvss.js`, `connectors.js`, `structured.jsx`, `importers.js`, `webhook-format.js`, `reactions.js` | shared pure logic, permissions, Markdown/CVSS/CVE helpers, SARIF/CSV importers, webhook payload formats (Slack/Teams/Discord/generic), comment reactions                                                                                                 |
+| `netguard.js`                                                                                                                                                                                                                       | SSRF validation for webhook/backup outbound URLs                                                                                                                                                                                                         |
+| `crypto.server.js`                                                                                                                                                                                                                  | server-only field encryption: scrypt-derived AES-256-GCM v2 ciphertexts + legacy decrypt, key-strength checks                                                                                                                                            |
+| `audit.jsx`                                                                                                                                                                                                                         | audit log page helpers                                                                                                                                                                                                                                   |
 
 ## Server (`src/mitigo/api.server.js`)
 
@@ -61,7 +61,7 @@ TanStack file routes: `_app.*` in-app pages, `landing.tsx`, `login.tsx`, `auth.c
 
 ## Data model
 
-Supabase Postgres schema in `drizzle/schema.ts` + `supabase/migrations` (profiles, projects, project_members, custom_roles, invites, assets, reports, comments, files, rules, audit_log, notifications, api_keys, webhooks, backup_destinations, report_status_history, prefs). 
+Supabase Postgres schema in `drizzle/schema.ts` + `supabase/migrations` (profiles, projects, project_members, custom_roles, invites, assets, reports, comments, files, rules, audit_log, notifications, api_keys, webhooks, backup_destinations, report_status_history, prefs).
 
 ## Tests
 

@@ -18,7 +18,9 @@ function legacyEncrypt(text: string, passphrase: string): string {
   const iv = randomBytes(12);
   const c = createCipheriv("aes-256-gcm", key, iv);
   const enc = Buffer.concat([c.update(text, "utf8"), c.final()]);
-  return [iv.toString("base64"), c.getAuthTag().toString("base64"), enc.toString("base64")].join(".");
+  return [iv.toString("base64"), c.getAuthTag().toString("base64"), enc.toString("base64")].join(
+    ".",
+  );
 }
 
 describe("field encryption (v2 scrypt + AES-256-GCM)", () => {
@@ -55,7 +57,11 @@ describe("passphrase strength", () => {
   it("requires 32+ characters and rewards 48+ diverse ones", () => {
     expect(passphraseStrength("short-key")).toMatchObject({ ok: false, strong: false });
     expect(passphraseStrength("a".repeat(40))).toMatchObject({ ok: true, strong: false });
-    expect(passphraseStrength("0123456789abcdef".repeat(4))).toMatchObject({ length: 64, ok: true, strong: true });
+    expect(passphraseStrength("0123456789abcdef".repeat(4))).toMatchObject({
+      length: 64,
+      ok: true,
+      strong: true,
+    });
     expect(passphraseStrength("")).toMatchObject({ ok: false });
   });
 });
@@ -63,8 +69,9 @@ describe("passphrase strength", () => {
 describe("webhook HMAC signing", () => {
   it("produces the well-known HMAC-SHA256 test vector", () => {
     // key="key", msg="The quick brown fox jumps over the lazy dog"
-    expect(hmacSha256Hex("key", "The quick brown fox jumps over the lazy dog"))
-      .toBe("f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8");
+    expect(hmacSha256Hex("key", "The quick brown fox jumps over the lazy dog")).toBe(
+      "f7bc83f430538424b13298e6aa6fb143ef4d59a14946175997479dbc2d1a3cd8",
+    );
   });
 
   it("differs per secret and per message", () => {

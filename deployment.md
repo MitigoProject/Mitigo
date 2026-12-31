@@ -38,6 +38,7 @@ Everything below works on free tiers: Supabase free allows 500 MB of database,
    (up to 25 MB per file) go straight to Supabase Storage through a signed
    upload ticket. Create the `mitigo-files` storage bucket if the schema does
    not already have one.
+
 4. Configure authentication in **Authentication**:
    - **Providers > Email**: enabled (sign-in codes and magic links use it).
    - **URL Configuration**: set **Site URL** to `http://localhost:5173`.
@@ -87,17 +88,17 @@ shows a short "not configured yet" message instead of failing silently.
 `cp .env.example .env` and fill in your own values. Never commit `.env`; it is
 gitignored.
 
-| Variable | Where | Purpose |
-|---|---|---|
-| `VITE_SUPABASE_URL` | build time | Supabase URL baked into the browser bundle |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | build time | anon/publishable key for the browser |
-| `VITE_SUPABASE_PROJECT_ID` | build time | project ref for the browser |
-| `SUPABASE_URL` | runtime | server-side Supabase URL |
-| `SUPABASE_PUBLISHABLE_KEY` | runtime | server-side publishable key |
-| `SUPABASE_PROJECT_ID` | runtime | server-side project ref |
-| `SUPABASE_SERVICE_ROLE_KEY` | runtime, secret | **required**; DB access for the API |
-| `MITIGO_ENCRYPTION_KEY` | runtime, secret | `openssl rand -hex 32`; encrypts stored credentials |
-| `NVD_API_KEY` | runtime, optional | higher NVD rate limits |
+| Variable                        | Where             | Purpose                                             |
+| ------------------------------- | ----------------- | --------------------------------------------------- |
+| `VITE_SUPABASE_URL`             | build time        | Supabase URL baked into the browser bundle          |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | build time        | anon/publishable key for the browser                |
+| `VITE_SUPABASE_PROJECT_ID`      | build time        | project ref for the browser                         |
+| `SUPABASE_URL`                  | runtime           | server-side Supabase URL                            |
+| `SUPABASE_PUBLISHABLE_KEY`      | runtime           | server-side publishable key                         |
+| `SUPABASE_PROJECT_ID`           | runtime           | server-side project ref                             |
+| `SUPABASE_SERVICE_ROLE_KEY`     | runtime, secret   | **required**; DB access for the API                 |
+| `MITIGO_ENCRYPTION_KEY`         | runtime, secret   | `openssl rand -hex 32`; encrypts stored credentials |
+| `NVD_API_KEY`                   | runtime, optional | higher NVD rate limits                              |
 
 The repo-root `.env.example` documents every variable the code reads; a test
 asserts no variable is missing from it.
@@ -130,14 +131,14 @@ the schema has not been applied yet.
 
 Other commands:
 
-| Command | Purpose |
-|---|---|
-| `npm run dev` | Development server on port 5173 |
-| `npm run build` | Production build into `.output/` |
-| `npm run preview` | Serve the built output |
-| `npm test` | Vitest suite |
-| `npm run lint` | ESLint |
-| `npm run qa` | Guest, collab and security QA scripts against a running dev server |
+| Command           | Purpose                                                            |
+| ----------------- | ------------------------------------------------------------------ |
+| `npm run dev`     | Development server on port 5173                                    |
+| `npm run build`   | Production build into `.output/`                                   |
+| `npm run preview` | Serve the built output                                             |
+| `npm test`        | Vitest suite                                                       |
+| `npm run lint`    | ESLint                                                             |
+| `npm run qa`      | Guest, collab and security QA scripts against a running dev server |
 
 `make install`, `make dev`, `make build`, `make test`, `make lint` and
 `make clean` wrap the same commands.
@@ -190,10 +191,10 @@ Other commands:
 
 ## Cost summary
 
-| Piece | Free tier | Enough for |
-|---|---|---|
-| Supabase | 500 MB DB, 1 GB storage, 50k MAU | small teams and demos |
-| Local machine | n/a | development, testing and small internal use |
+| Piece         | Free tier                        | Enough for                                  |
+| ------------- | -------------------------------- | ------------------------------------------- |
+| Supabase      | 500 MB DB, 1 GB storage, 50k MAU | small teams and demos                       |
+| Local machine | n/a                              | development, testing and small internal use |
 
 Total: $0. Upgrade only if you outgrow the free limits.
 

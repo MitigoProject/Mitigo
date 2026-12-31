@@ -164,10 +164,22 @@ describe("session handling", () => {
     const apiKey = keyRes.json.token as string;
 
     // Correct IP works (on a project API endpoint, since keys cannot call /api/state).
-    const good = await call("GET", `/api/projects/${project.json.id}/branding`, apiKey, undefined, "203.0.113.5");
+    const good = await call(
+      "GET",
+      `/api/projects/${project.json.id}/branding`,
+      apiKey,
+      undefined,
+      "203.0.113.5",
+    );
     expect(good.status).toBe(200);
     // A different IP is refused with 403, never 200.
-    const bad = await call("GET", `/api/projects/${project.json.id}/branding`, apiKey, undefined, "203.0.113.9");
+    const bad = await call(
+      "GET",
+      `/api/projects/${project.json.id}/branding`,
+      apiKey,
+      undefined,
+      "203.0.113.9",
+    );
     expect(bad.status).toBe(403);
   });
 

@@ -67,7 +67,14 @@ vi.mock("@/integrations/supabase/client", () => ({
       getUser: async () => ({ data: { user: null }, error: null }),
       updateUser: async () => ({ data: { user: null }, error: null }),
     },
-    channel: () => ({ on() { return this; }, subscribe() { return this; } }),
+    channel: () => ({
+      on() {
+        return this;
+      },
+      subscribe() {
+        return this;
+      },
+    }),
     removeChannel: async () => {},
   },
 }));
@@ -102,7 +109,11 @@ import { ApiCenter } from "@/mitigo/pages/ApiCenter.jsx";
 import { Onboarding } from "@/mitigo/pages/Auth.jsx";
 
 /** Every app section, with the argument each page component takes. */
-const SECTIONS: Array<{ name: string; param: boolean; render: (param: string) => React.ReactElement }> = [
+const SECTIONS: Array<{
+  name: string;
+  param: boolean;
+  render: (param: string) => React.ReactElement;
+}> = [
   { name: "Dashboard", param: false, render: () => <Dashboard /> },
   { name: "Analytics", param: false, render: () => <Analytics /> },
   { name: "Projects", param: false, render: () => <Projects /> },
@@ -167,7 +178,9 @@ async function pressEveryButton(container: HTMLElement): Promise<string[]> {
         await new Promise((r) => setTimeout(r, 0));
       });
     } catch (e: any) {
-      errors.push(`button "${(btn.textContent || "").trim().slice(0, 40) || btn.getAttribute("aria-label") || "?"}": ${e?.message || e}`);
+      errors.push(
+        `button "${(btn.textContent || "").trim().slice(0, 40) || btn.getAttribute("aria-label") || "?"}": ${e?.message || e}`,
+      );
     }
   }
   window.removeEventListener("unhandledrejection", onError as any);
@@ -205,7 +218,12 @@ async function seedOwner() {
     assetId: asset.id || "",
   });
   await guest.guestRequest("POST", `/api/reports/${report.id}/comments`, { text: "First look" });
-  return { alice, pid, reportId: report.id as string, reportRef: (report.refId as string) || (report.id as string) };
+  return {
+    alice,
+    pid,
+    reportId: report.id as string,
+    reportRef: (report.refId as string) || (report.id as string),
+  };
 }
 
 /** The store only boots when there is a guest session; make sure one exists. */

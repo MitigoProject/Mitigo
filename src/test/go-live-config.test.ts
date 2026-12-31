@@ -22,16 +22,20 @@ describe("database schema", () => {
 
   it("migrations never reference columns the schema does not create", async () => {
     const dir = resolve(ROOT, "drizzle", "migrations");
-    const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
-    const all = (
-      await Promise.all(files.map((f) => readFile(resolve(dir, f), "utf8")))
-    ).join("\n");
+    const files = readdirSync(dir)
+      .filter((f) => f.endsWith(".sql"))
+      .sort();
+    const all = (await Promise.all(files.map((f) => readFile(resolve(dir, f), "utf8")))).join("\n");
     // `at` only exists on report_history, login_events, health_probes and
     // webhook_deliveries; audit/report_versions use created_at.
     expect(all).not.toMatch(/on public\.audit \([^)]*\bat\b/);
     expect(all).not.toMatch(/on public\.report_versions \([^)]*\bat\b/);
-    expect(all).toContain("report_versions_report_idx on public.report_versions (report_id, created_at desc)");
-    expect(all).toContain("audit_project_created_idx on public.audit (project_id, created_at desc)");
+    expect(all).toContain(
+      "report_versions_report_idx on public.report_versions (report_id, created_at desc)",
+    );
+    expect(all).toContain(
+      "audit_project_created_idx on public.audit (project_id, created_at desc)",
+    );
   });
 
   it("fixes the three columns the API reads and writes", async () => {
@@ -41,11 +45,12 @@ describe("database schema", () => {
       ["assets", "owner_name"],
       ["assets", "credentials_enc"],
     ]) {
-      expect(sql).toMatch(new RegExp(`alter table public\\.${table} add column if not exists ${col}\\b`));
+      expect(sql).toMatch(
+        new RegExp(`alter table public\\.${table} add column if not exists ${col}\\b`),
+      );
     }
   });
 });
-
 
 // Public hosting is gone on purpose: this repo runs locally. Guard against the
 // old deploy targets creeping back in through a copy-paste.

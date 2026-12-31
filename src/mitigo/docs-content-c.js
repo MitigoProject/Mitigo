@@ -1,19 +1,29 @@
-
-import { BUILTIN_ROLES, PERMS, PERM_LABELS, ROLE_DESCS } from './roles.js'
+import { BUILTIN_ROLES, PERMS, PERM_LABELS, ROLE_DESCS } from "./roles.js";
 
 const matrixMd = () => {
-  const head = '| Permission | ' + BUILTIN_ROLES.map(r => r.name).join(' | ') + ' |'
-  const sep = '| --- |' + BUILTIN_ROLES.map(() => ' --- ').join('|') + '|'
-  const rows = PERMS.map(p =>
-    '| ' + PERM_LABELS[p] + ' |' + BUILTIN_ROLES.map(r => (r.perms.includes(p) ? ' ✓ ' : ' - ')).join('|') + '|')
-  const desc = BUILTIN_ROLES.map(r => `- **${r.name}** - ${ROLE_DESCS[r.name]}`).join('\n')
-  return head + '\n' + sep + '\n' + rows.join('\n') + '\n\n## Role summaries\n\n' + desc
-}
+  const head = "| Permission | " + BUILTIN_ROLES.map((r) => r.name).join(" | ") + " |";
+  const sep = "| --- |" + BUILTIN_ROLES.map(() => " --- ").join("|") + "|";
+  const rows = PERMS.map(
+    (p) =>
+      "| " +
+      PERM_LABELS[p] +
+      " |" +
+      BUILTIN_ROLES.map((r) => (r.perms.includes(p) ? " ✓ " : " - ")).join("|") +
+      "|",
+  );
+  const desc = BUILTIN_ROLES.map((r) => `- **${r.name}** - ${ROLE_DESCS[r.name]}`).join("\n");
+  return head + "\n" + sep + "\n" + rows.join("\n") + "\n\n## Role summaries\n\n" + desc;
+};
 
 export const DOCS_C = [
   {
-    id: 'workflow', title: 'Workflow & lifecycle', topics: [
-      { slug: 'lifecycle', title: 'The finding lifecycle', body: `
+    id: "workflow",
+    title: "Workflow & lifecycle",
+    topics: [
+      {
+        slug: "lifecycle",
+        title: "The finding lifecycle",
+        body: `
 Every finding walks the same road. Knowing the road makes every Mitigo screen obvious.
 
 ## The main path
@@ -35,8 +45,12 @@ Reopened (back into play), Risk Accepted (consciously not fixing), Duplicate (sa
 ## The report page mirrors the road
 
 Buttons on the finding page light up only for your role and the current status - the UI is the workflow rules, rendered.
-` },
-      { slug: 'triage', title: 'Triage patterns', body: `
+`,
+      },
+      {
+        slug: "triage",
+        title: "Triage patterns",
+        body: `
 Triage is the 10-minute discipline that prevents 10-week confusion. A healthy triage pass confirms five things:
 
 ## The five checks
@@ -54,8 +68,12 @@ Daily for Critical/High SLA clocks; weekly batches are fine at low severity if y
 ## Output
 
 Triaged status plus an assignee (manual or auto-assign rules). Anything else is still your backlog, whatever its status says.
-` },
-      { slug: 'assignment', title: 'Assignment strategies', body: `
+`,
+      },
+      {
+        slug: "assignment",
+        title: "Assignment strategies",
+        body: `
 Assignment decides who feels responsible. Mitigo offers three automatic strategies plus manual override:
 
 ## Strategies (Project settings → Auto-assign)
@@ -71,8 +89,12 @@ A project-wide default assignee (Administration settings) catches anything the s
 ## Reassignment
 
 Change the assignee from the finding page any time (assign permission required). History records “Assigned” events; notifications tell the new owner. Unassigned findings with require-assignee-before-Fixed rules cannot be marked fixed - by design.
-` },
-      { slug: 'fix-flow', title: 'The fix flow & commit evidence', body: `
+`,
+      },
+      {
+        slug: "fix-flow",
+        title: "The fix flow & commit evidence",
+        body: `
 “Fixed” is a claim; Mitigo makes it a claim with paperwork.
 
 ## Marking fixed
@@ -88,8 +110,12 @@ From the finding page (change-status permission): add the **commit or PR link** 
 ## After Fixed
 
 The finding is not closed - it is awaiting retest. Request revalidation (or apply for closure if rules allow straight-through). The fix notes and commit stay attached forever, export included.
-` },
-      { slug: 'closure-approvals', title: 'Closure requests & approvals', body: `
+`,
+      },
+      {
+        slug: "closure-approvals",
+        title: "Closure requests & approvals",
+        body: `
 Closure is the only irreversible-feeling step, so Mitigo gates it three ways.
 
 ## Gate 1 - retest
@@ -107,8 +133,12 @@ Applying for closure needs change-status; approving needs approve-closure (Proje
 ## Audit
 
 Approvals, rejections and reasons land in the audit log and history. Closure timestamps feed time-to-fix metrics.
-` },
-      { slug: 'revalidation', title: 'Requesting revalidation', body: `
+`,
+      },
+      {
+        slug: "revalidation",
+        title: "Requesting revalidation",
+        body: `
 Revalidation is the formal “please retest this” - with a reason, a note, and cooldown rules so it cannot be spammed.
 
 ## How
@@ -126,8 +156,12 @@ Status becomes **Revalidation Requested** and the reporter is notified.
 ## Outcomes
 
 Passed → Fixed (ready for closure); Failed → Reopened with your evidence note attached.
-` },
-      { slug: 'retest-evidence', title: 'Retest evidence standards', body: `
+`,
+      },
+      {
+        slug: "retest-evidence",
+        title: "Retest evidence standards",
+        body: `
 A retest verdict without evidence is an opinion. Mitigo treats it accordingly.
 
 ## Passing a retest
@@ -148,8 +182,12 @@ Say what still works: same PoC steps, fresh output. The finding reopens, the dev
 ## Closure link
 
 Passed retest + evidence is what unlocks closure requests under mandatory-retest rules. Evidence quality is closure quality.
-` },
-      { slug: 'side-exits', title: 'Risk accepted, duplicate, false positive', body: `
+`,
+      },
+      {
+        slug: "side-exits",
+        title: "Risk accepted, duplicate, false positive",
+        body: `
 Not every finding ends in a code change. Side exits close findings honestly - but only approver-role members may take them.
 
 ## The three exits (+ reopen)
@@ -166,8 +204,12 @@ Quietly risk-accepting or false-positiving findings is how trackers lie. Requiri
 ## Metrics effect
 
 All three count as closed-or-dismissed for rates, but byStatus in Analytics keeps them distinct - use that distinction in reporting.
-` },
-      { slug: 'reopened', title: 'Reopened findings', body: `
+`,
+      },
+      {
+        slug: "reopened",
+        title: "Reopened findings",
+        body: `
 Reopening is not failure; it is the system working. Fixes regress, retests disagree, environments differ.
 
 ## How a finding reopens
@@ -182,8 +224,12 @@ Closed-at timestamps clear, SLA clocks matter again (based on original creation 
 ## Patterns to watch
 
 Use the graph/timeline views: findings that bounce Fixed → Revalidation → Reopened repeatedly usually mean the fix addresses the symptom test, not the root cause. Escalate the pattern, not just the instance.
-` },
-      { slug: 'sla-business-days', title: 'SLAs & business days', body: `
+`,
+      },
+      {
+        slug: "sla-business-days",
+        title: "SLAs & business days",
+        body: `
 Every severity has an SLA in days (defaults: Critical 3, High 7, Medium 30, Low 90, Info 0). The clock starts at creation.
 
 ## Calendar vs business days
@@ -201,8 +247,12 @@ Findings also carry an optional explicit **due date** (editor). SLA is the polic
 ## Tuning
 
 SLAs are promises. Set them from your real throughput data (Analytics → time to fix) rather than aspiration, then tighten quarterly.
-` },
-      { slug: 'sla-warnings', title: 'SLA warnings, escalation & stale fixes', body: `
+`,
+      },
+      {
+        slug: "sla-warnings",
+        title: "SLA warnings, escalation & stale fixes",
+        body: `
 Mitigo nudges before breaches, not just after.
 
 ## Early warnings
@@ -220,8 +270,12 @@ Fixed findings waiting for retest longer than the configured days (default off; 
 ## Respecting quiet hours
 
 SLA notifications are the exception that pierces personal quiet hours - by design, since deadlines do not care about sleep schedules. Everything else waits.
-` },
-      { slug: 'watching-reports', title: 'Watching a report', body: `
+`,
+      },
+      {
+        slug: "watching-reports",
+        title: "Watching a report",
+        body: `
 Some reports matter to more people than their reporter and assignee - a QA lead tracking a nasty regression, a client contact awaiting a fix. **Watch** adds you to that report's notifications without assigning you anything.
 
 ## Watch or unwatch, step by step
@@ -239,8 +293,12 @@ Some reports matter to more people than their reporter and assignee - a QA lead 
 - In guest mode, watching works inside the browser workspace exactly like comments and statuses
 
 Use watch for escalations you are advising on, findings you reported that someone else now owns, and anything going to retest where you want first sight of the verdict.
-` },
-      { slug: 'comment-reactions', title: 'Reactions on comments', body: `
+`,
+      },
+      {
+        slug: "comment-reactions",
+        title: "Reactions on comments",
+        body: `
 A comment thread does not always need another comment. Reactions give instant, low-noise signals under any Developer chat message.
 
 ## React, step by step
@@ -258,12 +316,18 @@ A comment thread does not always need another comment. Reactions give instant, l
 - They never trigger notifications - pure signal, no inbox cost
 
 Eyes means seen it - pair it with a comment when action is still needed. Party or check mark on the fix comment is how the thread says done without reopening chat. Cross mark says this approach is wrong before more time goes into it, and the double exclamation flags the one message in a long thread nobody should skim past. Reactions also work in guest workspaces, inside the browser.
-` },
-    ]
+`,
+      },
+    ],
   },
   {
-    id: 'roles', title: 'Roles & permissions', topics: [
-      { slug: 'builtin-roles', title: 'The 10 built-in roles', body: `
+    id: "roles",
+    title: "Roles & permissions",
+    topics: [
+      {
+        slug: "builtin-roles",
+        title: "The 10 built-in roles",
+        body: `
 Mitigo ships ten roles. Most teams need five of them; the other five exist for specialised access patterns.
 
 ## Roster
@@ -282,8 +346,12 @@ Mitigo ships ten roles. Most teams need five of them; the other five exist for s
 ## Choosing
 
 Start from the work: who finds, who fixes, who verifies, who approves, who watches. Assign the narrowest role that covers the job; custom roles refine further. The permission matrix page shows the exact grid.
-` },
-      { slug: 'permissions-explained', title: 'The 16 permissions, one by one', body: `
+`,
+      },
+      {
+        slug: "permissions-explained",
+        title: "The 16 permissions, one by one",
+        body: `
 Permissions are the atoms; roles are molecules. Every permission is named in plain verbs:
 
 ## Reading & writing
@@ -308,13 +376,24 @@ Permissions are the atoms; roles are molecules. Every permission is named in pla
 - **View audit** - the full audit log
 
 Custom roles must include View and may combine any of the rest - the server only ever accepts these sixteen.
-` },
-      { slug: 'permission-matrix', title: 'Permission matrix', body: `
+`,
+      },
+      {
+        slug: "permission-matrix",
+        title: "Permission matrix",
+        body:
+          `
 Automatically generated from the shared roles module - this table can never drift from what the server enforces.
 
-` + matrixMd() + `
-` },
-      { slug: 'custom-roles-create', title: 'Creating custom roles', body: `
+` +
+          matrixMd() +
+          `
+`,
+      },
+      {
+        slug: "custom-roles-create",
+        title: "Creating custom roles",
+        body: `
 When no built-in fits (a vendor who may comment but never export, a release manager who only approves), clone and trim.
 
 ## Create one
@@ -333,8 +412,12 @@ The role appears in every member’s role dropdown as “Name (custom)”, and i
 - Name roles by job, not person (“Triage only” beats “Bob”)
 - One role per access pattern; reuse everywhere consistency matters
 - Review custom roles quarterly - permission creep is silent
-` },
-      { slug: 'custom-roles-edit', title: 'Editing & deleting custom roles', body: `
+`,
+      },
+      {
+        slug: "custom-roles-edit",
+        title: "Editing & deleting custom roles",
+        body: `
 Roles evolve; memberships should follow automatically.
 
 ## Editing
@@ -348,8 +431,12 @@ Deletion is refused while any member still uses the role; the error tells you ho
 ## Safety
 
 Because custom roles can only grant the sixteen canonical permissions, an editing mistake cannot invent new powers - worst case is a slightly wider view. Still review before saving.
-` },
-      { slug: 'owner-transfer', title: 'Owner powers & transferring ownership', body: `
+`,
+      },
+      {
+        slug: "owner-transfer",
+        title: "Owner powers & transferring ownership",
+        body: `
 The Owner is the project's root user: full permissions, the only built-in that can **delete reports**, and the only role that can transfer ownership itself.
 
 ## Who is the Owner
@@ -369,8 +456,12 @@ Project settings → **Ownership**: the Owner picks a fellow member; they become
 ## When to transfer
 
 Vendor handover, lead departure, or promoting a deputy before leave. Transfer is an explicit ceremony, never a side-effect of role edits.
-` },
-      { slug: 'suspend-remove', title: 'Suspend vs remove members', body: `
+`,
+      },
+      {
+        slug: "suspend-remove",
+        title: "Suspend vs remove members",
+        body: `
 Two ways someone stops having access, with different futures.
 
 ## Suspend
@@ -389,8 +480,12 @@ Membership is deleted. Past activity (comments, history, audit) stays attributed
 ## Choosing
 
 Temporary absence → suspend. Permanent departure → remove. Regret is cheaper with suspend.
-` },
-      { slug: 'readonly-roles', title: 'Auditors & clients done right', body: `
+`,
+      },
+      {
+        slug: "readonly-roles",
+        title: "Auditors & clients done right",
+        body: `
 Read-only access succeeds when it is genuinely useful and genuinely limited.
 
 ## Auditor
@@ -410,8 +505,12 @@ Just View. Dashboards, trackers and finding pages; no comments, no exports. Good
 - Client stakeholders: Client role beats sending PDFs around
 - External auditors: Auditor with a time-boxed membership (suspend after the engagement)
 - All three: export permission is the sensitive one - grant deliberately
-` },
-      { slug: 'permission-recipes', title: 'Least-privilege recipes', body: `
+`,
+      },
+      {
+        slug: "permission-recipes",
+        title: "Least-privilege recipes",
+        body: `
 Copyable starting points. Adjust names to your team.
 
 ## Small product team
@@ -429,12 +528,18 @@ Owner (platform team), Security Lead for triage/approvals, Pentesters file, QA r
 ## Vendor management
 
 Custom role “Vendor-x”: View + Comment only. No export (their evidence stays in your export), no audit. Review quarterly, suspend between engagements.
-` },
-    ]
+`,
+      },
+    ],
   },
   {
-    id: 'project-admin', title: 'Project administration', topics: [
-      { slug: 'project-basics', title: 'Project basics & prefixes', body: `
+    id: "project-admin",
+    title: "Project administration",
+    topics: [
+      {
+        slug: "project-basics",
+        title: "Project basics & prefixes",
+        body: `
 Project settings start with identity: **name**, **description**, and the finding **reference prefix**.
 
 ## Prefixes
@@ -448,8 +553,12 @@ Findings are numbered per project: prefix + sequence (MTG-0001, ACME-0042). Two 
 ## Description use
 
 Write audience, scope inclusions/exclusions and key contacts here. It appears in exports, so treat it as the engagement one-pager.
-` },
-      { slug: 'required-fields', title: 'Required fields configuration', body: `
+`,
+      },
+      {
+        slug: "required-fields",
+        title: "Required fields configuration",
+        body: `
 Required fields are submission gates: a report cannot be submitted (drafts exempt) until they are filled.
 
 ## Available requirements
@@ -463,8 +572,12 @@ Every requirement is friction against completeness. The classic bundle (title, i
 ## Enforcement
 
 The server checks at submit time and names every missing field in the error. API-key submissions obey the same gates.
-` },
-      { slug: 'who-can-report', title: 'Who can report', body: `
+`,
+      },
+      {
+        slug: "who-can-report",
+        title: "Who can report",
+        body: `
 **Who can report** is a project rule with two settings:
 
 ## Pentesters only
@@ -478,8 +591,12 @@ Any member with create-report permission may submit. Best for internal bug-bount
 ## Interaction with roles
 
 The rule layers on top of permissions: a Developer custom role with create-report still cannot submit under “Pentesters only” unless it also has edit-report. Drafts always allowed - design your intake accordingly.
-` },
-      { slug: 'attachment-limits', title: 'Attachment limits', body: `
+`,
+      },
+      {
+        slug: "attachment-limits",
+        title: "Attachment limits",
+        body: `
 Per-finding upload guardrails live in Project settings → Advanced:
 
 - **Max file size (MB)** - 0 means the default 25 MB; 25 MB is the hard ceiling
@@ -497,8 +614,12 @@ The default is 25 MB per file. Screenshots are usually a few hundred KB; videos 
 ## Raising limits
 
 Instantly effective for new uploads. Lowering does not delete existing files - it only blocks additions until counts drop.
-` },
-      { slug: 'integration-switches', title: 'API key & webhook switches', body: `
+`,
+      },
+      {
+        slug: "integration-switches",
+        title: "API key & webhook switches",
+        body: `
 Two project-level kill switches (Advanced settings):
 
 ## Allow project API keys
@@ -512,8 +633,12 @@ Off → no new webhooks can be added, and existing hooks stop receiving events. 
 ## Why have switches
 
 Incident response (“revoke all automation now”), client contracts (“no external calls from this engagement”), and quiet periods. Prefer switches for emergencies; delete individual keys/hooks for hygiene.
-` },
-      { slug: 'retention', title: 'Retention guidance', body: `
+`,
+      },
+      {
+        slug: "retention",
+        title: "Retention guidance",
+        body: `
 **Retention days** (0 = keep everything) is guidance stamped into exports and backups - a machine-readable hint for your deletion jobs and records schedules.
 
 ## What it does not do
@@ -527,8 +652,12 @@ Set retention from your data policy (for example 730 days for client engagements
 ## Exports carry it
 
 Backup JSON and export bundles include project rules verbatim - retention included - so downstream tooling can act on the project's intent without scraping prose.
-` },
-      { slug: 'archive-mode', title: 'Archive mode', body: `
+`,
+      },
+      {
+        slug: "archive-mode",
+        title: "Archive mode",
+        body: `
 Archiving makes a project **read-only** without deleting anything.
 
 ## What freezes
@@ -542,8 +671,12 @@ Members and settings administration (so you can unarchive), exports, backups, au
 ## Use it for
 
 Finished engagements, superseded projects, legal-hold snapshots. Unarchiving is one save in Project settings - the archive flag lives in the same rules document as everything else.
-` },
-      { slug: 'project-access', title: 'Project access & confidentiality', body: `
+`,
+      },
+      {
+        slug: "project-access",
+        title: "Project access & confidentiality",
+        body: `
 Beyond members, every project decides **who else can see it** and **how sensitive it is**. Find both in Project settings, under Access & confidentiality.
 
 ## Who can see this project
@@ -569,8 +702,12 @@ Public views are summaries: finding titles, severities, statuses, types, CVE ids
 ## Who can change it
 
 Changing who can see a project needs the **Change project settings** permission - stricter than editing workflow rules - and the change is written to the audit log. Members keep full access through their roles either way; visibility only governs people outside the project.
-` },
-      { slug: 'engagement-timezone', title: 'Engagement codes & timezones', body: `
+`,
+      },
+      {
+        slug: "engagement-timezone",
+        title: "Engagement codes & timezones",
+        body: `
 Two small fields with outsized usefulness in exports and audit conversations:
 
 ## Engagement / client code
@@ -582,8 +719,12 @@ Free text (ACME-2026-014) stamped via project rules into how you organise delive
 An IANA name (Asia/Kolkata, Europe/London…) validated by the server - unknown zones are rejected with an error. It frames how humans interpret timestamps in your engagement, complementing each user's own display timezone.
 
 Both live under Project settings → Administration, alongside the default assignee and archive switch.
-` },
-      { slug: 'custom-fields-design', title: 'Designing custom fields', body: `
+`,
+      },
+      {
+        slug: "custom-fields-design",
+        title: "Designing custom fields",
+        body: `
 Custom fields turn “we always forget to ask X” into structure. Project managers define them; the editor renders them; exports carry them.
 
 ## Types
@@ -600,8 +741,12 @@ Custom fields turn “we always forget to ask X” into structure. Project manag
 - Up to 12 fields; delete from settings when retired (values on old findings remain readable by label mapping at definition time - plan removals)
 
 Definitions live in Project settings → Custom report fields.
-` },
-      { slug: 'project-templates', title: 'Project templates', body: `
+`,
+      },
+      {
+        slug: "project-templates",
+        title: "Project templates",
+        body: `
 Project templates extend the built-in editor templates with your stack's recurring findings.
 
 ## Creating
@@ -615,8 +760,12 @@ Vulnerability type, CWE, OWASP, description, impact, steps, PoC, remediation ske
 ## Maintaining
 
 Templates are rules data (saved with the project settings button). Review them when your stack changes; stale templates teach stale habits.
-` },
-      { slug: 'admin-checklist', title: 'Project admin checklist', body: `
+`,
+      },
+      {
+        slug: "admin-checklist",
+        title: "Project admin checklist",
+        body: `
 A 10-minute audit for any project, quarterly:
 
 ## Identity
@@ -641,7 +790,8 @@ A 10-minute audit for any project, quarterly:
 - API keys inventoried; unused ones revoked; project switches as intended
 - Webhooks tested; backup destination last-run is recent and OK
 - Archive finished projects; retention value set intentionally
-` },
-    ]
-  }
-]
+`,
+      },
+    ],
+  },
+];

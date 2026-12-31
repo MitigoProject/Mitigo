@@ -13,5 +13,5 @@ describe("production build ships readable, working client JS", () => {
     for (const script of ["build", "build:dev", "preview"]) {
       expect(pkg.scripts[script] || "").not.toContain("obfuscate");
     }
-  })
+  });
 });

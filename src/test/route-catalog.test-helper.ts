@@ -4,7 +4,8 @@
 // The catalog is derived from the route registrations in
 // src/mitigo/api.server.js so an endpoint sweep can never go stale: add a route
 // and it appears here; remove one and it disappears.
-
+//
+// prettier-ignore
 export type ApiRoute = {
   method: string;
   path: string;
@@ -13,6 +14,7 @@ export type ApiRoute = {
   params: string[];
 };
 
+// prettier-ignore
 export const API_ROUTES: ApiRoute[] = [
   {
     "method": "GET",
@@ -975,10 +977,12 @@ export const API_ROUTES: ApiRoute[] = [
   }
 ];
 
+// prettier-ignore
 export const DUPLICATE_ROUTES: Array<{ key: string; count: number }> = [];
 
 // Routes a signed-in account may use on its own behalf. Everything else is
 // victim-scoped and must refuse a non-member.
+// prettier-ignore
 export const SELF_SERVICE_ROUTES: string[] = [
   "GET /api/me",
   "PATCH /api/me",

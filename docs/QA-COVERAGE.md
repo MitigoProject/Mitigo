@@ -21,14 +21,14 @@ Every security assertion runs with **two distinct accounts** (Alice, who owns
 data, and Bob, who must not see it). The two live in the same store/browser, so
 a missing scope check surfaces as Bob reading Alice's rows.
 
-| Area | Where it is proven |
-| --- | --- |
-| Every `/api/*` route refuses a stranger and leaks no marker | `src/test/api-endpoint-sweep.test.ts` |
+| Area                                                                 | Where it is proven                                              |
+| -------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Every `/api/*` route refuses a stranger and leaks no marker          | `src/test/api-endpoint-sweep.test.ts`                           |
 | Guest `GET /api/state` scopes the audit log to the caller's projects | `src/test/ui-section-sweep.test.tsx`, `scripts/qa-security.mjs` |
-| No section renders another account's project name | `src/test/ui-section-sweep.test.tsx` |
-| Organisation, invite, share and API-key isolation | `scripts/qa-security.mjs` |
-| Switching account carries no state across | `scripts/qa-security.mjs` |
-| The account's own activity log never carries the other's events | `scripts/qa-security.mjs` |
+| No section renders another account's project name                    | `src/test/ui-section-sweep.test.tsx`                            |
+| Organisation, invite, share and API-key isolation                    | `scripts/qa-security.mjs`                                       |
+| Switching account carries no state across                            | `scripts/qa-security.mjs`                                       |
+| The account's own activity log never carries the other's events      | `scripts/qa-security.mjs`                                       |
 
 ## Every API endpoint (111 routes, derived from the router source)
 
@@ -38,15 +38,15 @@ The sweep test then calls **each route** three ways: anonymous, as a stranger,
 and with a planted secret marker, asserting no 200 for a stranger, no marker in
 any response and no unhandled 500.
 
-| Endpoint concern | Test |
-| --- | --- |
-| Auth boundaries + confidentiality across all 111 routes | `src/test/api-endpoint-sweep.test.ts` |
-| Role/permission enforcement per built-in role | `src/test/role-matrix.test.ts` |
-| Session handling (token expiry, revocation, key scoping, IP binding) | `src/test/session-handling.test.ts` |
-| Invite/share/public-link enforcement | `src/test/invite-join.test.ts`, `scripts/qa-collab.mjs` |
-| Rate limiting per bucket | `src/test/rate-limit.test.ts` |
-| CVE connectors and rate limits | `src/test/connectors.test.ts`, `src/test/recent-cves.test.ts` |
-| Importers (nuclei/burp/dependabot) validation | `src/test/importers.test.ts` |
+| Endpoint concern                                                     | Test                                                          |
+| -------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Auth boundaries + confidentiality across all 111 routes              | `src/test/api-endpoint-sweep.test.ts`                         |
+| Role/permission enforcement per built-in role                        | `src/test/role-matrix.test.ts`                                |
+| Session handling (token expiry, revocation, key scoping, IP binding) | `src/test/session-handling.test.ts`                           |
+| Invite/share/public-link enforcement                                 | `src/test/invite-join.test.ts`, `scripts/qa-collab.mjs`       |
+| Rate limiting per bucket                                             | `src/test/rate-limit.test.ts`                                 |
+| CVE connectors and rate limits                                       | `src/test/connectors.test.ts`, `src/test/recent-cves.test.ts` |
+| Importers (nuclei/burp/dependabot) validation                        | `src/test/importers.test.ts`                                  |
 
 ## Every button, every section
 
@@ -88,41 +88,41 @@ test asserts that enforcement matches the declared matrix:
 
 ## Every configuration surface
 
-| Surface | Test |
-| --- | --- |
-| Every env var the code reads is documented in `.env.example`; no secret is `VITE_`-prefixed; server reads no secret from `import.meta.env` | `src/test/config-coverage.test.ts` |
-| Response security headers (server) | `src/test/security-headers.test.ts` |
-| CSP in the runtime server and in the build config | `src/test/security-headers.test.ts` |
-| Encryption at rest for asset credentials / backup secrets | `src/test/crypto.test.ts` |
-| Every GitHub Action declares a least-privilege `permissions` block, no `write-all`, no `pull_request_target` | `src/test/config-coverage.test.ts` |
-| The removed public-hosting targets stay removed | `src/test/go-live-config.test.ts` |
-| Root tooling configs (`vite`, `drizzle`, `vitest`) read only documented env vars | `src/test/config-coverage.test.ts` |
-| Every Postgres table has RLS enabled and a revoke from anon/authenticated | `src/test/config-coverage.test.ts` |
-| Every migration is listed in the go-live checklist | `src/test/config-coverage.test.ts` |
+| Surface                                                                                                                                    | Test                                |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------- |
+| Every env var the code reads is documented in `.env.example`; no secret is `VITE_`-prefixed; server reads no secret from `import.meta.env` | `src/test/config-coverage.test.ts`  |
+| Response security headers (server)                                                                                                         | `src/test/security-headers.test.ts` |
+| CSP in the runtime server and in the build config                                                                                          | `src/test/security-headers.test.ts` |
+| Encryption at rest for asset credentials / backup secrets                                                                                  | `src/test/crypto.test.ts`           |
+| Every GitHub Action declares a least-privilege `permissions` block, no `write-all`, no `pull_request_target`                               | `src/test/config-coverage.test.ts`  |
+| The removed public-hosting targets stay removed                                                                                            | `src/test/go-live-config.test.ts`   |
+| Root tooling configs (`vite`, `drizzle`, `vitest`) read only documented env vars                                                           | `src/test/config-coverage.test.ts`  |
+| Every Postgres table has RLS enabled and a revoke from anon/authenticated                                                                  | `src/test/config-coverage.test.ts`  |
+| Every migration is listed in the go-live checklist                                                                                         | `src/test/config-coverage.test.ts`  |
 
 ## The build is clean and low-cost
 
-| Concern | Test |
-| --- | --- |
-| No blank page / no dead imports | `src/test/missing-imports.test.ts`, `src/test/app-routing.test.tsx` |
-| CPU: state build stays under budget, no event-loop blocking | `src/test/state-performance.test.ts` |
-| No obfuscation that hides code from review | `src/test/no-obfuscation.test.ts` |
-| Bundle has no service-role key or hardcoded secret | `bundle` grep in CI history; `src/test/config-coverage.test.ts` |
+| Concern                                                     | Test                                                                |
+| ----------------------------------------------------------- | ------------------------------------------------------------------- |
+| No blank page / no dead imports                             | `src/test/missing-imports.test.ts`, `src/test/app-routing.test.tsx` |
+| CPU: state build stays under budget, no event-loop blocking | `src/test/state-performance.test.ts`                                |
+| No obfuscation that hides code from review                  | `src/test/no-obfuscation.test.ts`                                   |
+| Bundle has no service-role key or hardcoded secret          | `bundle` grep in CI history; `src/test/config-coverage.test.ts`     |
 
 ## Fixes this QA pass found and fixed
 
-| Finding | Fix | Test that now guards it |
-| --- | --- | --- |
-| Guest `/api/state` returned all `blob.audit` rows across accounts, so a second account's dashboard showed the first account's project name | Scope to the caller's projects (`inScope`) | `ui-section-sweep` leak assertion |
-| Evidence manifest (`GET /api/projects/:pid/evidence-zip`) required only `view`, so a read-only Viewer could pull the findings + evidence file list | Require `export` (server + guest mirror) | `role-matrix.test.ts` |
-| Docker-served Firebase SPA (`firebase-app/nginx.conf`) sent no CSP/HSTS/X-Frame-Options, and nginx dropped server-level headers in locations that set `Cache-Control` | Send the full header set at server level and in every location | retired: the Firebase and Docker targets were removed from the repo |
-| Optional mail/passkey env vars absent from the go-live checklist | Documented in `docs/GOLIVE.md` | `config-coverage.test.ts` |
-| `/api/state` returned every announcement row, leaking a project notice to another tenant (server + guest) | Scope to the caller's projects | `api-endpoint-sweep.test.ts`, `qa-security.mjs` |
-| Announcement `limit(20)` ran before the project filter, so other tenants' posts could crowd out your own | Fetch a wider pool then filter + slice | `api-endpoint-sweep.test.ts` |
-| Firestore `users/{uid}` allowed any signed-in user to list every account's email | Owner-only read; add an `emailDirectory/{email}` exact-match lookup with `list: false` | retired: the Firebase build was removed from the repo |
-| `firebase-deploy.yml` had no `permissions:` block (inherits read-write repo default) | `permissions: contents: read` | retired: the workflow was removed with the deploy targets |
-| `drizzle.config.ts` read `DATABASE_URL` that `.env.example` never mentioned | Documented under optional config | `config-coverage.test.ts` |
-| `qa-security.mjs` was not wired into `package.json` | Added `qa:security` and into the `qa` chain | `package.json` |
+| Finding                                                                                                                                                               | Fix                                                                                    | Test that now guards it                                             |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Guest `/api/state` returned all `blob.audit` rows across accounts, so a second account's dashboard showed the first account's project name                            | Scope to the caller's projects (`inScope`)                                             | `ui-section-sweep` leak assertion                                   |
+| Evidence manifest (`GET /api/projects/:pid/evidence-zip`) required only `view`, so a read-only Viewer could pull the findings + evidence file list                    | Require `export` (server + guest mirror)                                               | `role-matrix.test.ts`                                               |
+| Docker-served Firebase SPA (`firebase-app/nginx.conf`) sent no CSP/HSTS/X-Frame-Options, and nginx dropped server-level headers in locations that set `Cache-Control` | Send the full header set at server level and in every location                         | retired: the Firebase and Docker targets were removed from the repo |
+| Optional mail/passkey env vars absent from the go-live checklist                                                                                                      | Documented in `docs/GOLIVE.md`                                                         | `config-coverage.test.ts`                                           |
+| `/api/state` returned every announcement row, leaking a project notice to another tenant (server + guest)                                                             | Scope to the caller's projects                                                         | `api-endpoint-sweep.test.ts`, `qa-security.mjs`                     |
+| Announcement `limit(20)` ran before the project filter, so other tenants' posts could crowd out your own                                                              | Fetch a wider pool then filter + slice                                                 | `api-endpoint-sweep.test.ts`                                        |
+| Firestore `users/{uid}` allowed any signed-in user to list every account's email                                                                                      | Owner-only read; add an `emailDirectory/{email}` exact-match lookup with `list: false` | retired: the Firebase build was removed from the repo               |
+| `firebase-deploy.yml` had no `permissions:` block (inherits read-write repo default)                                                                                  | `permissions: contents: read`                                                          | retired: the workflow was removed with the deploy targets           |
+| `drizzle.config.ts` read `DATABASE_URL` that `.env.example` never mentioned                                                                                           | Documented under optional config                                                       | `config-coverage.test.ts`                                           |
+| `qa-security.mjs` was not wired into `package.json`                                                                                                                   | Added `qa:security` and into the `qa` chain                                            | `package.json`                                                      |
 
 ## What a test can and cannot cover
 

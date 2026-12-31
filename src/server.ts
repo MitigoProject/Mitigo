@@ -64,7 +64,11 @@ function supabaseOrigin(): string {
 // endpoint is configured, so the policy is unchanged for every other
 // deployment.
 function b2Origin(): string {
-  const driver = String((typeof process !== "undefined" && process.env["MITIGO_STORAGE_DRIVER"]) || "").trim().toLowerCase();
+  const driver = String(
+    (typeof process !== "undefined" && process.env["MITIGO_STORAGE_DRIVER"]) || "",
+  )
+    .trim()
+    .toLowerCase();
   if (driver !== "b2") return "";
   const raw = String((typeof process !== "undefined" && process.env["B2_ENDPOINT"]) || "").trim();
   try {
@@ -130,7 +134,10 @@ function withSecurityHeaders(response: Response, pathname = ""): Response {
   // Always revalidate HTML; API responses keep their declared policy.
   if (pathname.startsWith("/assets/") && !headers.has("cache-control"))
     headers.set("Cache-Control", "public, max-age=31536000, immutable");
-  else if ((headers.get("content-type") ?? "").includes("text/html") && !headers.has("cache-control"))
+  else if (
+    (headers.get("content-type") ?? "").includes("text/html") &&
+    !headers.has("cache-control")
+  )
     headers.set("Cache-Control", "no-cache");
   return new Response(response.body, {
     status: response.status,

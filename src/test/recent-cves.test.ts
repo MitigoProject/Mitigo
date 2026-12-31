@@ -5,8 +5,22 @@ const nvdPayload = {
   id: "CVE-2026-1000",
   published: "2026-12-20T10:00:00.000",
   lastModified: "2026-12-21T10:00:00.000",
-  descriptions: [{ lang: "en", value: "A long enough English description of the vulnerability for a feed row." }],
-  metrics: { cvssMetricV31: [{ primary: true, cvssData: { version: "3.1", vectorString: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", baseScore: 9.8, baseSeverity: "CRITICAL" } }] },
+  descriptions: [
+    { lang: "en", value: "A long enough English description of the vulnerability for a feed row." },
+  ],
+  metrics: {
+    cvssMetricV31: [
+      {
+        primary: true,
+        cvssData: {
+          version: "3.1",
+          vectorString: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+          baseScore: 9.8,
+          baseSeverity: "CRITICAL",
+        },
+      },
+    ],
+  },
   weaknesses: [{ description: [{ value: "CWE-79" }] }],
   references: [{ url: "https://example.com/advisory" }],
 };
