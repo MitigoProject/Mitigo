@@ -31,6 +31,12 @@ const CLOSED_SET = ['Closed', 'Risk Accepted', 'Duplicate', 'False Positive']
 const WEBHOOK_EVENTS = ['status change', 'closure', 'report created', 'comment', 'sla breach', 'audit']
 const EMAIL_OK = (e) => /^\S+@\S+\.\S+$/.test(e)
 
+// Guest-account quotas: a guest workspace is local-only (no account, no server),
+// so these are the limits of what one guest can keep in this browser. They are
+// deliberately low so guests stay a try-it-out path and a real account is the
+// way to do real work. Counted across everything the guest owns.
+export const GUEST_LIMITS = { maxProjects: 3, maxReports: 20 }
+
 const store = () => { try { return globalThis.localStorage } catch { return null } }
 const nowISO = () => new Date().toISOString()
 const uid = (p) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 9)}`
@@ -483,6 +489,19 @@ export async function guestRequest(method, url, body = {}) {
   }
   const seg = (re) => { const m = path.match(re); return m ? m.slice(1).map(decodeURIComponent) : null }
   const b = body || {}
+  // Quota helpers, scoped to this account's own projects (not the shared blob).
+  const ownedProjectIds = () => blob.projects.filter(pr => pr.ownerId === me).map(pr => pr.id)
+  const guestQuota = (kind) => {
+    if (kind === 'projects') {
+      const owned = ownedProjectIds().length
+      if (owned >= GUEST_LIMITS.maxProjects) fail(`Guest accounts can keep ${GUEST_LIMITS.maxProjects} projects. Sign in with an account to create more.`)
+    }
+    if (kind === 'reports') {
+      // Count reports this guest account created, wherever they live.
+      const count = blob.reports.filter(r => r.reporterId === me && !r.deletedAt).length
+      if (count >= GUEST_LIMITS.maxReports) fail(`Guest accounts can keep ${GUEST_LIMITS.maxReports} reports. Sign in with an account to create more.`)
+    }
+  }
 
   
   if (method === 'GET' && path === '/api/me') { saveBlob(blob); return { user: publicUser(meUserRow) } }
@@ -511,6 +530,7 @@ export async function guestRequest(method, url, body = {}) {
   if (method === 'POST' && path === '/api/projects') {
     const name = String(b.name || '').trim()
     if (!name) fail('Project name is required')
+    guestQuota('projects')
     const id = uid('p')
     blob.projects.push({ id, name: name.slice(0, 80), description: String(b.description || '').slice(0, 400), prefix: 'MTG', ownerId: me, orgId: String(b.orgId || '').slice(0, 64), createdAt: nowISO() })
     blob.members.push({ id: uid('m'), projectId: id, userId: me, role: 'Project Manager', customRole: '', status: 'active', invitedAt: nowISO() })
@@ -633,6 +653,7 @@ export async function guestRequest(method, url, body = {}) {
       const pid = pReports[0]
       const perms = permsOf(pid)
       if (!perms.includes('view')) fail('Not a member of this project')
+      guestQuota('reports')
       const rules = rulesOf(pid)
       if (rules.admin?.archived) fail('This project is archived - a manager can unarchive it in Project settings')
       const draft = !!b.draft
@@ -1451,6 +1472,7 @@ export async function guestRequest(method, url, body = {}) {
     const pClone = seg(/^\/api\/projects\/([^/]+)\/clone$/)
     if (method === 'POST' && pClone) {
       need('manage_settings', pClone[0], 'Only managers can clone a project')
+      guestQuota('projects')
       const src = projectOf(pClone[0])
       const id = uid('p')
       blob.projects.push({ id, name: String(b.name || src.name + ' (clone)').slice(0, 80), description: src.description || '', prefix: src.prefix || 'MTG', ownerId: me, orgId: src.orgId || '', createdAt: nowISO() })

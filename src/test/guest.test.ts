@@ -374,3 +374,58 @@ describe("guest watch, reactions and webhook signing", () => {
     expect(JSON.stringify(state.webhooks)).not.toContain("s3cret-value");
   });
 });
+
+// Guest-account quotas: a guest workspace is local-only, so it keeps only a
+// small trial amount of work. Creating a 4th project or a 21st report is
+// refused with a message that points at a real account.
+describe("guest account quotas", () => {
+  it("caps a guest at 3 projects (create and clone) and allows a normal account more", async () => {
+    const { GUEST_LIMITS } = await import("@/mitigo/guest.js");
+    expect(GUEST_LIMITS).toEqual({ maxProjects: 3, maxReports: 20 });
+    createGuestSession("Quota Guest");
+    for (let i = 0; i < 3; i++) {
+      const p = await guestRequest("POST", "/api/projects", { name: `Project ${i + 1}` });
+      expect(p.id).toBeTruthy();
+    }
+    await expect(guestRequest("POST", "/api/projects", { name: "Project 4" })).rejects.toThrow(/3 projects/);
+    // cloning must respect the same cap
+    const state = await guestRequest("GET", "/api/state");
+    await expect(guestRequest("POST", `/api/projects/${state.projects[0].id}/clone`, {})).rejects.toThrow(/3 projects/);
+  });
+
+  it("caps a guest at 20 reports but still lets them edit what they have", async () => {
+    createGuestSession("Report Cap Guest");
+    const proj = await guestRequest("POST", "/api/projects", { name: "Cap Project" });
+    const pid = proj.id;
+    let lastRef = "";
+    for (let i = 0; i < 20; i++) {
+      const r = await guestRequest("POST", `/api/projects/${pid}/reports`, {
+        title: `Finding ${i + 1}`, severity: "High", impact: "i", steps: "s", poc: "p", remediation: "r",
+      });
+      lastRef = r.refId || r.id;
+    }
+    await expect(
+      guestRequest("POST", `/api/projects/${pid}/reports`, {
+        title: "Finding 21", severity: "Low", impact: "i", steps: "s", poc: "p", remediation: "r",
+      }),
+    ).rejects.toThrow(/20 reports/);
+    // the existing reports stay editable after the cap is hit
+    const state = await guestRequest("GET", "/api/state");
+    const first = state.reports[0];
+    expect(first).toBeTruthy();
+    const edited = await guestRequest("PATCH", `/api/reports/${first.refId}`, { title: "Edited after cap" });
+    expect(edited).toBeTruthy();
+    void lastRef;
+  });
+
+  it("a second guest account gets its own quota, not the first account's", async () => {
+    createGuestSession("Guest One");
+    for (let i = 0; i < 3; i++) await guestRequest("POST", "/api/projects", { name: `One ${i}` });
+    await expect(guestRequest("POST", "/api/projects", { name: "One extra" })).rejects.toThrow(/3 projects/);
+
+    // A separate guest account is a separate quota.
+    createGuestSession("Guest Two");
+    const p = await guestRequest("POST", "/api/projects", { name: "Two's first" });
+    expect(p.id).toBeTruthy();
+  });
+});

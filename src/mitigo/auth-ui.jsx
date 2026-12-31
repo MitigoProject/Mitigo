@@ -3,6 +3,7 @@ import { useRouter, useRouterState } from '@tanstack/react-router'
 import { supabase } from '@/integrations/supabase/client'
 import { useApp } from './store.jsx'
 import { Card, F, Btn } from './comps.jsx'
+import { GUEST_LIMITS } from './guest.js'
 
 export const safeNext = (n) =>
   typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') && !n.includes('\\') && !/^\/(login|auth)(\/|\?|$)/.test(n) ? n : ''
@@ -208,6 +209,7 @@ export function LoginPage({ next }) {
               </button>
               <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
                 Your new guest ID is shown right after sign-up. Keep it safe: it is the only key to this workspace in this browser.
+                Guest workspaces are limited to {GUEST_LIMITS.maxProjects} projects and {GUEST_LIMITS.maxReports} reports - create a free account for unlimited work.
               </p>
             </div>
           </>
