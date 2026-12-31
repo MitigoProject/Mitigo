@@ -276,12 +276,38 @@ export function LoginPage({ next }) {
     return () => clearTimeout(t);
   }, [wait]);
 
+  // Ask the server whether this address may create an account before Supabase
+  // Auth is asked to send anything. The server counts signups per client
+  // address in a rolling 24 hour window and refuses over the cap; a returning
+  // account is always allowed. A failed check never blocks sign-in.
+  const signupAllowed = async (addr) => {
+    try {
+      const r = await fetch("/api/auth/signup-check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: String(addr || "").trim() }),
+      });
+      if (!r.ok) return { ok: true };
+      const out = await r.json();
+      if (out && out.allowed === false)
+        return { ok: false, error: out.error || "Too many new accounts from this address." };
+      return { ok: true };
+    } catch {
+      return { ok: true };
+    }
+  };
+
   const sendCode = async (e) => {
     e?.preventDefault();
     if (busy || wait > 0) return;
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setErr("Enter a valid email address");
     setBusy(true);
     setErr("");
+    const gate = await signupAllowed(email.trim());
+    if (!gate.ok) {
+      setBusy(false);
+      return setErr(gate.error);
+    }
     try {
       const { error } = await supabase.auth.signInWithOtp({
         email: email.trim(),
@@ -311,6 +337,11 @@ export function LoginPage({ next }) {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setErr("Enter a valid email address");
     setBusy(true);
     setErr("");
+    const gate = await signupAllowed(email.trim());
+    if (!gate.ok) {
+      setBusy(false);
+      return setErr(gate.error);
+    }
     try {
       const { error } = await supabase.auth.signInWithOtp({
         email: email.trim(),
@@ -453,12 +484,9 @@ export function LoginPage({ next }) {
                 <h3>Just looking around?</h3>
                 <p>A guest workspace lives only in this browser - nothing is uploaded.</p>
                 <div className="guest-meta">
-                  <span>{GUEST_LIMITS.maxProjects} projects</span>
-                  <span>{GUEST_LIMITS.maxReports} reports</span>
-                  <span>{GUEST_LIMITS.maxStoragePerProjectMb} MB per project</span>
-                  <span>
-                    {guestAccounts.length}/{GUEST_LIMITS.maxGuestAccounts} guest accounts used
-                  </span>
+                  <span>Works offline in this browser</span>
+                  <span>No email or password</span>
+                  <span>Attachments can be links</span>
                 </div>
                 {!!guestAccounts.length && (
                   <div style={{ marginBottom: 12 }}>
@@ -500,7 +528,7 @@ export function LoginPage({ next }) {
                   {guestBusy
                     ? "Creating guest workspace…"
                     : guestAccounts.length >= GUEST_LIMITS.maxGuestAccounts
-                      ? `Guest account limit reached (${GUEST_LIMITS.maxGuestAccounts})`
+                      ? "Guest workspace allowance reached - sign in instead"
                       : guestAccounts.length
                         ? "Add another guest account"
                         : "Continue as guest"}

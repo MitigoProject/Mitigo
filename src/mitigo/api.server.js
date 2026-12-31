@@ -41,7 +41,15 @@ import { buildProjectDigest, buildUserDigest } from "./digest.js";
 import { detectAnomalies } from "./detect.js";
 import { apiKeyDenial } from "./api-key-policy.js";
 import { storageCaps, storageCapsSummary } from "./storage-caps.js";
-import { normalizePocLinks, pocLinkList } from "./poc-links.js";
+import {
+  abuseCaps,
+  abuseWindowStart,
+  allowlistedEmail,
+  capReached,
+  reportCapMessage,
+  signupCapMessage,
+} from "./abuse-caps.js";
+import { normalizePocLinks, pocLinkList, storageFullMessage } from "./poc-links.js";
 import { b2DeleteObject, b2HeadObject, b2Presign, storageDriver } from "./storage.server.js";
 import { tigrisDeleteObject, tigrisHeadObject, tigrisPresign } from "./tigris.server.js";
 
@@ -1049,6 +1057,97 @@ async function authProviderStatus() {
   }
 }
 on("GET", "/api/auth/providers", async () => authProviderStatus(), { public: true });
+
+// ---------------------------------------------------------------------------
+// Signup and report volume caps.
+//
+// Sign-ins happen straight against Supabase Auth, so the server never sees an
+// account being created unless the client asks it to open a door. The login
+// page calls this endpoint before it sends an OTP, and the per-IP counter here
+// is what refuses the fifth account from one address. A client that skips it
+// (calls Supabase directly) is handled by the edge rule described in the docs;
+// this endpoint is the server-side half of the same limit.
+//
+// Only the count of prior accounts is returned - never an address, never an
+// account id - and the address is stored hashed, the same way login events
+// already hash it.
+// ---------------------------------------------------------------------------
+const signupIp = (request) => (request ? clientIpOf(request) : "") || "unknown";
+const signupTally = async (ipHash, sinceIso) => {
+  const rows = await q(
+    T("login_events").select("id").eq("kind", "signup").eq("ip_hash", ipHash).gte("at", sinceIso),
+  ).catch(() => []);
+  return (rows || []).length;
+};
+
+on(
+  "POST",
+  "/api/auth/signup-check",
+  async ({ body, request }) => {
+    const caps = abuseCaps(process.env);
+    const email = String(body?.email || "")
+      .trim()
+      .toLowerCase();
+    const allowRaw = `${process.env["MITIGO_SIGNUP_ALLOWLIST"] || ""} ${process.env["MITIGO_REPORT_CAP_ALLOWLIST"] || ""}`;
+    if (allowlistedEmail(email, allowRaw)) return { ok: true, allowed: true, allowlisted: true };
+    // A returning account is never blocked by a signup cap: if this address
+    // already has a profile it is a sign-in, and that path stays untouched.
+    const existing = await one(T("profiles").select("id").eq("email", email).limit(1)).catch(
+      () => null,
+    );
+    if (existing) return { ok: true, allowed: true, returning: true };
+    const ip = signupIp(request);
+    const ipHash = sha256(ip).slice(0, 32);
+    const since = abuseWindowStart(Date.now(), caps.windowMs);
+    const count = await signupTally(ipHash, since);
+    if (capReached(count, caps.signupsPerIpPerDay)) {
+      return {
+        ok: true,
+        allowed: false,
+        reason: "ip-cap",
+        error: signupCapMessage(caps.windowMs),
+        retryAfter: "after the 24 hour window clears",
+      };
+    }
+    // Record the attempt so the next check from this address counts it. The
+    // row carries the hash only, plus the email domain for operator triage.
+    void q(
+      T("login_events").insert({
+        id: uid("le"),
+        user_id: "signup-check",
+        kind: "signup",
+        device_id: "",
+        device_name: "",
+        ua: "",
+        ip_hash: ipHash,
+        revoked: false,
+        at: new Date().toISOString(),
+      }),
+    ).catch(() => {});
+    return { ok: true, allowed: true, remaining: Math.max(0, caps.signupsPerIpPerDay - count - 1) };
+  },
+  { public: true },
+);
+
+// The caps this deployment enforces, for the signed-in Settings page and for
+// support. Names and numbers only.
+on("GET", "/api/limits", async ({ user }) => {
+  const caps = abuseCaps(process.env);
+  const since = abuseWindowStart(Date.now(), caps.windowMs);
+  const mine = await q(
+    T("reports").select("id").eq("reporter_id", user.id).gte("created_at", since),
+  ).catch(() => []);
+  return {
+    ok: true,
+    reports: {
+      used: (mine || []).length,
+      cap: caps.dailyReportsPerUser,
+      windowHours: Math.round(caps.windowMs / 3600000),
+      remaining: Math.max(0, caps.dailyReportsPerUser - (mine || []).length),
+    },
+    signups: { cap: caps.signupsPerIpPerDay, windowHours: Math.round(caps.windowMs / 3600000) },
+  };
+});
 
 on("GET", "/api/passkeys", async () => {
   const p = await authProviderStatus();
@@ -2204,6 +2303,20 @@ const history = (r, status, who) =>
   );
 
 on("POST", "/api/projects/:pid/reports", async ({ user, params: { pid }, body: b }) => {
+  // Daily per-person cap: a rolling 24 hour window over the reports this
+  // account created (drafts included). Accounts on the allowlist are exempt.
+  const caps = abuseCaps(process.env);
+  const allowRaw = `${process.env["MITIGO_REPORT_CAP_ALLOWLIST"] || ""} ${process.env["MITIGO_SIGNUP_ALLOWLIST"] || ""}`;
+  if (!allowlistedEmail(user.email, allowRaw)) {
+    const mine = await q(
+      T("reports")
+        .select("id")
+        .eq("reporter_id", user.id)
+        .gte("created_at", abuseWindowStart(Date.now(), caps.windowMs)),
+    ).catch(() => []);
+    if (capReached((mine || []).length, caps.dailyReportsPerUser))
+      fail(429, reportCapMessage(caps.windowMs));
+  }
   const perms = await permsOf(pid, user.id);
   if (!perms.includes("view")) fail(403, "Not a member of this project");
   const rules = await rulesFor(pid);
@@ -3041,11 +3154,15 @@ const storageProblem = async (projectId, extraBytes) => {
   const usedProject = await projectStorageBytes(projectId);
   const quotaMb = Number(rules.storageQuotaMb) > 0 ? Number(rules.storageQuotaMb) : 0;
   if (quotaMb && usedProject + extraBytes > quotaMb * 1024 * 1024) {
-    return `This project has ${quotaMb} MB of storage and ${(Math.max(0, quotaMb * 1024 * 1024 - usedProject) / 1048576).toFixed(1)} MB is left. Raise the storage quota in Project settings or delete old files.`;
+    return storageFullMessage(
+      `This project has ${quotaMb} MB of storage and ${(Math.max(0, quotaMb * 1024 * 1024 - usedProject) / 1048576).toFixed(1)} MB is left. Raise the storage quota in Project settings or delete old files.`,
+    );
   }
   const caps = storageCaps(process.env, storageDriver(process.env));
   if (usedProject + extraBytes > caps.projectBytes) {
-    return `Storage limit: one project can hold ${caps.projectMb} MB and this project is at ${(usedProject / 1048576).toFixed(1)} MB. New uploads are blocked until a file is deleted; existing files stay downloadable.`;
+    return storageFullMessage(
+      "Attachment storage is full for this project: it has used the space it was given. New uploads are blocked until a file is deleted; existing files stay downloadable.",
+    );
   }
   const ownerId =
     (await one(T("projects").select("owner_id").eq("id", projectId)).catch(() => null))?.owner_id ||
@@ -3053,12 +3170,16 @@ const storageProblem = async (projectId, extraBytes) => {
   if (ownerId) {
     const usedOwner = await ownerStorageBytes(ownerId);
     if (usedOwner + extraBytes > caps.ownerBytes) {
-      return `Storage limit: one owner can hold ${caps.ownerMb} MB across all their projects and this account is at ${(usedOwner / 1048576).toFixed(1)} MB. New uploads are blocked until a file is deleted; existing files stay downloadable.`;
+      return storageFullMessage(
+        "Attachment storage is full for this account: across your projects you have used the space you were given. New uploads are blocked until a file is deleted; existing files stay downloadable.",
+      );
     }
   }
   const usedTotal = await deploymentStorageBytes();
   if (usedTotal + extraBytes > caps.totalBytes) {
-    return `Storage limit: this deployment can hold ${caps.totalMb} MB and it is at ${(usedTotal / 1048576).toFixed(1)} MB. New uploads are blocked until a file is deleted; existing files stay downloadable.`;
+    return storageFullMessage(
+      "Attachment storage is full on this deployment: every project together has used the space it was given. New uploads are blocked until a file is deleted; existing files stay downloadable.",
+    );
   }
   return "";
 };
@@ -5896,6 +6017,9 @@ export async function handleApi(request) {
       params: params_,
       body,
       url: urlObj,
+      // The original request, for handlers that need the client address (the
+      // signup cap) without threading a separate parameter through the router.
+      request,
     });
     // An account-scoped activity line for anything that mutated state, recorded
     // after the handler succeeded so the log never claims an action that failed.

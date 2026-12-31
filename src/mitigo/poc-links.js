@@ -26,6 +26,18 @@ export const POC_LINK_HELP =
   "Mitigo stores the link only and never downloads the file. Share the file with the people " +
   'who need it (sharing with specific people is safer than "anyone with the link").';
 
+// Shown when an upload is refused because storage is full. Uploading is not a
+// dead end: the evidence can live in the reporter's own free drive or bucket,
+// and Mitigo keeps the link. Listed as concrete, free options so the reporter
+// does not have to guess.
+export const STORAGE_FULL_HELP =
+  "Storage is full, so new uploads are blocked - existing files stay stored and " +
+  "downloadable. Share the evidence as a link instead: paste a Google Drive (drive.google.com), " +
+  "OneDrive (1drv.ms / onedrive.live.com) link into the Proof-of-concept file links field on the " +
+  "report, or any free https host you control (Dropbox, Mega, a private S3 bucket with a " +
+  "presigned link). Mitigo stores the link only and never downloads the file. Deleting old " +
+  "attachments in the Storage card also frees space straight away.";
+
 const MAX_LINE = 500;
 
 /**
@@ -77,6 +89,14 @@ export function normalizePocLinks(input) {
  * https URLs are returned, so a row edited outside the API cannot produce a
  * javascript: or data: anchor.
  */
+/**
+ * The refusal text for a full store: the specific ceiling that was crossed,
+ * then the way forward (a link instead of an upload). One helper so every
+ * upload path explains the same thing.
+ */
+export const storageFullMessage = (reason) =>
+  `${String(reason || "Storage is full").trim()} ${STORAGE_FULL_HELP}`;
+
 export const pocLinkList = (value) =>
   String(value ?? "")
     .split(/\r?\n/)

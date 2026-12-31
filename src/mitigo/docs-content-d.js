@@ -355,6 +355,32 @@ Per-device sign-out (Security card → “Sign out this device”) only ends the
 `,
       },
       {
+        slug: "settings-sections",
+        title: "Settings, one section at a time",
+        body: `
+Settings is grouped, not one long scroll. A strip of section buttons sits under the page title, and picking one swaps the panel below it.
+
+## The sections
+
+- **Personal** - profile, appearance, notification preferences, home project
+- **Account** - sign-in methods, connected accounts, sessions, sign out everywhere
+- **Storage** - how much space this deployment has left and what is using it
+- **Integrations** - connectors, webhooks, API keys
+- **Data** - exports, backups, retention
+- **System** - deployment diagnostics and health
+
+## It remembers your pick
+
+The open section is part of the address (\`/settings?tab=storage\`), so a reload, a bookmark or a link in a chat lands on the same section. With no address it opens the section you last used in this browser.
+
+## Project settings and the docs page
+
+**Project settings** uses the same strip: Basics & access, Workflow & SLA, Branding & digests, Advanced rules, Share links. Every field is still there, just one click from the top instead of a long scroll past thirteen cards.
+
+Saving still saves the whole page - pick any section, change what you came for, press **Save project settings**.
+`,
+      },
+      {
         slug: "home-project",
         title: "Home project: where sign-in lands",
         body: `
@@ -393,7 +419,9 @@ Settings → **Storage** shows what every project is using, as a folder per proj
 - The header totals: used across projects, project count, projects with a quota
 - Click a folder to list its findings and attachments
 - Per-file limit and project quota are printed under each folder
-- The server limits line under the header: the ceilings the operator set, which no project setting can raise
+- When the deployment is full, an amber note says so and points at the link option instead
+
+The operator ceilings themselves are not printed in the app: the note under the header says only that a ceiling exists, cannot be raised from project settings, and that reaching it never deletes anything. The numbers live in this page, below.
 
 ## Setting the limits (Project settings)
 

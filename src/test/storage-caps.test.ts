@@ -187,7 +187,11 @@ describe("storage ceilings enforced by the API", () => {
       b64: kb(700),
     });
     expect(second.status).toBe(400);
-    expect(second.json.error).toMatch(/one project can hold 1 MB/);
+    // The refusal says the project is full and points at a link; the ceiling
+    // itself is documented, not printed.
+    expect(second.json.error).toMatch(/storage is full for this project/);
+    expect(second.json.error).toMatch(/Google Drive/);
+    expect(second.json.error).not.toMatch(/\b1\s*MB/);
   });
 
   it("refuses an upload that would cross the per-owner ceiling across two projects", async () => {
@@ -209,7 +213,9 @@ describe("storage ceilings enforced by the API", () => {
       b64: kb(700),
     });
     expect(over.status).toBe(400);
-    expect(over.json.error).toMatch(/one owner can hold 1 MB/);
+    expect(over.json.error).toMatch(/storage is full for this account/);
+    expect(over.json.error).toMatch(/Google Drive/);
+    expect(over.json.error).not.toMatch(/\b1\s*MB/);
   });
 
   it("refuses an upload that would cross the deployment total, and enforces it for ticket and register", async () => {
@@ -229,7 +235,9 @@ describe("storage ceilings enforced by the API", () => {
       size: 700 * 1024,
     });
     expect(ticket.status).toBe(400);
-    expect(ticket.json.error).toMatch(/this deployment can hold 1 MB/);
+    expect(ticket.json.error).toMatch(/storage is full on this deployment/);
+    expect(ticket.json.error).toMatch(/OneDrive/);
+    expect(ticket.json.error).not.toMatch(/\b1\s*MB/);
   });
 
   it("blocks only new uploads: existing files stay stored and downloadable, nothing is deleted", async () => {

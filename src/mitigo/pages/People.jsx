@@ -640,6 +640,37 @@ function AccessCard({ pid, access }) {
   );
 }
 
+// The Project settings page used to be one long scroll of fourteen cards.
+// Grouping them behind a section strip keeps the same fields, reachable one
+// click from the top instead of a long scroll.
+const RULES_SECTIONS = [
+  {
+    id: "basics",
+    label: "Basics & access",
+    note: "Name, description, reference prefix, organisation, who can see the project, and ownership.",
+  },
+  {
+    id: "workflow",
+    label: "Workflow & SLA",
+    note: "SLA days per severity, who can report, who approves closure, uploads and the API switches.",
+  },
+  {
+    id: "branding",
+    label: "Branding & digests",
+    note: "Logo and colours, organisation-level settings, digest schedules and compliance preferences.",
+  },
+  {
+    id: "advanced",
+    label: "Advanced rules",
+    note: "Deep workflow switches, custom fields, report templates and the project administration block.",
+  },
+  {
+    id: "sharing",
+    label: "Share links",
+    note: "Expiring read-only links for clients, plus their audit history.",
+  },
+];
+
 export function Rules({ param }) {
   const ctx = useApp();
   const pid = param || ctx.projects[0]?.id;
@@ -658,6 +689,8 @@ export function Rules({ param }) {
   const setB = (k) => (v) => setBasic((o) => ({ ...o, [k]: v }));
   const setAdmin = (k) => (v) => setRules((o) => ({ ...o, admin: { ...(o.admin || {}), [k]: v } }));
   const isOwner = ctx.isProjectOwner(pid);
+  const [section, setSection] = useState("basics");
+  const pick = (id) => setSection(id);
   return (
     <>
       <Head
@@ -665,408 +698,446 @@ export function Rules({ param }) {
         muted={ctx.projectOf(pid).name}
         actions={<Btn onClick={() => ctx.nav("overview/" + pid)}>{ctx.projectOf(pid).name}</Btn>}
       />
-      <Grid>
-        <Card title="Project basics">
-          <F label="Project name" value={basic.name} onChange={setB("name")} />
-          <TA label="Description" value={basic.description} onChange={setB("description")} />
-          <F
-            label="Finding reference prefix (MTG → MTG-0001)"
-            value={basic.prefix}
-            onChange={(v) => setB("prefix")(v.toUpperCase())}
-          />
-          <Sel
-            label="Organisation"
-            value={basic.orgId || ""}
-            onChange={setB("orgId")}
-            options={[
-              "|No organisation",
-              ...(ctx.organizations || []).map(
-                (o) => o.id + "|" + o.name + (o.archived ? " (archived)" : ""),
-              ),
-            ]}
-          />
-          <Btn kind="pri" onClick={() => ctx.updateProject(pid, basic)}>
-            Save basics
-          </Btn>
-          <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-            The prefix applies to findings created from now on; existing references keep theirs.
-          </p>
-        </Card>
-        <AccessCard pid={pid} access={rules.access} />
-        {isOwner && (
-          <Card title="Ownership">
+      <nav className="set-tabs" aria-label="Project settings sections">
+        {RULES_SECTIONS.map((sec) => (
+          <button
+            key={sec.id}
+            type="button"
+            className={"set-tab" + (sec.id === section ? " on" : "")}
+            aria-current={sec.id === section ? "page" : undefined}
+            onClick={() => pick(sec.id)}
+          >
+            {sec.label}
+          </button>
+        ))}
+      </nav>
+      <p className="m set-note">
+        {(RULES_SECTIONS.find((sec) => sec.id === section) || RULES_SECTIONS[0]).note}
+      </p>
+      {section === "basics" && (
+        <Grid>
+          <Card title="Project basics">
+            <F label="Project name" value={basic.name} onChange={setB("name")} />
+            <TA label="Description" value={basic.description} onChange={setB("description")} />
+            <F
+              label="Finding reference prefix (MTG → MTG-0001)"
+              value={basic.prefix}
+              onChange={(v) => setB("prefix")(v.toUpperCase())}
+            />
             <Sel
-              label="Transfer ownership to"
-              value={transferTo}
-              onChange={setTransferTo}
+              label="Organisation"
+              value={basic.orgId || ""}
+              onChange={setB("orgId")}
+              options={[
+                "|No organisation",
+                ...(ctx.organizations || []).map(
+                  (o) => o.id + "|" + o.name + (o.archived ? " (archived)" : ""),
+                ),
+              ]}
+            />
+            <Btn kind="pri" onClick={() => ctx.updateProject(pid, basic)}>
+              Save basics
+            </Btn>
+            <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+              The prefix applies to findings created from now on; existing references keep theirs.
+            </p>
+          </Card>
+          <AccessCard pid={pid} access={rules.access} />
+          {isOwner && (
+            <Card title="Ownership">
+              <Sel
+                label="Transfer ownership to"
+                value={transferTo}
+                onChange={setTransferTo}
+                options={[
+                  "",
+                  ...ctx
+                    .projectMembers(pid)
+                    .filter((m) => m.userId !== ctx.user.id)
+                    .map((m) => m.userId + "|" + ctx.userByName(m.userId).name),
+                ]}
+              />
+              <Btn
+                className="danger"
+                disabled={!transferTo}
+                onClick={() => {
+                  if (
+                    confirm(
+                      "Transfer ownership? You become Project Manager and the other member becomes Owner with full control.",
+                    )
+                  )
+                    ctx.transferOwnership(pid, transferTo);
+                }}
+              >
+                Transfer ownership
+              </Btn>
+              <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+                Only the project Owner sees this - the member who created the project, or whoever
+                the Owner role was transferred to. The Owner is the only built-in role that can
+                delete reports.
+              </p>
+            </Card>
+          )}
+        </Grid>
+      )}
+      {section === "workflow" && (
+        <Grid>
+          <Card title="SLA days">
+            {["Critical", "High", "Medium", "Low"].map((s) => (
+              <F key={s} label={s} type="number" value={rules.sla[s]} onChange={setSla(s)} />
+            ))}
+            <Sel
+              label="Severity scheme"
+              value={rules.scheme}
+              onChange={set("scheme")}
+              options={["CVSS 4.0", "CVSS 3.1"]}
+            />
+            <ChkOne
+              label="Warn before the SLA breach (assignee and managers)"
+              checked={!!rules.slaWarn}
+              onChange={(v) => setRules((o) => ({ ...o, slaWarn: v }))}
+            />
+            <F
+              label="Warn when this many days are left"
+              type="number"
+              value={rules.slaWarnDays ?? 2}
+              onChange={(v) => setRules((o) => ({ ...o, slaWarnDays: Number(v) || 0 }))}
+            />
+            <TA
+              label="SLA holidays (YYYY-MM-DD, comma separated - skipped when business-day SLA is on)"
+              value={(rules.slaHolidays || []).join(", ")}
+              onChange={(v) =>
+                setRules((o) => ({
+                  ...o,
+                  slaHolidays: v.split(/[\s,]+/).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)),
+                }))
+              }
+              placeholder="2026-12-25, 2026-01-01"
+            />
+          </Card>
+          <Card title="Reporting">
+            <div style={{ display: "grid", gap: 6, marginBottom: 12 }}>
+              {[
+                "Title required",
+                "Impact required",
+                "Steps required",
+                "PoC required",
+                "Remediation required",
+                "CVE required",
+                "Endpoint required",
+                "References required",
+                "CVSS required",
+                "Affected versions required",
+              ].map((req) => (
+                <ChkOne
+                  key={req}
+                  label={req}
+                  checked={rules.required.includes(req)}
+                  onChange={(on) =>
+                    setRules((o) => ({
+                      ...o,
+                      required: on ? [...o.required, req] : o.required.filter((x) => x !== req),
+                    }))
+                  }
+                />
+              ))}
+            </div>
+            <Sel
+              label="Who can report"
+              value={rules.whoCanReport}
+              onChange={set("whoCanReport")}
+              options={["Pentesters", "Any member"]}
+            />
+            <Sel
+              label="Auto-assign"
+              value={rules.autoAssign}
+              onChange={set("autoAssign")}
+              options={["Asset owner", "Project Manager", "Manual"]}
+            />
+            <Sel
+              label="Revalidation requests"
+              value={rules.revalWho}
+              onChange={set("revalWho")}
+              options={["Any member", "Developers only"]}
+            />
+            <F
+              label="Revalidation cooldown (days)"
+              type="number"
+              value={rules.revalCooldownDays}
+              onChange={(v) => setRules((o) => ({ ...o, revalCooldownDays: Number(v) || 0 }))}
+            />
+          </Card>
+          <Card title="Closure">
+            <div style={{ display: "grid", gap: 6, marginBottom: 12 }}>
+              <ChkOne
+                label="Retest is mandatory"
+                checked={rules.retestMandatory}
+                onChange={(v) => setRules((o) => ({ ...o, retestMandatory: v }))}
+              />
+              <ChkOne
+                label="Commit or PR link required"
+                checked={rules.commitRequired}
+                onChange={(v) => setRules((o) => ({ ...o, commitRequired: v }))}
+              />
+              <ChkOne
+                label="Retest evidence required"
+                checked={rules.evidenceRequired}
+                onChange={(v) => setRules((o) => ({ ...o, evidenceRequired: v }))}
+              />
+              <ChkOne
+                label="Escalate overdue items"
+                checked={rules.escalateOverdue}
+                onChange={(v) => setRules((o) => ({ ...o, escalateOverdue: v }))}
+              />
+              <ChkOne
+                label="Notify on status change"
+                checked={rules.notifyStatus}
+                onChange={(v) => setRules((o) => ({ ...o, notifyStatus: v }))}
+              />
+            </div>
+            <Sel
+              label="Who can approve closure"
+              value={rules.approveBy}
+              onChange={set("approveBy")}
+              options={["Project Manager", "Owner", "Pentester"]}
+            />
+            <F
+              label="Approvals needed to close (quorum)"
+              type="number"
+              value={rules.approvalQuorum ?? 1}
+              onChange={(v) =>
+                setRules((o) => ({ ...o, approvalQuorum: Math.max(1, Number(v) || 1) }))
+              }
+            />
+            <F
+              label="Critical findings: minimum evidence size in MB before closure (0 = off)"
+              type="number"
+              value={rules.criticalEvidenceMb ?? 0}
+              onChange={(v) => setRules((o) => ({ ...o, criticalEvidenceMb: Number(v) || 0 }))}
+            />
+            <p className="m" style={{ fontSize: 12 }}>
+              With a quorum above 1, approvers click Approve once each; the finding closes when
+              enough distinct approvers have approved. Rejection resets the count.
+            </p>
+          </Card>
+          <Card title="Advanced - limits and integrations">
+            <F
+              label="Max attachment size in MB (0 = default 25, hard cap 25)"
+              type="number"
+              value={rules.maxFileSizeMb ?? 25}
+              onChange={(v) =>
+                setRules((o) => ({ ...o, maxFileSizeMb: Math.min(25, Number(v) || 0) }))
+              }
+            />
+            <F
+              label="Storage quota for this project in MB (0 = no quota. Server limits still apply and cannot be raised here)"
+              type="number"
+              value={rules.storageQuotaMb ?? 0}
+              onChange={(v) =>
+                setRules((o) => ({ ...o, storageQuotaMb: Math.max(0, Number(v) || 0) }))
+              }
+            />
+            <F
+              label="Max attachments per finding (0 = 10)"
+              type="number"
+              value={rules.maxFilesPerReport ?? 10}
+              onChange={(v) => setRules((o) => ({ ...o, maxFilesPerReport: Number(v) || 0 }))}
+            />
+            <F
+              label="Retention guidance in days (0 = keep everything)"
+              type="number"
+              value={rules.retentionDays ?? 0}
+              onChange={(v) => setRules((o) => ({ ...o, retentionDays: Number(v) || 0 }))}
+            />
+            <F
+              label="Warn about drafts untouched for this many days (0 = off)"
+              type="number"
+              value={rules.staleDraftDays ?? 0}
+              onChange={(v) => setRules((o) => ({ ...o, staleDraftDays: Number(v) || 0 }))}
+            />
+            <F
+              label="Auto-delete Closed findings this many days after closure (0 = off)"
+              type="number"
+              value={rules.retentionClosedDays ?? 0}
+              onChange={(v) => setRules((o) => ({ ...o, retentionClosedDays: Number(v) || 0 }))}
+            />
+            <F
+              label="Auto-delete audit rows older than this many days (0 = off)"
+              type="number"
+              value={rules.retentionAuditDays ?? 0}
+              onChange={(v) => setRules((o) => ({ ...o, retentionAuditDays: Number(v) || 0 }))}
+            />
+            <F
+              label="Maintenance window until (pauses edits for non-managers)"
+              type="datetime-local"
+              value={rules.maintenanceUntil ? String(rules.maintenanceUntil).slice(0, 16) : ""}
+              onChange={(v) => setRules((o) => ({ ...o, maintenanceUntil: v || "" }))}
+            />
+            <div style={{ display: "grid", gap: 6 }}>
+              <ChkOne
+                label="Allow project API keys (mtg_…)"
+                checked={rules.allowApiKeys !== false}
+                onChange={(v) => setRules((o) => ({ ...o, allowApiKeys: v }))}
+              />
+              <ChkOne
+                label="Allow outgoing webhooks"
+                checked={rules.allowWebhooks !== false}
+                onChange={(v) => setRules((o) => ({ ...o, allowWebhooks: v }))}
+              />
+            </div>
+            <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+              Turning API keys off immediately invalidates every key for this project (session users
+              are unaffected). Attachment limits are enforced on upload; retention guidance is
+              stamped into exports and backups so your deletion jobs can use it.
+            </p>
+          </Card>
+        </Grid>
+      )}
+      {section === "branding" && (
+        <Grid>
+          <Card title="Organisation, branding, digests and compliance">
+            <F
+              label="Auto-join this project for verified accounts from this email domain (e.g. acme.com)"
+              value={rules.autoJoinDomain || ""}
+              onChange={(v) => setRules((o) => ({ ...o, autoJoinDomain: v.trim().toLowerCase() }))}
+              placeholder="acme.com"
+            />
+            <F
+              label="Public landing page URL (shown on the project page)"
+              value={rules.landingPage || ""}
+              onChange={(v) => setRules((o) => ({ ...o, landingPage: v }))}
+              placeholder="https://acme.com/security"
+            />
+            <TA
+              label="Custom workflow statuses (comma separated, in addition to the standard side exits)"
+              value={(rules.customStatuses || []).join(", ")}
+              onChange={(v) =>
+                setRules((o) => ({
+                  ...o,
+                  customStatuses: v
+                    .split(",")
+                    .map((x) => x.trim())
+                    .filter(Boolean),
+                }))
+              }
+            />
+            <F
+              label="Project tags (comma separated)"
+              value={(rules.tags || []).join(", ")}
+              onChange={(v) =>
+                setRules((o) => ({
+                  ...o,
+                  tags: v
+                    .split(",")
+                    .map((x) => x.trim())
+                    .filter(Boolean),
+                }))
+              }
+            />
+            <F
+              label="Digest / report branding name"
+              value={rules.branding?.name || ""}
+              onChange={(v) =>
+                setRules((o) => ({ ...o, branding: { ...(o.branding || {}), name: v } }))
+              }
+              placeholder="Acme Security"
+            />
+            <F
+              label="Branding accent colour (CSS colour)"
+              value={rules.branding?.color || ""}
+              onChange={(v) =>
+                setRules((o) => ({ ...o, branding: { ...(o.branding || {}), color: v } }))
+              }
+              placeholder="#7c3aed"
+            />
+            <F
+              label="Branding footer line"
+              value={rules.branding?.footer || ""}
+              onChange={(v) =>
+                setRules((o) => ({ ...o, branding: { ...(o.branding || {}), footer: v } }))
+              }
+            />
+            <F
+              label="Logo URL (https)"
+              value={rules.branding?.logoUrl || ""}
+              onChange={(v) =>
+                setRules((o) => ({ ...o, branding: { ...(o.branding || {}), logoUrl: v } }))
+              }
+              placeholder="https://acme.com/logo.svg"
+            />
+            <F
+              label="Executive digest recipient email"
+              value={rules.digest?.to || ""}
+              onChange={(v) => setRules((o) => ({ ...o, digest: { ...(o.digest || {}), to: v } }))}
+              placeholder="ciso@acme.com"
+            />
+            <Sel
+              label="Digest cadence (sent by the server scheduler / Send now)"
+              value={rules.digest?.every || ""}
+              onChange={(v) =>
+                setRules((o) => ({ ...o, digest: { ...(o.digest || {}), every: v } }))
+              }
+              options={["|Off", "weekly|Weekly", "monthly|Monthly"]}
+            />
+            <div className="row" style={{ marginTop: 10 }}>
+              <Btn onClick={() => ctx.sendProjectDigest(pid)}>Send digest now</Btn>
+              <Btn onClick={() => ctx.downloadCompliance(pid, "soc2")}>SOC 2 evidence</Btn>
+              <Btn onClick={() => ctx.downloadCompliance(pid, "iso27001")}>ISO 27001 evidence</Btn>
+              <Btn onClick={() => ctx.downloadCompliance(pid, "pci")}>PCI evidence</Btn>
+            </div>
+            <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+              Digests need a mailer on the server (SMTP or Resend env vars - see the deployment
+              guide). Evidence packs map live findings and audit rows to framework controls.
+            </p>
+          </Card>
+        </Grid>
+      )}
+      {section === "advanced" && (
+        <Grid>
+          <DeepWorkflowCard rules={rules} setRules={setRules} />
+          <CustomFieldsCard rules={rules} setRules={setRules} />
+          <TemplatesCard rules={rules} setRules={setRules} />
+          <Card title="Administration">
+            <F
+              label="Engagement / client code"
+              value={rules.admin?.code || ""}
+              onChange={setAdmin("code")}
+              placeholder="ACME-2026-014"
+            />
+            <F
+              label="Project timezone (IANA name)"
+              value={rules.admin?.timezone || ""}
+              onChange={setAdmin("timezone")}
+              placeholder="Asia/Kolkata"
+            />
+            <Sel
+              label="Default assignee for new findings"
+              value={rules.admin?.defaultAssigneeId || ""}
+              onChange={setAdmin("defaultAssigneeId")}
               options={[
                 "",
                 ...ctx
                   .projectMembers(pid)
-                  .filter((m) => m.userId !== ctx.user.id)
                   .map((m) => m.userId + "|" + ctx.userByName(m.userId).name),
               ]}
             />
-            <Btn
-              className="danger"
-              disabled={!transferTo}
-              onClick={() => {
-                if (
-                  confirm(
-                    "Transfer ownership? You become Project Manager and the other member becomes Owner with full control.",
-                  )
-                )
-                  ctx.transferOwnership(pid, transferTo);
-              }}
-            >
-              Transfer ownership
-            </Btn>
-            <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-              Only the project Owner sees this - the member who created the project, or whoever the
-              Owner role was transferred to. The Owner is the only built-in role that can delete
-              reports.
+            <ChkOne
+              label="Archive this project (read-only)"
+              checked={!!rules.admin?.archived}
+              onChange={(v) => setAdmin("archived")(v)}
+            />
+            <p className="m" style={{ fontSize: 12 }}>
+              Archived projects reject changes to findings and assets with a clear message. Members,
+              these settings and backups keep working, so unarchiving is one save away.
             </p>
           </Card>
-        )}
-        <Card title="SLA days">
-          {["Critical", "High", "Medium", "Low"].map((s) => (
-            <F key={s} label={s} type="number" value={rules.sla[s]} onChange={setSla(s)} />
-          ))}
-          <Sel
-            label="Severity scheme"
-            value={rules.scheme}
-            onChange={set("scheme")}
-            options={["CVSS 4.0", "CVSS 3.1"]}
-          />
-          <ChkOne
-            label="Warn before the SLA breach (assignee and managers)"
-            checked={!!rules.slaWarn}
-            onChange={(v) => setRules((o) => ({ ...o, slaWarn: v }))}
-          />
-          <F
-            label="Warn when this many days are left"
-            type="number"
-            value={rules.slaWarnDays ?? 2}
-            onChange={(v) => setRules((o) => ({ ...o, slaWarnDays: Number(v) || 0 }))}
-          />
-          <TA
-            label="SLA holidays (YYYY-MM-DD, comma separated - skipped when business-day SLA is on)"
-            value={(rules.slaHolidays || []).join(", ")}
-            onChange={(v) =>
-              setRules((o) => ({
-                ...o,
-                slaHolidays: v.split(/[\s,]+/).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)),
-              }))
-            }
-            placeholder="2026-12-25, 2026-01-01"
-          />
-        </Card>
-        <Card title="Reporting">
-          <div style={{ display: "grid", gap: 6, marginBottom: 12 }}>
-            {[
-              "Title required",
-              "Impact required",
-              "Steps required",
-              "PoC required",
-              "Remediation required",
-              "CVE required",
-              "Endpoint required",
-              "References required",
-              "CVSS required",
-              "Affected versions required",
-            ].map((req) => (
-              <ChkOne
-                key={req}
-                label={req}
-                checked={rules.required.includes(req)}
-                onChange={(on) =>
-                  setRules((o) => ({
-                    ...o,
-                    required: on ? [...o.required, req] : o.required.filter((x) => x !== req),
-                  }))
-                }
-              />
-            ))}
-          </div>
-          <Sel
-            label="Who can report"
-            value={rules.whoCanReport}
-            onChange={set("whoCanReport")}
-            options={["Pentesters", "Any member"]}
-          />
-          <Sel
-            label="Auto-assign"
-            value={rules.autoAssign}
-            onChange={set("autoAssign")}
-            options={["Asset owner", "Project Manager", "Manual"]}
-          />
-          <Sel
-            label="Revalidation requests"
-            value={rules.revalWho}
-            onChange={set("revalWho")}
-            options={["Any member", "Developers only"]}
-          />
-          <F
-            label="Revalidation cooldown (days)"
-            type="number"
-            value={rules.revalCooldownDays}
-            onChange={(v) => setRules((o) => ({ ...o, revalCooldownDays: Number(v) || 0 }))}
-          />
-        </Card>
-        <Card title="Closure">
-          <div style={{ display: "grid", gap: 6, marginBottom: 12 }}>
-            <ChkOne
-              label="Retest is mandatory"
-              checked={rules.retestMandatory}
-              onChange={(v) => setRules((o) => ({ ...o, retestMandatory: v }))}
-            />
-            <ChkOne
-              label="Commit or PR link required"
-              checked={rules.commitRequired}
-              onChange={(v) => setRules((o) => ({ ...o, commitRequired: v }))}
-            />
-            <ChkOne
-              label="Retest evidence required"
-              checked={rules.evidenceRequired}
-              onChange={(v) => setRules((o) => ({ ...o, evidenceRequired: v }))}
-            />
-            <ChkOne
-              label="Escalate overdue items"
-              checked={rules.escalateOverdue}
-              onChange={(v) => setRules((o) => ({ ...o, escalateOverdue: v }))}
-            />
-            <ChkOne
-              label="Notify on status change"
-              checked={rules.notifyStatus}
-              onChange={(v) => setRules((o) => ({ ...o, notifyStatus: v }))}
-            />
-          </div>
-          <Sel
-            label="Who can approve closure"
-            value={rules.approveBy}
-            onChange={set("approveBy")}
-            options={["Project Manager", "Owner", "Pentester"]}
-          />
-          <F
-            label="Approvals needed to close (quorum)"
-            type="number"
-            value={rules.approvalQuorum ?? 1}
-            onChange={(v) =>
-              setRules((o) => ({ ...o, approvalQuorum: Math.max(1, Number(v) || 1) }))
-            }
-          />
-          <F
-            label="Critical findings: minimum evidence size in MB before closure (0 = off)"
-            type="number"
-            value={rules.criticalEvidenceMb ?? 0}
-            onChange={(v) => setRules((o) => ({ ...o, criticalEvidenceMb: Number(v) || 0 }))}
-          />
-          <p className="m" style={{ fontSize: 12 }}>
-            With a quorum above 1, approvers click Approve once each; the finding closes when enough
-            distinct approvers have approved. Rejection resets the count.
-          </p>
-        </Card>
-        <Card title="Advanced - limits and integrations">
-          <F
-            label="Max attachment size in MB (0 = default 25, hard cap 25)"
-            type="number"
-            value={rules.maxFileSizeMb ?? 25}
-            onChange={(v) =>
-              setRules((o) => ({ ...o, maxFileSizeMb: Math.min(25, Number(v) || 0) }))
-            }
-          />
-          <F
-            label="Storage quota for this project in MB (0 = no quota. Server limits still apply and cannot be raised here)"
-            type="number"
-            value={rules.storageQuotaMb ?? 0}
-            onChange={(v) =>
-              setRules((o) => ({ ...o, storageQuotaMb: Math.max(0, Number(v) || 0) }))
-            }
-          />
-          <F
-            label="Max attachments per finding (0 = 10)"
-            type="number"
-            value={rules.maxFilesPerReport ?? 10}
-            onChange={(v) => setRules((o) => ({ ...o, maxFilesPerReport: Number(v) || 0 }))}
-          />
-          <F
-            label="Retention guidance in days (0 = keep everything)"
-            type="number"
-            value={rules.retentionDays ?? 0}
-            onChange={(v) => setRules((o) => ({ ...o, retentionDays: Number(v) || 0 }))}
-          />
-          <F
-            label="Warn about drafts untouched for this many days (0 = off)"
-            type="number"
-            value={rules.staleDraftDays ?? 0}
-            onChange={(v) => setRules((o) => ({ ...o, staleDraftDays: Number(v) || 0 }))}
-          />
-          <F
-            label="Auto-delete Closed findings this many days after closure (0 = off)"
-            type="number"
-            value={rules.retentionClosedDays ?? 0}
-            onChange={(v) => setRules((o) => ({ ...o, retentionClosedDays: Number(v) || 0 }))}
-          />
-          <F
-            label="Auto-delete audit rows older than this many days (0 = off)"
-            type="number"
-            value={rules.retentionAuditDays ?? 0}
-            onChange={(v) => setRules((o) => ({ ...o, retentionAuditDays: Number(v) || 0 }))}
-          />
-          <F
-            label="Maintenance window until (pauses edits for non-managers)"
-            type="datetime-local"
-            value={rules.maintenanceUntil ? String(rules.maintenanceUntil).slice(0, 16) : ""}
-            onChange={(v) => setRules((o) => ({ ...o, maintenanceUntil: v || "" }))}
-          />
-          <div style={{ display: "grid", gap: 6 }}>
-            <ChkOne
-              label="Allow project API keys (mtg_…)"
-              checked={rules.allowApiKeys !== false}
-              onChange={(v) => setRules((o) => ({ ...o, allowApiKeys: v }))}
-            />
-            <ChkOne
-              label="Allow outgoing webhooks"
-              checked={rules.allowWebhooks !== false}
-              onChange={(v) => setRules((o) => ({ ...o, allowWebhooks: v }))}
-            />
-          </div>
-          <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-            Turning API keys off immediately invalidates every key for this project (session users
-            are unaffected). Attachment limits are enforced on upload; retention guidance is stamped
-            into exports and backups so your deletion jobs can use it.
-          </p>
-        </Card>
-        <Card title="Organisation, branding, digests and compliance">
-          <F
-            label="Auto-join this project for verified accounts from this email domain (e.g. acme.com)"
-            value={rules.autoJoinDomain || ""}
-            onChange={(v) => setRules((o) => ({ ...o, autoJoinDomain: v.trim().toLowerCase() }))}
-            placeholder="acme.com"
-          />
-          <F
-            label="Public landing page URL (shown on the project page)"
-            value={rules.landingPage || ""}
-            onChange={(v) => setRules((o) => ({ ...o, landingPage: v }))}
-            placeholder="https://acme.com/security"
-          />
-          <TA
-            label="Custom workflow statuses (comma separated, in addition to the standard side exits)"
-            value={(rules.customStatuses || []).join(", ")}
-            onChange={(v) =>
-              setRules((o) => ({
-                ...o,
-                customStatuses: v
-                  .split(",")
-                  .map((x) => x.trim())
-                  .filter(Boolean),
-              }))
-            }
-          />
-          <F
-            label="Project tags (comma separated)"
-            value={(rules.tags || []).join(", ")}
-            onChange={(v) =>
-              setRules((o) => ({
-                ...o,
-                tags: v
-                  .split(",")
-                  .map((x) => x.trim())
-                  .filter(Boolean),
-              }))
-            }
-          />
-          <F
-            label="Digest / report branding name"
-            value={rules.branding?.name || ""}
-            onChange={(v) =>
-              setRules((o) => ({ ...o, branding: { ...(o.branding || {}), name: v } }))
-            }
-            placeholder="Acme Security"
-          />
-          <F
-            label="Branding accent colour (CSS colour)"
-            value={rules.branding?.color || ""}
-            onChange={(v) =>
-              setRules((o) => ({ ...o, branding: { ...(o.branding || {}), color: v } }))
-            }
-            placeholder="#7c3aed"
-          />
-          <F
-            label="Branding footer line"
-            value={rules.branding?.footer || ""}
-            onChange={(v) =>
-              setRules((o) => ({ ...o, branding: { ...(o.branding || {}), footer: v } }))
-            }
-          />
-          <F
-            label="Logo URL (https)"
-            value={rules.branding?.logoUrl || ""}
-            onChange={(v) =>
-              setRules((o) => ({ ...o, branding: { ...(o.branding || {}), logoUrl: v } }))
-            }
-            placeholder="https://acme.com/logo.svg"
-          />
-          <F
-            label="Executive digest recipient email"
-            value={rules.digest?.to || ""}
-            onChange={(v) => setRules((o) => ({ ...o, digest: { ...(o.digest || {}), to: v } }))}
-            placeholder="ciso@acme.com"
-          />
-          <Sel
-            label="Digest cadence (sent by the server scheduler / Send now)"
-            value={rules.digest?.every || ""}
-            onChange={(v) => setRules((o) => ({ ...o, digest: { ...(o.digest || {}), every: v } }))}
-            options={["|Off", "weekly|Weekly", "monthly|Monthly"]}
-          />
-          <div className="row" style={{ marginTop: 10 }}>
-            <Btn onClick={() => ctx.sendProjectDigest(pid)}>Send digest now</Btn>
-            <Btn onClick={() => ctx.downloadCompliance(pid, "soc2")}>SOC 2 evidence</Btn>
-            <Btn onClick={() => ctx.downloadCompliance(pid, "iso27001")}>ISO 27001 evidence</Btn>
-            <Btn onClick={() => ctx.downloadCompliance(pid, "pci")}>PCI evidence</Btn>
-          </div>
-          <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-            Digests need a mailer on the server (SMTP or Resend env vars - see the deployment
-            guide). Evidence packs map live findings and audit rows to framework controls.
-          </p>
-        </Card>
-        <DeepWorkflowCard rules={rules} setRules={setRules} />
-        <CustomFieldsCard rules={rules} setRules={setRules} />
-        <TemplatesCard rules={rules} setRules={setRules} />
-        <Card title="Administration">
-          <F
-            label="Engagement / client code"
-            value={rules.admin?.code || ""}
-            onChange={setAdmin("code")}
-            placeholder="ACME-2026-014"
-          />
-          <F
-            label="Project timezone (IANA name)"
-            value={rules.admin?.timezone || ""}
-            onChange={setAdmin("timezone")}
-            placeholder="Asia/Kolkata"
-          />
-          <Sel
-            label="Default assignee for new findings"
-            value={rules.admin?.defaultAssigneeId || ""}
-            onChange={setAdmin("defaultAssigneeId")}
-            options={[
-              "",
-              ...ctx.projectMembers(pid).map((m) => m.userId + "|" + ctx.userByName(m.userId).name),
-            ]}
-          />
-          <ChkOne
-            label="Archive this project (read-only)"
-            checked={!!rules.admin?.archived}
-            onChange={(v) => setAdmin("archived")(v)}
-          />
-          <p className="m" style={{ fontSize: 12 }}>
-            Archived projects reject changes to findings and assets with a clear message. Members,
-            these settings and backups keep working, so unarchiving is one save away.
-          </p>
-        </Card>
-        <ShareLinksCard pid={pid} />
-      </Grid>
+        </Grid>
+      )}
+      {section === "sharing" && (
+        <Grid>
+          <ShareLinksCard pid={pid} />
+        </Grid>
+      )}
       <Btn kind="pri" onClick={() => ctx.saveRules(pid, rules)}>
         Save project settings
       </Btn>
@@ -1622,6 +1693,57 @@ export function Profile() {
   );
 }
 
+// Settings is a long page of independent cards. Presenting it as one scroll
+// buried the thing a person came for; these are the groups, each selected
+// from the strip at the top. Selecting one remembers the choice so a refresh
+// lands where the user was, and the deep link (?tab=storage) works too.
+const SETTINGS_SECTIONS = [
+  {
+    id: "personal",
+    label: "Personal",
+    note: "Where sign-in lands, what gets emailed to you, appearance, quiet hours and your notification switches.",
+  },
+  {
+    id: "account",
+    label: "Account & security",
+    note: "Sessions, connected sign-in providers, security signals, login history and activity.",
+  },
+  {
+    id: "storage",
+    label: "Storage",
+    note: "What attachments use, what happens when the space runs out, and your own backup destination.",
+  },
+  {
+    id: "integrations",
+    label: "API, webhooks & backups",
+    note: "API keys, outbound webhooks, the CVE connector and backup destinations.",
+  },
+  {
+    id: "data",
+    label: "Data & export",
+    note: "Take a full export, or send one to a destination you control.",
+  },
+  {
+    id: "system",
+    label: "System & danger zone",
+    note: "How sign-in and live updates work, then sign-out and account deletion.",
+  },
+];
+
+const SETTINGS_KEY = "mitigo-settings-section";
+
+function initialSettingsSection() {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get("tab");
+    if (fromUrl && SETTINGS_SECTIONS.some((s) => s.id === fromUrl)) return fromUrl;
+    const saved = window.localStorage.getItem(SETTINGS_KEY);
+    if (saved && SETTINGS_SECTIONS.some((s) => s.id === saved)) return saved;
+  } catch {
+    /* storage or URL unavailable: fall through to the first section */
+  }
+  return SETTINGS_SECTIONS[0].id;
+}
+
 export function Settings() {
   const ctx = useApp();
   const [keyName, setKeyName] = useState("");
@@ -1634,43 +1756,51 @@ export function Settings() {
   const [hookSecret, setHookSecret] = useState("");
   const [newKey, setNewKey] = useState(null);
   const [showApi, setShowApi] = useState(false);
+  const [section, setSection] = useState(initialSettingsSection);
   const pid = ctx.projects[0]?.id;
+  const pick = (id) => {
+    setSection(id);
+    try {
+      window.localStorage.setItem(SETTINGS_KEY, id);
+      const u = new URL(window.location.href);
+      u.searchParams.set("tab", id);
+      window.history.replaceState(null, "", u.toString());
+    } catch {
+      /* history unavailable: the in-memory selection still applies */
+    }
+  };
+  const current = SETTINGS_SECTIONS.find((s) => s.id === section) || SETTINGS_SECTIONS[0];
   return (
     <>
-      <Head title="Settings" />
-      <Grid>
-        <Card title="Notifications">
-          <div style={{ display: "grid", gap: 6 }}>
+      <Head title="Settings" muted={current.label} />
+      <nav className="set-tabs" aria-label="Settings sections">
+        {SETTINGS_SECTIONS.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            className={"set-tab" + (s.id === section ? " on" : "")}
+            aria-current={s.id === section ? "page" : undefined}
+            onClick={() => pick(s.id)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </nav>
+      <p className="m set-note">{current.note}</p>
+      {section === "personal" && (
+        <Grid>
+          <Card title="Where sign-in lands">
             <Sel
-              label="On sign-in, open"
+              label="Open after sign-in"
               value={ctx.user.prefs.homeProjectId || ""}
               onChange={(v) => ctx.setPrefs({ homeProjectId: v || "" })}
               options={["|Dashboard (default)", ...ctx.projects.map((pr) => pr.id + "|" + pr.name)]}
             />
-            <ChkOne
-              label="In-app notifications"
-              checked={ctx.user.prefs.inapp !== false}
-              onChange={(v) => ctx.setPrefs({ inapp: v })}
-            />
-            <ChkOne
-              label="Mentions"
-              checked={ctx.user.prefs.mentions !== false}
-              onChange={(v) => ctx.setPrefs({ mentions: v })}
-            />
-            <ChkOne
-              label="Assignments"
-              checked={ctx.user.prefs.assignments !== false}
-              onChange={(v) => ctx.setPrefs({ assignments: v })}
-            />
-            <ChkOne
-              label="SLA warnings"
-              checked={ctx.user.prefs.sla !== false}
-              onChange={(v) => ctx.setPrefs({ sla: v })}
-            />
-            <ChkOne
+            <Sel
               label="Also email me notifications"
-              checked={ctx.user.prefs.email === true}
-              onChange={(v) => ctx.setPrefs({ email: v })}
+              value={ctx.user.prefs.email === true ? "on" : "off"}
+              onChange={(v) => ctx.setPrefs({ email: v === "on" })}
+              options={["on|Yes, email me", "off|No, in-app only"]}
             />
             <Sel
               label="Email digest frequency"
@@ -1679,213 +1809,240 @@ export function Settings() {
               options={[
                 "|Immediately (per event)",
                 "daily|Daily digest",
-                "weekly|Weekly digest (via server scheduler)",
+                "weekly|Weekly digest",
                 "off|Off",
               ]}
             />
-          </div>
-        </Card>
-        <AppearanceCard />
-        <AdvancedUserCard />
-        <SecurityCard />
-        <AccountsCard />
-        <SecuritySignalsCard />
-        <LoginHistoryCard />
-        <ActivityCard />
-        <Card title="API keys">
-          <F label="Key name" value={keyName} onChange={setKeyName} />
-          <F label="Expires (optional)" type="date" value={keyExpires} onChange={setKeyExpires} />
-          <Sel
-            label="Scope"
-            value={keyScope}
-            onChange={setKeyScope}
-            options={[
-              "full|Full access (project endpoints)",
-              "read|Read only",
-              "comment|Read + comment",
-            ]}
-          />
-          <F
-            label="Allowed IPs (comma separated, blank = any)"
-            value={keyIps}
-            onChange={setKeyIps}
-            placeholder="203.0.113.10, 198.51.100.4"
-          />
-          <div className="row" style={{ marginBottom: 12 }}>
-            <Btn
-              onClick={async () => {
-                const t = await ctx.createApiKey(pid, keyName, {
-                  expiresAt: keyExpires ? new Date(keyExpires + "T23:59:59").toISOString() : "",
-                  scopes: keyScope,
-                  allowedIps: keyIps,
-                });
-                if (t) {
-                  setNewKey(t);
-                  setKeyName("");
-                }
-              }}
-            >
-              Create API key
-            </Btn>
-            <Btn onClick={() => setShowApi(true)}>API docs</Btn>
-            <Btn go="api-center">API &amp; health page</Btn>
-          </div>
-          {newKey && (
-            <p style={{ color: "var(--lime)", fontSize: 13, marginBottom: 10 }}>
-              Copy now, shown once: <code>{newKey}</code>
+            <p className="m" style={{ fontSize: 12 }}>
+              These apply to you alone. Per-kind switches and quiet hours live in{" "}
+              <b>Notifications, advanced</b> on this page.
             </p>
-          )}
-          {!!ctx.apiKeys.length && (
-            <Table
-              cols={["Name", "Key", "Scope", "Expires", "Created", "Last used", ""]}
-              rows={ctx.apiKeys.map((k) => [
-                k.name,
-                <code key="c">{k.prefix}…</code>,
-                k.scopes || "full",
-                k.expiresAt ? new Date(k.expiresAt).toLocaleDateString("en-GB") : "Never",
-                new Date(k.createdAt).toLocaleDateString("en-GB"),
-                k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleDateString("en-GB") : "Never",
-                <Btn key="b" className="danger" onClick={() => ctx.revokeApiKey(k.id)}>
-                  Revoke
-                </Btn>,
-              ])}
+          </Card>
+          <AppearanceCard />
+          <AdvancedUserCard />
+        </Grid>
+      )}
+      {section === "account" && (
+        <Grid>
+          <SecurityCard />
+          <AccountsCard />
+          <SecuritySignalsCard />
+          <LoginHistoryCard />
+          <ActivityCard />
+        </Grid>
+      )}
+      {section === "integrations" && (
+        <Grid>
+          <Card title="API keys">
+            <F label="Key name" value={keyName} onChange={setKeyName} />
+            <F label="Expires (optional)" type="date" value={keyExpires} onChange={setKeyExpires} />
+            <Sel
+              label="Scope"
+              value={keyScope}
+              onChange={setKeyScope}
+              options={[
+                "full|Full access (project endpoints)",
+                "read|Read only",
+                "comment|Read + comment",
+              ]}
             />
-          )}
-          <hr className="sep" />
-          <F
-            label="Webhook URL"
-            value={hookUrl}
-            onChange={setHookUrl}
-            placeholder="https://hooks.example.com/mitigo"
-          />
-          <Sel
-            label="Payload format"
-            value={hookFormat}
-            onChange={setHookFormat}
-            options={[
-              "generic|Generic JSON",
-              "slack|Slack incoming webhook",
-              "teams|Microsoft Teams webhook",
-              "discord|Discord webhook",
-            ]}
-          />
-          <F
-            label="Signing secret (optional)"
-            type="password"
-            value={hookSecret}
-            onChange={setHookSecret}
-            placeholder="If set, deliveries carry X-Mitigo-Signature: sha256=…"
-          />
-          <div
-            style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 12 }}
-          >
-            {["status change", "closure", "report created", "comment", "sla breach"].map((ev) => (
-              <ChkOne
-                key={ev}
-                label={ev}
-                checked={hookEvents.includes(ev)}
-                onChange={(on) =>
-                  setHookEvents(
-                    hookEvents.includes(ev)
-                      ? hookEvents.filter((x) => x !== ev)
-                      : [...hookEvents, ev],
-                  )
-                }
+            <F
+              label="Allowed IPs (comma separated, blank = any)"
+              value={keyIps}
+              onChange={setKeyIps}
+              placeholder="203.0.113.10, 198.51.100.4"
+            />
+            <div className="row" style={{ marginBottom: 12 }}>
+              <Btn
+                onClick={async () => {
+                  const t = await ctx.createApiKey(pid, keyName, {
+                    expiresAt: keyExpires ? new Date(keyExpires + "T23:59:59").toISOString() : "",
+                    scopes: keyScope,
+                    allowedIps: keyIps,
+                  });
+                  if (t) {
+                    setNewKey(t);
+                    setKeyName("");
+                  }
+                }}
+              >
+                Create API key
+              </Btn>
+              <Btn onClick={() => setShowApi(true)}>API docs</Btn>
+              <Btn go="api-center">API &amp; health page</Btn>
+            </div>
+            {newKey && (
+              <p style={{ color: "var(--lime)", fontSize: 13, marginBottom: 10 }}>
+                Copy now, shown once: <code>{newKey}</code>
+              </p>
+            )}
+            {!!ctx.apiKeys.length && (
+              <Table
+                cols={["Name", "Key", "Scope", "Expires", "Created", "Last used", ""]}
+                rows={ctx.apiKeys.map((k) => [
+                  k.name,
+                  <code key="c">{k.prefix}…</code>,
+                  k.scopes || "full",
+                  k.expiresAt ? new Date(k.expiresAt).toLocaleDateString("en-GB") : "Never",
+                  new Date(k.createdAt).toLocaleDateString("en-GB"),
+                  k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleDateString("en-GB") : "Never",
+                  <Btn key="b" className="danger" onClick={() => ctx.revokeApiKey(k.id)}>
+                    Revoke
+                  </Btn>,
+                ])}
               />
-            ))}
-          </div>
-          <div className="row">
-            <Btn
-              onClick={() => {
-                ctx.addWebhook(hookUrl, pid, hookEvents, hookFormat, hookSecret);
-                setHookUrl("");
-                setHookSecret("");
-              }}
-            >
-              Add webhook
-            </Btn>
-          </div>
-          {!!ctx.webhooks.length && (
-            <List
-              items={ctx.webhooks.map((w) => (
-                <span key={w.id}>
-                  {w.url}{" "}
-                  <span className="m">
-                    ({w.events} · {w.format || "generic"}
-                    {w.hasSigningSecret ? " · signed" : ""})
-                  </span>{" "}
-                  <Btn
-                    onClick={async () => {
-                      const out = await ctx.testWebhook(w.id);
-                      if (out)
-                        ctx.say(out.message || (out.ok ? "Delivered" : "Delivery failed"), !out.ok);
-                    }}
-                  >
-                    Test
-                  </Btn>{" "}
-                  <Btn className="danger" onClick={() => ctx.removeWebhook(w.id)}>
-                    Remove
-                  </Btn>
-                </span>
-              ))}
+            )}
+            <hr className="sep" />
+            <F
+              label="Webhook URL"
+              value={hookUrl}
+              onChange={setHookUrl}
+              placeholder="https://hooks.example.com/mitigo"
             />
-          )}
-          <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-            Webhooks fire for real now: status changes, closures, new findings and SLA breaches POST
-            a JSON payload ({`{tool, event, at, projectId, data}`} for Generic, or
-            Slack/Teams/Discord-shaped messages) with automatic retries on failure.
-          </p>
-        </Card>
-        <Card title="System">
-          <List
-            items={[
-              "Sign-in: Google, Microsoft or an emailed code - no passwords",
-              "Data: managed Postgres database, credential notes encrypted with AES-256-GCM",
-              "Live updates: chat, status changes and notifications appear at once",
-              "All permissions and workflow rules enforced server-side",
-            ]}
-          />
-        </Card>
-        <StorageCard />
-        <ConnectorsCard />
-        <BackupConnectionsCard />
-        <ExportEverythingCard />
-        <DeveloperCard />
-        <Card title="Danger zone">
-          <div className="row">
-            <Btn
-              onClick={() => {
-                download(
-                  "mitigo-my-data.json",
-                  JSON.stringify(
-                    ctx.data,
-                    (key, value) => (key === "creds" || key === "token" ? undefined : value),
-                    2,
-                  ),
-                  "application/json",
-                );
-                ctx.say("Your data exported as JSON");
-              }}
+            <Sel
+              label="Payload format"
+              value={hookFormat}
+              onChange={setHookFormat}
+              options={[
+                "generic|Generic JSON",
+                "slack|Slack incoming webhook",
+                "teams|Microsoft Teams webhook",
+                "discord|Discord webhook",
+              ]}
+            />
+            <F
+              label="Signing secret (optional)"
+              type="password"
+              value={hookSecret}
+              onChange={setHookSecret}
+              placeholder="If set, deliveries carry X-Mitigo-Signature: sha256=…"
+            />
+            <div
+              style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 12 }}
             >
-              Export my data
-            </Btn>
-            <Btn onClick={() => ctx.exportMyData()}>Server-side export</Btn>
-            <Btn onClick={() => ctx.testMyDigest()}>Send test digest</Btn>
-            <Btn onClick={() => ctx.signOut()}>Sign out</Btn>
-            <Btn
-              className="danger"
-              onClick={() => {
-                const c = prompt(
-                  "Delete your account? Type DELETE to flag it for an admin to complete.",
-                );
-                if (c) ctx.deleteMyAccount(c);
-              }}
-            >
-              Request account deletion
-            </Btn>
-          </div>
-        </Card>
-      </Grid>
+              {["status change", "closure", "report created", "comment", "sla breach"].map((ev) => (
+                <ChkOne
+                  key={ev}
+                  label={ev}
+                  checked={hookEvents.includes(ev)}
+                  onChange={(on) =>
+                    setHookEvents(
+                      hookEvents.includes(ev)
+                        ? hookEvents.filter((x) => x !== ev)
+                        : [...hookEvents, ev],
+                    )
+                  }
+                />
+              ))}
+            </div>
+            <div className="row">
+              <Btn
+                onClick={() => {
+                  ctx.addWebhook(hookUrl, pid, hookEvents, hookFormat, hookSecret);
+                  setHookUrl("");
+                  setHookSecret("");
+                }}
+              >
+                Add webhook
+              </Btn>
+            </div>
+            {!!ctx.webhooks.length && (
+              <List
+                items={ctx.webhooks.map((w) => (
+                  <span key={w.id}>
+                    {w.url}{" "}
+                    <span className="m">
+                      ({w.events} · {w.format || "generic"}
+                      {w.hasSigningSecret ? " · signed" : ""})
+                    </span>{" "}
+                    <Btn
+                      onClick={async () => {
+                        const out = await ctx.testWebhook(w.id);
+                        if (out)
+                          ctx.say(
+                            out.message || (out.ok ? "Delivered" : "Delivery failed"),
+                            !out.ok,
+                          );
+                      }}
+                    >
+                      Test
+                    </Btn>{" "}
+                    <Btn className="danger" onClick={() => ctx.removeWebhook(w.id)}>
+                      Remove
+                    </Btn>
+                  </span>
+                ))}
+              />
+            )}
+            <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+              Webhooks fire for real now: status changes, closures, new findings and SLA breaches
+              POST a JSON payload ({`{tool, event, at, projectId, data}`} for Generic, or
+              Slack/Teams/Discord-shaped messages) with automatic retries on failure.
+            </p>
+          </Card>
+          <ConnectorsCard />
+          <BackupConnectionsCard />
+        </Grid>
+      )}
+      {section === "storage" && (
+        <Grid>
+          <StorageCard />
+        </Grid>
+      )}
+      {section === "data" && (
+        <Grid>
+          <ExportEverythingCard />
+          <DeveloperCard />
+        </Grid>
+      )}
+      {section === "system" && (
+        <Grid>
+          <Card title="System & danger zone">
+            <List
+              items={[
+                "Sign in with Google, Microsoft or an emailed code - there is no Mitigo password to leak",
+                "Live updates: chat, status changes and notifications appear at once",
+                "Permissions and workflow rules are enforced by the server, not just hidden in the page",
+                "Signing out ends this session everywhere; deleting your account is reviewed by an operator before anything is removed",
+              ]}
+            />
+          </Card>
+          <Card title="Danger zone">
+            <div className="row">
+              <Btn
+                onClick={() => {
+                  download(
+                    "mitigo-my-data.json",
+                    JSON.stringify(
+                      ctx.data,
+                      (key, value) => (key === "creds" || key === "token" ? undefined : value),
+                      2,
+                    ),
+                    "application/json",
+                  );
+                  ctx.say("Your data exported as JSON");
+                }}
+              >
+                Export my data
+              </Btn>
+              <Btn onClick={() => ctx.exportMyData()}>Server-side export</Btn>
+              <Btn onClick={() => ctx.testMyDigest()}>Send test digest</Btn>
+              <Btn onClick={() => ctx.signOut()}>Sign out</Btn>
+              <Btn
+                className="danger"
+                onClick={() => {
+                  const c = prompt(
+                    "Delete your account? Type DELETE to flag it for an admin to complete.",
+                  );
+                  if (c) ctx.deleteMyAccount(c);
+                }}
+              >
+                Request account deletion
+              </Btn>
+            </div>
+          </Card>
+        </Grid>
+      )}
       {showApi && (
         <Modal title="Mitigo REST API" onClose={() => setShowApi(false)}>
           <p className="m" style={{ marginBottom: 10 }}>

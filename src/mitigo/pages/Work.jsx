@@ -1281,6 +1281,13 @@ function EditorView({ param }) {
             MB each). A large file is better shared as a Google Drive or OneDrive link above.
             <input type="file" multiple onChange={onFiles} />
           </label>
+          <p className="m" style={{ fontSize: 12, marginTop: -2 }}>
+            {/* If the deployment is out of attachment space, the upload is refused with a
+                clear message and this line points at the free way to share the same evidence:
+                a link in the field above. Links never count against storage. */}
+            Out of storage? Uploads are refused, but you can always add a link above: Google Drive
+            or OneDrive cost nothing and keep the evidence in your own drive.
+          </p>
           {!!f.pendingFiles.length && (
             <p className="m" style={{ fontSize: 12.5 }}>
               Ready to upload: {f.pendingFiles.map((x) => x.name).join(", ")}

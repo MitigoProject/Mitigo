@@ -44,11 +44,14 @@ export function AdvancedUserCard() {
             onChange={(v) => set({ sla: v })}
           />
           <ChkOne
-            label="Weekly digest (stored for the mailer you connect later)"
+            label="Weekly digest email"
             checked={!!p.weeklyDigest}
             onChange={(v) => set({ weeklyDigest: v })}
           />
         </div>
+        <p className="m" style={{ fontSize: 12.5, marginTop: 8 }}>
+          Turned-off kinds are never sent, and quiet hours hold everything except SLA alerts.
+        </p>
         <hr className="sep" />
         <ChkOne
           label="Quiet hours - hold everything except SLA alerts"
@@ -74,10 +77,6 @@ export function AdvancedUserCard() {
           />
           <Btn onClick={() => set({ quietHours: qh })}>Save quiet hours</Btn>
         </div>
-        <p className="m" style={{ fontSize: 12 }}>
-          Notification preferences are enforced by the server - turned-off kinds are never created,
-          quiet hours included.
-        </p>
       </Card>
       <Card title="Appearance and defaults">
         <Sel

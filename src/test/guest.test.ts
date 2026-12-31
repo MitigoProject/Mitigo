@@ -470,9 +470,27 @@ describe("guest account quotas", () => {
     createGuestSession("First");
     createGuestSession("Second");
     createGuestSession("Third");
-    expect(() => createGuestSession("Fourth")).toThrow(/3 guest workspaces/);
+    // The refusal explains the allowance without printing the number the app
+    // keeps out of its UI; the number lives in docs.
+    expect(() => createGuestSession("Fourth")).toThrow(/guest workspace allowance/);
+    expect(() => createGuestSession("Fourth")).not.toThrow(/\b3\b/);
     // resuming one of the existing three still works
     const { listGuestAccounts } = await import("@/mitigo/guest.js");
+    expect(listGuestAccounts()).toHaveLength(3);
+  });
+
+  it("the per-browser cap also stops a resume of a brand new id", async () => {
+    createGuestSession("First");
+    createGuestSession("Second");
+    createGuestSession("Third");
+    const { resumeGuestSession, listGuestAccounts } = await import("@/mitigo/guest.js");
+    // Resuming an id this browser never had would mint a fourth workspace, so
+    // it hits the same cap; existing ids resume without a limit.
+    expect(() => resumeGuestSession("GUEST-ZZZZZZ", "Stranger")).toThrow(
+      /guest workspace allowance/,
+    );
+    const existing = listGuestAccounts()[0];
+    expect(() => resumeGuestSession(existing.id, "Back")).not.toThrow();
     expect(listGuestAccounts()).toHaveLength(3);
   });
 

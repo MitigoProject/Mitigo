@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
-import { api, uploadAttachment } from "./api.js";
+import { api, uploadAttachment, STORAGE_FULL_ADVICE } from "./api.js";
 import { PERMS, PERM_LABELS, ROLE_PERMS, BUILTIN_ROLES, ROLE_DESCS } from "./roles.js";
 import { addBusinessDays, businessDaysBetween } from "./tracker-data.js";
 import {
@@ -318,10 +318,16 @@ export default function StoreProvider({ children }) {
   const nav = (to) => {
     router.navigate({ to: to === "landing" ? "/" : "/" + to });
   };
+  // A toast used to vanish after 3 seconds, which is shorter than it takes to
+  // read a refusal that explains a limit and the way forward. The timer now
+  // follows the length of the message: a short confirmation still fades
+  // quickly, an error stays until it has been read.
   const say = (msg, err = false) => {
     clearTimeout(toastTimer.current);
-    setToast({ msg, err });
-    toastTimer.current = setTimeout(() => setToast(null), 3200);
+    const text = String(msg ?? "");
+    setToast({ msg: text, err });
+    const ms = Math.min(14000, Math.max(err ? 6500 : 3200, text.length * 45));
+    toastTimer.current = setTimeout(() => setToast(null), ms);
   };
   const run = async (fn, okMsg) => {
     try {
@@ -688,13 +694,18 @@ export default function StoreProvider({ children }) {
       return run(
         async (a) => {
           const out = await a.post(`/api/projects/${pid}/reports`, { ...data_, draft: asDraft });
+          let refused = 0;
           for (const f of data_.pendingFiles || []) {
             try {
-              await uploadAttachment(out.id, f.file || f);
+              const sent = await uploadAttachment(out.id, f.file || f);
+              // null means the deployment is out of space: the file is not
+              // sent, and the reporter is told to share a link instead.
+              if (sent === null) refused += 1;
             } catch (e) {
               say("File failed: " + e.message, true);
             }
           }
+          if (refused) say(STORAGE_FULL_ADVICE, true);
           return out;
         },
         asDraft ? "Draft saved" : "Report submitted",
@@ -705,13 +716,16 @@ export default function StoreProvider({ children }) {
     updateReport(r, patch) {
       return run(async (a) => {
         const out = await a.patch(`/api/reports/${r.id}`, patch);
+        let refused = 0;
         for (const f of patch.pendingFiles || []) {
           try {
-            await uploadAttachment(r.id, f.file || f);
+            const sent = await uploadAttachment(r.id, f.file || f);
+            if (sent === null) refused += 1;
           } catch (e) {
             say("File failed: " + e.message, true);
           }
         }
+        if (refused) say(STORAGE_FULL_ADVICE, true);
         return out;
       }, "Report saved");
     },
@@ -727,7 +741,11 @@ export default function StoreProvider({ children }) {
       );
     },
     uploadFile(r, file) {
-      return run(() => uploadAttachment(r.id, file), "File uploaded");
+      return run(async () => {
+        const sent = await uploadAttachment(r.id, file);
+        if (sent === null) throw new Error(STORAGE_FULL_ADVICE);
+        return sent;
+      }, "File uploaded");
     },
     deleteFile(r, fileId) {
       return run((a) => a.del(`/api/files/${fileId}`), "File deleted");
@@ -1080,6 +1098,9 @@ export default function StoreProvider({ children }) {
         say(e.message || "Could not read the rate-limit policy", true);
         return null;
       });
+    },
+    abuseLimits() {
+      return api.get("/api/limits").catch(() => null);
     },
   };
 

@@ -1,0 +1,194 @@
+// Settings and Project settings used to be one long scroll of cards. Now a
+// strip of section buttons swaps the panel below it. These tests pin that
+// the strip exists, that picking a section swaps the content, that the pick
+// survives a reload (Settings puts it in ?tab=), and that the Panel content
+// that used to be on the page is still reachable from a section.
+//
+// Rendered inside the real store against the guest request layer, so the
+// panels see real data shapes rather than a mocked context.
+import React from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+if (typeof window !== "undefined" && !window.matchMedia) {
+  (window as any).matchMedia = (q: string) => ({
+    matches: false,
+    media: q,
+    onchange: null,
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent() {},
+  });
+}
+(globalThis as any).IntersectionObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+(globalThis as any).ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};
+
+const routerState = vi.hoisted(() => ({ path: "/settings" }));
+vi.mock("@tanstack/react-router", () => ({
+  useRouter: () => ({ navigate: vi.fn() }),
+  useRouterState: ({ select }: any) => select({ location: { pathname: routerState.path } }),
+  Outlet: () => null,
+  Link: ({ children, ...rest }: any) => <a {...rest}>{children}</a>,
+  createFileRoute: () => (opts: any) => opts,
+}));
+vi.mock("@/integrations/supabase/client", () => ({
+  supabase: {
+    auth: {
+      getSession: async () => ({ data: { session: null }, error: null }),
+      onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+      signOut: async () => ({}),
+      getUser: async () => ({ data: { user: null }, error: null }),
+      updateUser: async () => ({ data: { user: null }, error: null }),
+    },
+    channel: () => ({
+      on() {
+        return this;
+      },
+      subscribe() {
+        return this;
+      },
+    }),
+    removeChannel: async () => {},
+  },
+}));
+
+import StoreProvider, { useApp } from "@/mitigo/store.jsx";
+import * as guest from "@/mitigo/guest.js";
+import { Settings, Rules } from "@/mitigo/pages/People.jsx";
+
+let captured: any = null;
+function Probe() {
+  captured = useApp();
+  return null;
+}
+
+async function settle() {
+  for (let i = 0; i < 40; i++) {
+    await act(async () => {
+      await Promise.resolve();
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    if (captured?.ready) break;
+  }
+  for (let i = 0; i < 5; i++) {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  }
+}
+
+function Gate({ children }: { children: React.ReactNode }) {
+  const ctx = useApp();
+  if (!ctx.ready || !ctx.user) return <div data-testid="gated" />;
+  return <div data-testid="section">{children}</div>;
+}
+
+async function mount(make: () => React.ReactElement) {
+  if (!guest.getGuestSession()) guest.createGuestSession("Sections tester");
+  const view = render(
+    <StoreProvider>
+      <Probe />
+      <Gate>{make()}</Gate>
+    </StoreProvider>,
+  );
+  await settle();
+  return view.container;
+}
+
+const tabLabels = () => [...document.querySelectorAll(".set-tab")].map((el) => el.textContent);
+
+beforeEach(() => {
+  localStorage.clear();
+  window.history.replaceState(null, "", "/settings");
+  captured = null;
+  routerState.path = "/settings";
+});
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
+
+describe("Settings section strip", () => {
+  it("groups the page into the six panels", async () => {
+    await mount(() => <Settings />);
+    const labels = tabLabels();
+    expect(labels.length).toBe(6);
+    expect(labels.join(" | ")).toMatch(/Personal/);
+    expect(labels.join(" | ")).toMatch(/Account/);
+    expect(labels.join(" | ")).toMatch(/^Storage$|Storage/);
+    expect(labels.join(" | ")).toMatch(/API, webhooks/);
+    expect(labels.join(" | ")).toMatch(/Data/);
+    expect(labels.join(" | ")).toMatch(/System/);
+  });
+
+  it("opens on Personal with the sign-in destination card", async () => {
+    await mount(() => <Settings />);
+    expect(screen.getByText("Where sign-in lands")).toBeTruthy();
+    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/Personal/);
+  });
+
+  it("picking Storage swaps the panel and records the section in ?tab=", async () => {
+    await mount(() => <Settings />);
+    fireEvent.click(screen.getByRole("button", { name: "Storage" }));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(window.location.search).toContain("tab=storage");
+    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/Storage/);
+    expect(screen.queryByText("Where sign-in lands")).toBeNull();
+    // the storage panel explains the full-store path to a link
+    expect(screen.getByText(/Proof-of-concept file links/)).toBeTruthy();
+  });
+
+  it("a ?tab= in the address opens that section on load", async () => {
+    window.history.replaceState(null, "", "/settings?tab=integrations");
+    await mount(() => <Settings />);
+    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/API, webhooks/);
+  });
+
+  it("a reload keeps the section picked last time when the address has no tab", async () => {
+    localStorage.setItem("mitigo-settings-section", "data");
+    await mount(() => <Settings />);
+    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/Data/);
+  });
+
+  it("an unknown section in the address falls back to the first panel", async () => {
+    window.history.replaceState(null, "", "/settings?tab=not-a-section");
+    await mount(() => <Settings />);
+    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/Personal/);
+  });
+});
+
+describe("Project settings section strip", () => {
+  it("groups the page into the five panels and swaps them", async () => {
+    if (!guest.getGuestSession()) guest.createGuestSession("Rules tester");
+    const proj = await guest.guestRequest("POST", "/api/projects", { name: "Rule strip" });
+    const pid = proj.id as string;
+    await mount(() => <Rules param={pid} />);
+    const labels = tabLabels();
+    expect(labels.length).toBe(5);
+    expect(labels.join(" | ")).toMatch(/Basics & access/);
+    expect(labels.join(" | ")).toMatch(/Workflow & SLA/);
+    expect(labels.join(" | ")).toMatch(/Branding & digests/);
+    expect(labels.join(" | ")).toMatch(/Advanced rules/);
+    expect(labels.join(" | ")).toMatch(/Share links/);
+    // first panel is Basics
+    expect(screen.getByText("Project basics")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Share links" }));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+    expect(screen.queryByText("Project basics")).toBeNull();
+    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/Share links/);
+  });
+});
