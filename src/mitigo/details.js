@@ -10,7 +10,7 @@ export const DETAILS_CLOSE = '<!--/mitigo-details-->'
 const BLOCK_RE = /<!--mitigo-details-->[\s\S]*?<!--\/mitigo-details-->\s*/
 const BLOCK_RE_ALL = new RegExp(BLOCK_RE.source, 'g')
 
-export const emptyDetails = () => ({ affectedVersions: '', businessImpact: '', custom: {} })
+export const emptyDetails = () => ({ affectedVersions: '', businessImpact: '', pocLinks: '', custom: {} })
 
 
 
@@ -19,6 +19,17 @@ export function sanitizeDetails(input) {
   if (!input || typeof input !== 'object') return d
   d.affectedVersions = String(input.affectedVersions || '').slice(0, 4000)
   d.businessImpact = String(input.businessImpact || '').slice(0, 4000)
+  // External PoC links (Google Drive / OneDrive): stored as newline-separated
+  // https URLs, nothing else. The API validates the host allowlist before
+  // calling this; here only the shape is enforced, so a hand-edited row can
+  // never turn into a javascript:/data: link.
+  d.pocLinks = String(input.pocLinks || '')
+    .split(/\r?\n/)
+    .map((s) => s.trim())
+    .filter((s) => /^https:\/\/\S+$/i.test(s))
+    .slice(0, 5)
+    .map((s) => s.slice(0, 500))
+    .join('\n')
   if (input.custom && typeof input.custom === 'object') {
     for (const [k, v] of Object.entries(input.custom).slice(0, 30)) {
       if (/^[a-z0-9_-]{1,30}$/.test(k)) d.custom[k] = String(v ?? '').slice(0, 2000)
@@ -29,7 +40,7 @@ export function sanitizeDetails(input) {
 
 export function detailsIsEmpty(d) {
   const s = sanitizeDetails(d)
-  return !s.affectedVersions.trim() && !s.businessImpact.trim() && !Object.values(s.custom).some(v => String(v).trim())
+  return !s.affectedVersions.trim() && !s.businessImpact.trim() && !s.pocLinks.trim() && !Object.values(s.custom).some(v => String(v).trim())
 }
 
 

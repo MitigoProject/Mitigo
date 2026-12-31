@@ -278,11 +278,13 @@ Keys can carry an expiry date (set when creating the key in the API Center or in
 
 ## Scopes
 
-- **Full** - every project endpoint the creator's role allows
-- **Read** - GET endpoints only; any write is rejected server-side
-- **Comment** - reads plus posting and editing comments, nothing else
+- **Full** - the project data routes the creator's role allows: reports and the status workflow, comments, assets and attachment uploads
+- **Read** - a fixed list of project reads (branding, audit log, version history, compliance pack, watchers, health)
+- **Comment** - the read list plus the two routes that post a comment or a comment reaction
 
-Scope checks run on the server for every request, including bulk operations. Keys can never call account endpoints such as the full state dump or profile updates, and they cannot create projects, organisations or announcements.
+The server runs a default-deny allowlist on every request: a route is reachable by a key only if the key's scope lists it, and only inside the key's own project. A report reference is looked up inside that project, so a key pointing at MTG-0001 acts on its own project's report even when another project uses the same reference.
+
+Admin and identity routes stay session-only: a key can never create or revoke keys, invite or admit members, approve or decline invitations, change roles, transfer, clone or archive a project, edit project rules or branding, create share links, register or test webhooks, or call account endpoints such as the full state dump or profile updates.
 
 ## IP allowlist
 
@@ -367,7 +369,16 @@ Uploads refuse when they cross project limits (defaults: 25 MB each, 10 per find
 
 - “Files must be under N MB (project setting)” - shrink or ask a manager to raise the cap (up to 25 MB)
 - “This project has N MB of storage and X MB is left” - delete old attachments or raise the storage quota in Project settings
+- “Storage limit: one project can hold ...” - the operator ceiling of 50 MB per project (server setting, a project manager cannot raise it); delete a file, or share a link instead (below)
+- “Storage limit: one owner can hold ...” - the operator ceiling of 100 MB across every project the account created
+- “Storage limit: this deployment can hold ...” - the operator ceiling of 900 MB for the whole install (9000 MB with Backblaze storage)
 - “Max N files per report” - remove old files (uploader or managers can delete) or consolidate evidence into fewer, better files
+
+A storage limit never deletes anything: files already stored stay downloadable, and only the new upload is refused until a file is deleted.
+
+## What to do at the limit
+
+Paste a Google Drive or OneDrive link into the report's **Proof-of-concept file links** field instead of uploading. Mitigo stores the link only and never downloads the file, so large evidence stays in the reporter's own drive.
 
 ## Shrinking fast
 

@@ -322,6 +322,7 @@ Settings → **Storage** shows what every project is using, as a folder per proj
 - The header totals: used across projects, project count, projects with a quota
 - Click a folder to list its findings and attachments
 - Per-file limit and project quota are printed under each folder
+- The server limits line under the header: the ceilings the operator set, which no project setting can raise
 
 ## Setting the limits (Project settings)
 
@@ -330,9 +331,27 @@ Under **Advanced - limits and integrations**:
 | Setting | Meaning |
 | --- | --- |
 | Max attachment size in MB | Per file, 0 = default 25, **hard cap 25** |
-| Storage quota for this project in MB | Whole project, 0 = no quota, cap 10240 |
+| Storage quota for this project in MB | Whole project, 0 = no quota |
 
 The quota is enforced on upload, on the server and in guest mode: a request that would cross it is refused with the MB left, and the same check runs again when a direct-to-storage upload registers.
+
+## Server limits (operator settings)
+
+Three ceilings come from the server environment, not from any project setting, so a project manager cannot raise them:
+
+| Environment variable | Default | Limits |
+| --- | --- | --- |
+| \`MITIGO_STORAGE_PROJECT_MB\` | 50 | One project |
+| \`MITIGO_STORAGE_OWNER_MB\` | 100 | One account, across all the projects it created |
+| \`MITIGO_STORAGE_TOTAL_MB\` | 900 | The whole deployment |
+
+With the Backblaze B2 driver on, the default total becomes 9000 MB and the other two defaults stay as they are. Zero or unreadable values fall back to the defaults.
+
+A ceiling only refuses a **new** upload: files already stored are never deleted for being over it and stay downloadable. The project quota is still checked as well - whichever is tighter wins.
+
+## Sharing a PoC file as a link instead of uploading
+
+On any report, **Proof-of-concept file links** takes Google Drive or OneDrive links, one per line: \`drive.google.com\`, \`docs.google.com\`, \`onedrive.live.com\` and \`1drv.ms\`. Only https links are accepted and Mitigo never fetches the link - the file stays in the reporter's own drive, which suits large archives and sensitive evidence. Uploads still work for smaller files.
 
 ## Connecting your own cloud storage
 

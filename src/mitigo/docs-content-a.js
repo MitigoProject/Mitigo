@@ -416,6 +416,10 @@ A PoC should let a stranger reproduce your finding and convince a sceptic. Treat
 ## Format
 
 Paste into the PoC field literally. If the request is long, trim noise headers but keep everything the server needed to act.
+
+## Large files: share a link instead of uploading
+
+If the evidence is a big file (a poc.zip, a recording, a capture), you do not have to upload it into Mitigo. Paste a **Google Drive** or **OneDrive** link into the **Proof-of-concept file links** field on the report instead. Mitigo stores the link only and never downloads the file, so the evidence stays in your own drive. Share the file with the people who need it - sharing with specific people is safer than sharing with anyone who has the link. Small files can still be attached directly.
 ` },
       { slug: 'steps-to-reproduce', title: 'Steps to reproduce that work', body: `
 Steps are a script another engineer can perform. Write them for a competent stranger with access to the same environment.

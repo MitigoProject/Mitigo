@@ -19,7 +19,12 @@ const mergePaths = (...objs) => objs.reduce((acc, o) => {
 
 export const OPENAPI_SPEC = {
   openapi: '3.1.0',
-  info: { title: 'Mitigo API', version: '1.0.0', description: 'Vulnerability tracker API. Authenticate with a session bearer token (browser) or a project API key (mtg_...) scoped to one project. Keys cannot call account endpoints (/api/me, /api/state).' },
+  info: {
+    title: 'Mitigo API',
+    version: '1.0.0',
+    description:
+      'Vulnerability tracker API. Authenticate with a session bearer token (browser) or a project API key (mtg_...) scoped to one project. A key reaches only the routes on its scope allowlist: read = the project data reads, comment = read plus the two comment routes, full = the project data routes (reports, lifecycle, comments, assets, files) with the same per-role permission checks. No key can create or revoke keys, invite or admit members, change roles, transfer or archive a project, create share links, register webhooks, rewrite the rules, or call account endpoints.',
+  },
   servers: [{ url: '/' }],
   security: [{ bearerAuth: [] }, { apiKeyAuth: [] }],
   tags: [{ name: 'api' }, { name: 'public' }],
@@ -48,6 +53,8 @@ export const OPENAPI_SPEC = {
     op('/api/reports/:ref/reval-result', 'post', 'Record retest outcome (passed + evidence)'),
     op('/api/reports/:ref/side', 'post', 'Side-exit (Risk Accepted/Duplicate/False Positive/custom status)'),
     op('/api/reports/:ref/files', 'post', 'Attach a file (base64, project size/count limits)'),
+    op('/api/reports/:ref/files/ticket', 'post', 'Get a signed upload ticket for a large attachment (Supabase Storage or Backblaze B2, whichever driver is active)', { requestBody: { type: 'object', properties: { name: { type: 'string' }, size: { type: 'integer' } }, required: ['name', 'size'] } }),
+    op('/api/reports/:ref/files/register', 'post', 'Register an uploaded attachment after a direct-to-storage upload (the server verifies the stored size)', { requestBody: { type: 'object', properties: { path: { type: 'string' }, name: { type: 'string' }, mime: { type: 'string' } }, required: ['path'] } }),
     op('/api/reports/:ref/restore', 'post', 'Restore a trashed report'),
     op('/api/files/:id', 'get', 'Download a file (attachment, octet-stream)'),
     op('/api/files/:id', 'delete', 'Delete a file (uploader or manager)'),
@@ -85,7 +92,7 @@ export const OPENAPI_SPEC = {
       Error: { type: 'object', properties: { error: { type: 'string' } } },
       ProfilePatch: { type: 'object', properties: { name: { type: 'string' }, jobRole: { type: 'string' }, org: { type: 'string' }, tz: { type: 'string' }, skills: { type: 'string' }, theme: { type: 'string' }, onboarded: { type: 'boolean' }, prefs: { type: 'object' } } },
       ProjectIn: { type: 'object', properties: { name: { type: 'string' }, description: { type: 'string' }, orgId: { type: 'string' } }, required: ['name'] },
-      ReportIn: { type: 'object', properties: { title: { type: 'string' }, severity: { enum: ['Critical', 'High', 'Medium', 'Low', 'Info'] }, impact: { type: 'string' }, steps: { type: 'string' }, poc: { type: 'string' }, remediation: { type: 'string' }, endpoint: { type: 'string' }, cve: { type: 'string' }, cvss: { type: 'string' }, draft: { type: 'boolean' }, assigneeId: { type: 'string' }, assetId: { type: 'string' } }, required: ['title', 'severity'] },
+      ReportIn: { type: 'object', properties: { title: { type: 'string' }, severity: { enum: ['Critical', 'High', 'Medium', 'Low', 'Info'] }, impact: { type: 'string' }, steps: { type: 'string' }, poc: { type: 'string' }, remediation: { type: 'string' }, endpoint: { type: 'string' }, cve: { type: 'string' }, cvss: { type: 'string' }, draft: { type: 'boolean' }, assigneeId: { type: 'string' }, assetId: { type: 'string' }, details: { type: 'object', properties: { affectedVersions: { type: 'string' }, businessImpact: { type: 'string' }, pocLinks: { type: 'string', description: 'Google Drive or OneDrive links (https only, one per line), used instead of uploading a large file' }, custom: { type: 'object' } } } }, required: ['title', 'severity'] },
     },
   },
 }
