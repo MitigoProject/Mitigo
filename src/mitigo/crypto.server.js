@@ -26,11 +26,14 @@ export function passphraseStrength(passphrase) {
   }
 }
 
-// Cache keyed on the derived input, not the secret: SHA-256 of the passphrase
-// plus the salt, so the cache never holds the passphrase itself.
+// Cache keyed on the derived input, not the secret: an HMAC of the passphrase
+// plus the salt, so the cache never holds the passphrase itself. The HMAC key
+// is random per process and never persisted, so this lookup digest is useless
+// outside this process and cannot be precomputed or reused as a password hash.
 const keyCache = new Map() // cacheKey -> { key, at }
+const CACHE_PEPPER = crypto.randomBytes(32)
 const keyCacheKey = (passphrase, salt) =>
-  crypto.createHash('sha256').update(String(passphrase)).digest('base64') + ':' + salt.toString('base64')
+  crypto.createHmac('sha256', CACHE_PEPPER).update(String(passphrase)).digest('base64') + ':' + salt.toString('base64')
 
 function remember(cacheKey, key) {
   // Re-insert so the Map's iteration order stays LRU (oldest first).
