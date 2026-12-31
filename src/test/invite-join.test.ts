@@ -304,3 +304,114 @@ describe("join policy", () => {
     expect(rules.access.joinPolicy).toBe("request");
   });
 });
+
+describe("project ownership and the two-account collaboration flow", () => {
+  async function addBobAs(token: string, pid: string, role: string) {
+    const inv = await call("POST", `/api/projects/${pid}/invite`, token, { email: EMAIL_B, role });
+    expect(inv.status).toBe(200);
+    const ok = await call("POST", "/api/invites/accept", tokenB, { token: inv.json.token });
+    expect(ok.status).toBe(200);
+  }
+
+  it("the creator keeps the Owner powers even though their seat is Project Manager", async () => {
+    const pid = await createProject(tokenA);
+    const state = await call("GET", "/api/state", tokenA);
+    const mine = state.json.members.find((m: any) => m.projectId === pid && m.userId === "user-a");
+    expect(mine.role).toBe("Project Manager");
+
+    // Transfer ownership is reachable for the creator.
+    await addBobAs(tokenA, pid, "Developer");
+    const moved = await call("POST", `/api/projects/${pid}/transfer`, tokenA, { userId: "user-b" });
+    expect(moved.status).toBe(200);
+
+    const after = await call("GET", "/api/state", tokenA);
+    const bob = after.json.members.find((m: any) => m.projectId === pid && m.userId === "user-b");
+    const alice = after.json.members.find((m: any) => m.projectId === pid && m.userId === "user-a");
+    expect(bob.role).toBe("Owner");
+    expect(alice.role).toBe("Project Manager");
+
+    // Now that Bob holds the Owner role, ownership is Bob's and Alice cannot transfer it again.
+    const again = await call("POST", `/api/projects/${pid}/transfer`, tokenA, { userId: "user-a" });
+    expect(again.status).toBe(403);
+  });
+
+  it("the creator can invite someone as Owner, a plain Project Manager cannot", async () => {
+    const pid = await createProject(tokenA);
+    const byCreator = await call("POST", `/api/projects/${pid}/invite`, tokenA, {
+      email: EMAIL_B,
+      role: "Owner",
+    });
+    expect(byCreator.status).toBe(200);
+
+    await addBobAs(tokenA, pid, "Project Manager");
+    const byManager = await call("POST", `/api/projects/${pid}/invite`, tokenB, {
+      email: "carol@example.com",
+      role: "Owner",
+    });
+    expect(byManager.status).toBe(403);
+  });
+
+  it("the creator can delete a finding, another Project Manager cannot", async () => {
+    const pid = await createProject(tokenA);
+    const made = await call("POST", `/api/projects/${pid}/reports`, tokenA, {
+      title: "SQL injection",
+      severity: "High",
+      impact: "Data leak",
+      steps: "1. Send a quote",
+      poc: "GET /x?q=1'",
+      remediation: "Parameterize",
+    });
+    expect(made.status).toBe(200);
+    const rid = made.json.id;
+
+    await addBobAs(tokenA, pid, "Project Manager");
+    const byManager = await call("DELETE", `/api/reports/${rid}`, tokenB);
+    expect(byManager.status).toBe(403);
+
+    const byCreator = await call("DELETE", `/api/reports/${rid}`, tokenA);
+    expect(byCreator.status).toBe(200);
+    const state = await call("GET", "/api/state", tokenA);
+    expect(state.json.reports.find((r: any) => r.id === rid).deletedAt).toBeTruthy();
+  });
+
+  it("the last owner of record cannot be suspended, demoted or removed", async () => {
+    const pid = await createProject(tokenA);
+    const state = await call("GET", "/api/state", tokenA);
+    const mine = state.json.members.find((m: any) => m.projectId === pid && m.userId === "user-a");
+
+    const suspend = await call("PATCH", `/api/members/${mine.id}`, tokenA, { status: "suspended" });
+    expect(suspend.status).toBe(400);
+    const demote = await call("PATCH", `/api/members/${mine.id}`, tokenA, { role: "Developer" });
+    expect(demote.status).toBe(400);
+    const remove = await call("DELETE", `/api/members/${mine.id}`, tokenA);
+    expect(remove.status).toBe(400);
+  });
+
+  it("a threaded reply notifies the parent author", async () => {
+    const pid = await createProject(tokenA);
+    const made = await call("POST", `/api/projects/${pid}/reports`, tokenA, {
+      title: "XSS",
+      severity: "Medium",
+      impact: "Session theft",
+      steps: "1. Inject",
+      poc: "<script>",
+      remediation: "Escape output",
+    });
+    const rid = made.json.id;
+    await addBobAs(tokenA, pid, "Developer");
+
+    await call("POST", `/api/reports/${rid}/comments`, tokenB, { text: "Parent comment from Bob" });
+    const stateA = await call("GET", "/api/state", tokenA);
+    const parent = stateA.json.reports.find((r: any) => r.id === rid).comments.find((c: any) => c.who === "user-b");
+    expect(parent).toBeTruthy();
+
+    // Alice replies to Bob's comment; Bob hears about it.
+    await call("POST", `/api/reports/${rid}/comments`, tokenA, {
+      text: "Reply from Alice",
+      parentId: parent.id,
+    });
+    const stateB = await call("GET", "/api/state", tokenB);
+    const notes = stateB.json.notifications.map((n: any) => n.text);
+    expect(notes.some((t: string) => /replied to your comment/i.test(t))).toBe(true);
+  });
+});

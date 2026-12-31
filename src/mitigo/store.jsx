@@ -235,10 +235,20 @@ export default function StoreProvider({ children }) {
     if (!pid || !userId || !data) return []
     const m = memberOf(pid, userId)
     if (!m) return []
-    if (m.role === 'custom') return (data.roles[pid] || []).find(r => r.name === m.customRole)?.perms || []
-    return ROLE_PERMS[m.role] || []
+    let perms = m.role === 'custom'
+      ? ((data.roles[pid] || []).find(r => r.name === m.customRole)?.perms || [])
+      : (ROLE_PERMS[m.role] || [])
+    // Mirror the server: the project creator (projects.ownerId) keeps the
+    // Owner-only delete right even when their seat is a lower role.
+    const proj = (data.projects || []).find(p => p.id === pid)
+    if (!perms.includes('delete_report') && proj && proj.ownerId === userId) perms = [...perms, 'delete_report']
+    return perms
   }
   const can = (perm, pid, userId = user?.id) => rolePermsFor(pid, userId).includes(perm)
+  const isProjectOwner = (pid, userId = user?.id) => {
+    const proj = (data?.projects || []).find(p => p.id === pid)
+    return !!proj && (proj.ownerId === userId || memberOf(pid, userId)?.role === 'Owner')
+  }
   const reportsIn = (pid) => (data?.reports || []).filter(r => r.projectId === pid)
   
   const reportByRef = (key) => (data?.reports || []).find(r => r.id === key) || (data?.reports || []).find(r => r.refId === key)
@@ -549,7 +559,7 @@ export default function StoreProvider({ children }) {
     notifications: data?.notifications || [], watchedIds: data?.watchedIds || [], apiKeys: (data?.apiKeys || []).map(k => ({ ...k, createdAt: k.created_at, lastUsedAt: k.last_used_at, expiresAt: k.expires_at, allowedIps: k.allowed_ips })),
     webhooks: data?.webhooks || [], backupConnections,
     organizations: data?.organizations || [], announcements: data?.announcements || [], watchedProjectIds: data?.watchedProjectIds || [],
-    users, userByName, projectOf, memberOf, rolePermsFor, can,
+    users, userByName, projectOf, memberOf, rolePermsFor, can, isProjectOwner,
     reportsIn, reportByRef, assetsIn, rulesFor, unread, assetName, projectMembers,
     ...actions
   }), [user, data, ready, bootError, route, period, theme, themeResolved, guestId, toast])

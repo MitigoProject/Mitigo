@@ -76,7 +76,7 @@ A project is the container for everything: findings, assets, members, roles, rul
 2. Enter a name (for example the client or system under test) and a shortdescription
 3. Press **Create project**
 
-You become its **Project Manager** automatically - full control except deleting reports, which is reserved to the Owner role (transfer ownership later if you need that power).
+You become its **Project Manager** automatically, and you are the project's Owner of record: you are the only member who can delete reports and transfer ownership. Both powers stay with you even though your seat is the Project Manager role, and they move when you transfer ownership.
 
 ## What gets created for you
 

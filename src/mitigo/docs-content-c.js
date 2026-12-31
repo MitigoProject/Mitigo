@@ -352,14 +352,19 @@ Because custom roles can only grant the sixteen canonical permissions, an editin
       { slug: 'owner-transfer', title: 'Owner powers & transferring ownership', body: `
 The Owner is the project's root user: full permissions, the only built-in that can **delete reports**, and the only role that can transfer ownership itself.
 
+## Who is the Owner
+
+The member who created the project. Their seat is the Project Manager role, so a team can invite the project's owner in as a Pentester if that fits the engagement - the delete right and the transfer control follow the **owner of record**, not the seat. Finding the Owner is easy: it is whoever created the project, until they hand it on.
+
 ## Transferring
 
-Project settings → **Ownership**: an Owner picks a fellow member; they become Owner (full control), and the previous Owner steps back to Project Manager so nothing is stranded. The transfer is audited and the new Owner notified.
+Project settings → **Ownership**: the Owner picks a fellow member; they become Owner (full control), and the previous Owner steps back to Project Manager so nothing is stranded. The transfer is audited and the new Owner notified. From then on the new Owner holds the powers.
 
 ## Protections
 
-- The **last active Owner** cannot be suspended, demoted or removed - transfer first
-- Non-Owners do not see the transfer control at all
+- The **last owner of record** cannot be suspended, demoted or removed - transfer first
+- Only the Owner sees the transfer control
+- Only the Owner can invite someone as Owner, or grant the Owner role
 
 ## When to transfer
 

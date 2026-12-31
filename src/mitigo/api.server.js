@@ -174,11 +174,21 @@ const isMemberRow = (m) => !!m && m.status === 'active'
 const permsOf = async (pid, userId) => {
   const m = await memberOf(pid, userId)
   if (!m) return []
+  let perms
   if (m.role === 'custom') {
     const cr = await one(T('custom_roles').select('perms').eq('project_id', pid).eq('name', m.custom_role))
-    return cr ? cr.perms : []
+    perms = cr ? cr.perms : []
+  } else {
+    perms = ROLE_PERMS[m.role] || []
   }
-  return ROLE_PERMS[m.role] || []
+  // The project creator (projects.owner_id) is the Owner of record. A red team
+  // can invite the owner with a lower seat, so keep the Owner-only delete
+  // right on the creator even when their seat says otherwise.
+  if (!perms.includes('delete_report')) {
+    const proj = await one(T('projects').select('owner_id').eq('id', pid)).catch(() => null)
+    if (proj?.owner_id === userId) perms = [...perms, 'delete_report']
+  }
+  return perms
 }
 const can = async (perm, pid, userId) => (await permsOf(pid, userId)).includes(perm)
 const need = async (perm, pid, userId, message) => { if (!(await can(perm, pid, userId))) fail(403, message) }
@@ -219,6 +229,14 @@ function publicUser(u) {
     theme: u.theme, prefs: maskPrefs(u.prefs), onboarded: u.onboarded, hasAvatar: !!u.avatar_url, avatarUrl: u.avatar_url,
     createdAt: u.created_at
   }
+}
+
+/** True when the signed-in user created the project (projects.owner_id) or holds the Owner role. */
+async function ownsProject(pid, userId) {
+  const p = await one(T('projects').select('owner_id').eq('id', pid)).catch(() => null)
+  if (!p) return false
+  if (p.owner_id === userId) return true
+  return (await memberOf(pid, userId))?.role === 'Owner'
 }
 
 const autoJoinChecked = new Set()
@@ -684,7 +702,7 @@ on('PATCH', '/api/projects/:pid', async ({ user, params: { pid }, body: b }) => 
 
 on('POST', '/api/projects/:pid/transfer', async ({ user, params: { pid }, body }) => {
   const me = await memberOf(pid, user.id)
-  if (!me || me.role !== 'Owner') fail(403, 'Only the project Owner can transfer ownership')
+  if (!me || !(await ownsProject(pid, user.id))) fail(403, 'Only the project Owner can transfer ownership')
   const targetId = String(body.userId || '')
   if (!targetId || targetId === user.id) fail(400, 'Pick a different member to transfer ownership to')
   const target = await memberOf(pid, targetId)
@@ -701,7 +719,7 @@ on('POST', '/api/projects/:pid/invite', async ({ user, profile, params: { pid },
   await need('manage_members', pid, user.id, 'Your role cannot manage members')
   const access = accessOf(await rulesFor(pid))
   const role = String(body.role || 'Developer')
-  if (role === 'Owner' && (await memberOf(pid, user.id))?.role !== 'Owner')
+  if (role === 'Owner' && !(await ownsProject(pid, user.id)))
     fail(403, 'Only the project Owner can invite someone as Owner - invite as another role, then transfer ownership')
   if (!(await roleExists(pid, role))) fail(400, 'Unknown role')
 
@@ -871,26 +889,36 @@ const memberForManager = async (id, userId) => {
   
   if (m.status === 'requested') fail(400, 'That row is a pending join request - use Approve or Reject instead')
   const caller = await memberOf(m.project_id, userId)
-  if (m.role === 'Owner' && caller?.role !== 'Owner')
+  if (m.role === 'Owner' && caller?.role !== 'Owner' && !(await ownsProject(m.project_id, userId)))
     fail(403, 'Only the project Owner can change an Owner member - use Transfer ownership instead')
   return m
 }
+// A member is an owner of record when they hold the Owner role or they created
+// the project (projects.owner_id). The creator's seat is Project Manager, so
+// role alone would leave the last-owner guards blind to them.
+const isOwnerOfRecord = async (pid, m) => {
+  if (!m) return false
+  if (m.role === 'Owner') return true
+  const proj = await one(T('projects').select('owner_id').eq('id', pid)).catch(() => null)
+  return !!proj && proj.owner_id === m.user_id
+}
 const hasOtherOwner = async (pid, excludeId) => {
-  const owners = await q(T('members').select('id').eq('project_id', pid).eq('role', 'Owner').eq('status', 'active').neq('id', excludeId))
-  return owners.length > 0
+  const rows = await q(T('members').select('*').eq('project_id', pid).eq('status', 'active').neq('id', excludeId))
+  for (const r of rows) if (await isOwnerOfRecord(pid, r)) return true
+  return false
 }
 on('PATCH', '/api/members/:id', async ({ user, params, body }) => {
   const m = await memberForManager(params.id, user.id)
   
   
-  if (body.role === 'Owner' && (await memberOf(m.project_id, user.id))?.role !== 'Owner')
+  if (body.role === 'Owner' && !(await ownsProject(m.project_id, user.id)))
     fail(403, 'Only the project Owner can grant the Owner role - use Transfer ownership instead')
   const fields = {}
   let action = ''
   if (body.status !== undefined) {
     if (!['active', 'suspended'].includes(body.status)) fail(400, 'Status must be active or suspended')
     if (body.status === 'suspended' && m.user_id === user.id) fail(400, 'You cannot suspend yourself - ask another manager')
-    if (body.status === 'suspended' && m.role === 'Owner' && !(await hasOtherOwner(m.project_id, m.id)))
+    if (body.status === 'suspended' && (await isOwnerOfRecord(m.project_id, m)) && !(await hasOtherOwner(m.project_id, m.id)))
       fail(400, 'This is the last active Owner - transfer ownership first')
     fields.status = body.status
     action = body.status === 'suspended' ? 'Suspended member' : 'Reactivated member'
@@ -903,7 +931,7 @@ on('PATCH', '/api/members/:id', async ({ user, params, body }) => {
       fields.role = 'custom'
       fields.custom_role = name
     } else if (ROLE_PERMS[role]) {
-      if (m.role === 'Owner' && role !== 'Owner' && !(await hasOtherOwner(m.project_id, m.id)))
+      if ((await isOwnerOfRecord(m.project_id, m)) && role !== 'Owner' && !(await hasOtherOwner(m.project_id, m.id)))
         fail(400, 'This is the last Owner - transfer ownership first')
       fields.role = role
       fields.custom_role = ''
@@ -917,7 +945,7 @@ on('PATCH', '/api/members/:id', async ({ user, params, body }) => {
 })
 on('DELETE', '/api/members/:id', async ({ user, params }) => {
   const m = await memberForManager(params.id, user.id)
-  if (m.role === 'Owner' && !(await hasOtherOwner(m.project_id, m.id)))
+  if ((await isOwnerOfRecord(m.project_id, m)) && !(await hasOtherOwner(m.project_id, m.id)))
     fail(400, 'This is the last Owner - transfer ownership before removing them')
   await q(T('members').delete().eq('id', m.id))
   await audit(m.project_id, user.id, 'Removed member', await userName(m.user_id))
@@ -1170,6 +1198,12 @@ on('POST', '/api/reports/:ref/comments', async ({ user, profile, params, body })
     const parent = await one(T('comments').select('*').eq('id', parentId)).catch(() => null)
     if (parent && parent.who && parent.who !== user.id) list.push({ userId: parent.who, text: `${profile?.name || 'Someone'} replied to your comment on ${r.ref_id}: ${text.slice(0, 50)}`, reportId: r.id, kind: 'comment' })
   }
+  // A reply also reaches the assignee and reporter, so the other side of the
+  // conversation hears about it even when the parent author is someone else.
+  if (parentId) {
+    const others = [r.assignee_id, r.reporter_id].filter(id => id && id !== user.id && !list.some(x => x.userId === id))
+    for (const uid2 of others) list.push({ userId: uid2, text: `${profile?.name || 'Someone'} replied on ${r.ref_id}: ${text.slice(0, 50)}`, reportId: r.id, kind: 'comment' })
+  }
   const memberProfiles = mentions.length ? await q(T('profiles').select('id,name,email').in('id', members.map(m => m.user_id))).catch(() => []) : []
   const nameById = Object.fromEntries((memberProfiles || []).map(pr => [pr.id, pr.name || pr.email || '']))
   for (const mText of mentions.slice(0, 10)) {
@@ -1281,7 +1315,9 @@ on('POST', '/api/reports/:ref/revalidation', async ({ user, profile, params, bod
     fail(400, `Project rules allow one revalidation request every ${rules.revalCooldownDays} days`)
   await q(T('reports').update({ reval: { reason, note, build: String(body.build || ''), evidence: String(body.evidence || ''), at: now(), by: user.id, status: 'waiting' } }).eq('id', r.id))
   await setStatus(r, 'Revalidation Requested', user.id)
-  if (r.reporter_id !== user.id) await notify(r.reporter_id, `${profile.name} requested revalidation of ${r.ref_id} (${reason})`, r.id, 'reval')
+  // The reporter and the managers are the people who can act on the request.
+  const revalTargets = [...new Set([r.reporter_id, ...(await managersOf(r.project_id))].filter(id => id && id !== user.id))]
+  await notifyMany(revalTargets.map(userId => ({ userId, text: `${profile.name} requested revalidation of ${r.ref_id} (${reason})`, reportId: r.id, kind: 'reval' })))
   return { ok: true }
 })
 

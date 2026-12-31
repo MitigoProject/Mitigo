@@ -401,11 +401,22 @@ export async function guestRequest(method, url, body = {}) {
   }
   const memberOf = (pid, userId = me) => blob.members.find(m => m.projectId === pid && m.userId === userId && m.status === 'active')
   const assertAssetOwner = (pid, ownerId) => { const o = String(ownerId || ''); if (o && !memberOf(pid, o)) fail('Asset owner must be a member of this project'); return o }
+  const ownsProject = (pid, userId = me) => {
+    const p = blob.projects.find(x => x.id === pid)
+    if (!p) return false
+    if (p.ownerId === userId) return true
+    return memberOf(pid, userId)?.role === 'Owner'
+  }
   const permsOf = (pid, userId = me) => {
     const m = memberOf(pid, userId)
     if (!m) return []
-    if (m.role === 'custom') return (blob.roles[pid] || []).find(r => r.name === m.customRole)?.perms || []
-    return ROLE_PERMS[m.role] || []
+    const perms = m.role === 'custom'
+      ? ((blob.roles[pid] || []).find(r => r.name === m.customRole)?.perms || [])
+      : (ROLE_PERMS[m.role] || [])
+    // The project creator keeps the Owner-only delete right even when they hold
+    // a lower seat (the red-team case: the owner is invited as a Pentester).
+    if (!perms.includes('delete_report') && ownsProject(pid, userId)) return [...perms, 'delete_report']
+    return perms
   }
   const need = (perm, pid, msg) => { if (!permsOf(pid).includes(perm)) fail(msg) }
   const needAny = (list, pid, msg) => { if (!list.some(p => permsOf(pid).includes(p))) fail(msg) }
@@ -497,7 +508,7 @@ export async function guestRequest(method, url, body = {}) {
     const pTransfer = seg(/^\/api\/projects\/([^/]+)\/transfer$/)
     if (method === 'POST' && pTransfer) {
       const mine = memberOf(pTransfer[0])
-      if (!mine || mine.role !== 'Owner') fail('Only the project Owner can transfer ownership')
+      if (!mine || !ownsProject(pTransfer[0])) fail('Only the project Owner can transfer ownership')
       const targetId = String(b.userId || '')
       if (!targetId || targetId === me) fail('Pick a different member to transfer ownership to')
       const target = memberOf(pTransfer[0], targetId)
@@ -514,7 +525,7 @@ export async function guestRequest(method, url, body = {}) {
       need('manage_members', pInvite[0], 'Your role cannot manage members')
       const role = String(b.role || 'Developer')
       if (!roleExists(pInvite[0], role)) fail('Unknown role')
-      if (role === 'Owner' && memberOf(pInvite[0], me)?.role !== 'Owner') fail('Only the project Owner can invite someone as Owner - invite as another role, then transfer ownership')
+      if (role === 'Owner' && !ownsProject(pInvite[0])) fail('Only the project Owner can invite someone as Owner - invite as another role, then transfer ownership')
       const access = accessOf(rulesOf(pInvite[0]))
       if (b.openLink === true) {
         if (access.joinPolicy !== 'link') fail('This project is set to ' + (JOIN_POLICY_LABELS[access.joinPolicy] || 'invite only') + '. Change "How people join" in Project settings to allow join links.')
@@ -777,7 +788,7 @@ export async function guestRequest(method, url, body = {}) {
     }
     if (!memberOf(inv.projectId, me)) blob.members.push({ id: uid('m'), projectId: inv.projectId, userId: me, role: inv.role, customRole: '', status: 'active', invitedAt: nowISO() })
     inv.status = 'accepted'
-    audit(inv.projectId, 'Accepted invite', 'Members')
+    audit(inv.projectId, 'Joined with an invite link', `${meName()} as ${inv.role}`)
     saveBlob(blob)
     return { ok: true, projectId: inv.projectId }
   }
@@ -853,10 +864,11 @@ export async function guestRequest(method, url, body = {}) {
       if (!m) fail('Member not found')
       need('manage_members', m.projectId, 'Your role cannot manage members')
       const caller = memberOf(m.projectId, me)
-      if (m.role === 'Owner' && caller?.role !== 'Owner') fail('Only the project Owner can change an Owner member - use Transfer ownership instead')
-      const otherOwner = () => blob.members.some(x => x.projectId === m.projectId && x.role === 'Owner' && x.status === 'active' && x.id !== m.id)
+      const isOwnerRecord = (x) => !!x && (x.role === 'Owner' || ownsProject(m.projectId, x.userId))
+      if (isOwnerRecord(m) && caller?.role !== 'Owner' && !ownsProject(m.projectId)) fail('Only the project Owner can change an Owner member - use Transfer ownership instead')
+      const otherOwner = () => blob.members.some(x => x.projectId === m.projectId && x.status === 'active' && x.id !== m.id && isOwnerRecord(x))
       if (method === 'DELETE') {
-        if (m.role === 'Owner' && m.status === 'active' && !otherOwner()) fail('This is the last active Owner - transfer ownership first')
+        if (isOwnerRecord(m) && m.status === 'active' && !otherOwner()) fail('This is the last active Owner - transfer ownership first')
         blob.members = blob.members.filter(x => x.id !== m.id)
         audit(m.projectId, 'Removed member', userName(m.userId))
         saveBlob(blob)
@@ -865,14 +877,15 @@ export async function guestRequest(method, url, body = {}) {
       if (b.status !== undefined) {
         if (!['active', 'suspended'].includes(b.status)) fail('Status must be active or suspended')
         if (b.status === 'suspended' && m.userId === me) fail('You cannot suspend yourself - ask another manager')
-        if (b.status === 'suspended' && m.role === 'Owner' && !otherOwner()) fail('This is the last active Owner - transfer ownership first')
+        if (b.status === 'suspended' && isOwnerRecord(m) && !otherOwner()) fail('This is the last active Owner - transfer ownership first')
         m.status = b.status
         audit(m.projectId, b.status === 'suspended' ? 'Suspended member' : 'Reactivated member', userName(m.userId))
       }
       if (b.role !== undefined) {
         const role = String(b.role)
         if (role !== 'custom' && !roleExists(m.projectId, role)) fail('Unknown role')
-        if (role === 'Owner' && caller?.role !== 'Owner') fail('Only the project Owner can grant the Owner role - use Transfer ownership instead')
+        if (role === 'Owner' && caller?.role !== 'Owner' && !ownsProject(m.projectId)) fail('Only the project Owner can grant the Owner role - use Transfer ownership instead')
+        if (isOwnerRecord(m) && role !== 'Owner' && !otherOwner()) fail('This is the last Owner - transfer ownership first')
         m.role = role
         if (b.customRole !== undefined) m.customRole = String(b.customRole || '')
         if (role !== 'custom') m.customRole = ''
@@ -922,7 +935,10 @@ export async function guestRequest(method, url, body = {}) {
     if (method === 'DELETE' && rep) {
       const r = needReport(rep[0], 'delete_report')
       r.versions = r.versions || []
-      r.versions.push({ id: uid('rv'), at: nowISO(), by: me, snapshot: { ...r } })
+      // Snapshot a copy without the version history itself, or every trash
+      // doubles the blob until browser storage gives out.
+      const { versions: _v, ...bare } = r
+      r.versions.push({ id: uid('rv'), at: nowISO(), by: me, snapshot: bare })
       r.deletedAt = nowISO(); r.updatedBy = me; r.updatedAt = nowISO()
       audit(r.projectId, 'Trashed report', r.refId)
       saveBlob(blob)
@@ -967,11 +983,15 @@ export async function guestRequest(method, url, body = {}) {
         if (r.commentsDisabled) fail('Comments are disabled on this report')
         const text = String(b.text || '').trim()
         if (!text) fail('Message is empty')
-        r.comments.push({ id: uid('c'), who: me, text: text.slice(0, 4000), at: nowISO(), reactions: [], kind: b.kind === 'note' ? 'note' : 'comment', parentId: String(b.parentId || '') || null, actions: null, editedAt: null })
+        const parentId = String(b.parentId || '') || null
+        const parent = parentId ? (r.comments || []).find(c => c.id === parentId) : null
+        r.comments.push({ id: uid('c'), who: me, text: text.slice(0, 4000), at: nowISO(), reactions: [], kind: b.kind === 'note' ? 'note' : 'comment', parentId, actions: null, editedAt: null })
         audit(r.projectId, 'Commented on', r.refId)
         if (rulesOf(r.projectId).notifyOnComment !== false) {
-          if (r.assigneeId && r.assigneeId !== me) notify(r.assigneeId, `${meName()} commented on ${r.refId}`, r.id, 'comment')
-          else if (r.reporterId && r.reporterId !== me) notify(r.reporterId, `${meName()} commented on ${r.refId}`, r.id, 'comment')
+          // Whoever the conversation is with hears about it: the replied-to
+          // author first, then the assignee or reporter, never yourself.
+          const targets = [...new Set([parent?.who, r.assigneeId, r.reporterId].filter(id => id && id !== me))]
+          if (targets.length) notify(targets[0], `${meName()} ${parent ? 'replied to your comment on' : 'commented on'} ${r.refId}`, r.id, 'comment')
         }
         saveBlob(blob)
         return { ok: true }
@@ -1011,6 +1031,7 @@ export async function guestRequest(method, url, body = {}) {
         if (r.severity === 'Critical' && rules.criticalEvidenceMb > 0 && evidence.length < 20) fail('Rules require evidence for Critical findings before closure')
         r.approvals = { needed: rules.approvalQuorum || 1, by: [], requestedAt: nowISO(), requestedBy: me }
         setStatus(r, 'Closure Requested')
+        audit(r.projectId, 'Requested closure', r.refId)
         managersOf(r.projectId).filter(id => id !== me).forEach(id => notify(id, `${meName()} requested closure of ${r.refId}`, r.id, 'closure'))
         saveBlob(blob)
         return { ok: true }
@@ -1026,7 +1047,10 @@ export async function guestRequest(method, url, body = {}) {
         if (r.reval?.at && rules.revalCooldownDays > 0 && Date.now() - new Date(r.reval.at).getTime() < rules.revalCooldownDays * 864e5) fail(`Project rules allow one revalidation request every ${rules.revalCooldownDays} days`)
         r.reval = { reason, note, build: String(b.build || ''), evidence: String(b.evidence || ''), at: nowISO(), by: me, status: 'waiting' }
         setStatus(r, 'Revalidation Requested')
-        if (r.reporterId !== me) notify(r.reporterId, `${meName()} requested revalidation of ${r.refId} (${reason})`, r.id, 'reval')
+        // The reporter and the project managers are the people who can act on a
+        // revalidation request, so both hear about it, never the requester.
+        const revalTargets = [...new Set([r.reporterId, ...managersOf(r.projectId)].filter(id => id && id !== me))]
+        revalTargets.forEach(id => notify(id, `${meName()} requested revalidation of ${r.refId} (${reason})`, r.id, 'reval'))
         saveBlob(blob)
         return { ok: true }
       }
@@ -1136,7 +1160,9 @@ export async function guestRequest(method, url, body = {}) {
       if (method === 'POST' && action === 'versions') {
         const r = needReport(ref, 'edit_report')
         r.versions = r.versions || []
-        r.versions.push({ id: uid('rv'), at: nowISO(), by: me, snapshot: JSON.parse(JSON.stringify(r)) })
+        const { versions: _v, ...bare } = r
+        r.versions.push({ id: uid('rv'), at: nowISO(), by: me, snapshot: JSON.parse(JSON.stringify(bare)) })
+        if (r.versions.length > 20) r.versions = r.versions.slice(-20)
         saveBlob(blob)
         return { ok: true }
       }
