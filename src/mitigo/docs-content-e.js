@@ -278,11 +278,13 @@ Keys can carry an expiry date (set when creating the key in the API Center or in
 
 ## Scopes
 
-- **Full** - every project endpoint the creator's role allows
-- **Read** - GET endpoints only; any write is rejected server-side
-- **Comment** - reads plus posting and editing comments, nothing else
+- **Full** - the project data routes the creator's role allows: reports and the status workflow, comments, assets and attachment uploads
+- **Read** - a fixed list of project reads (branding, audit log, version history, compliance pack, watchers, health)
+- **Comment** - the read list plus the two routes that post a comment or a comment reaction
 
-Scope checks run on the server for every request, including bulk operations. Keys can never call account endpoints such as the full state dump or profile updates, and they cannot create projects, organisations or announcements.
+The server runs a default-deny allowlist on every request: a route is reachable by a key only if the key's scope lists it, and only inside the key's own project. A report reference is looked up inside that project, so a key pointing at MTG-0001 acts on its own project's report even when another project uses the same reference.
+
+Admin and identity routes stay session-only: a key can never create or revoke keys, invite or admit members, approve or decline invitations, change roles, transfer, clone or archive a project, edit project rules or branding, create share links, register or test webhooks, or call account endpoints such as the full state dump or profile updates.
 
 ## IP allowlist
 

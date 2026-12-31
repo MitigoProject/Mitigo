@@ -63,6 +63,26 @@ class Query implements PromiseLike<{ data: any; error: null }> {
     this.filters.push((r) => String(r[col] ?? "") < String(val));
     return this;
   }
+  /**
+   * PostgREST `or=(a.eq.x,b.eq.y)` filter: any one group may match. Supports
+   * the `col.eq.value` form the server uses for report-ref lookups.
+   */
+  or(expr: string) {
+    const groups = String(expr)
+      .split(",")
+      .map((g) => g.trim())
+      .filter(Boolean)
+      .map((g) => {
+        const m = g.match(/^([A-Za-z0-9_]+)\.(eq|neq)\.(.*)$/);
+        if (!m) return () => false;
+        const [, col, op, val] = m;
+        return op === "eq"
+          ? (r: Row) => eq(r[col], val)
+          : (r: Row) => !eq(r[col], val);
+      });
+    if (groups.length) this.filters.push((r) => groups.some((g) => g(r)));
+    return this;
+  }
   gt(col: string, val: any) {
     this.filters.push((r) => String(r[col] ?? "") > String(val));
     return this;
