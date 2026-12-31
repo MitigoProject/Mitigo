@@ -313,6 +313,54 @@ By default every sign-in lands on the Dashboard. If you live in one project, poi
   },
   {
     id: 'exports-backups', title: 'Exports & backups', topics: [
+      { slug: 'storage-and-quotas', title: 'Storage, quotas & your own cloud', body: `
+Settings → **Storage** shows what every project is using, as a folder per project you can open to see each finding's files and sizes.
+
+## Reading the Storage card
+
+- One row per project with a **usage bar** against its quota
+- The header totals: used across projects, project count, projects with a quota
+- Click a folder to list its findings and attachments
+- Per-file limit and project quota are printed under each folder
+
+## Setting the limits (Project settings)
+
+Under **Advanced - limits and integrations**:
+
+| Setting | Meaning |
+| --- | --- |
+| Max attachment size in MB | Per file, 0 = default 25, **hard cap 25** |
+| Storage quota for this project in MB | Whole project, 0 = no quota, cap 10240 |
+
+The quota is enforced on upload, on the server and in guest mode: a request that would cross it is refused with the MB left, and the same check runs again when a direct-to-storage upload registers.
+
+## Connecting your own cloud storage
+
+Under the same card, **Set up cloud storage** opens the destination form. Pick a provider, fill the fields and run **Test connection** before relying on it.
+
+### S3-compatible (AWS, Cloudflare R2, Backblaze B2, MinIO)
+
+1. Create a bucket (private) and an access key scoped to it
+2. Endpoint: blank for AWS, or the provider's URL (for example \`https://<account>.r2.cloudflarestorage.com\`)
+3. Bucket, region, access key id, secret access key
+4. Optional key prefix, for example \`mitigo\`
+
+### WebDAV (Nextcloud, ownCloud, your VPS)
+
+1. Folder URL, for example \`https://cloud.example.com/remote.php/dav/files/you/mitigo/\`
+2. WebDAV username and password (an app password is best)
+3. Optional subfolder prefix
+
+### Your own HTTPS endpoint
+
+1. Any URL that accepts an HTTP PUT with a JSON body
+2. Optional bearer token - the server sends it as \`Authorization: Bearer <token>\`
+3. A ten-line script on your VPS is enough to receive it
+
+## How it is kept safe
+
+Destination secrets are encrypted server-side (AES-256-GCM) and never shown again. Cloud metadata hosts are refused as destinations. Add a **payload passphrase** to store the backup as an encrypted envelope (scrypt + AES-256-GCM) - keep the passphrase with the backup, it cannot be recovered. Attachment bytes themselves live in a private Storage bucket that the browser key cannot reach: only the API server mints short-lived signed URLs.
+` },
       { slug: 'export-formats', title: 'Download formats compared', body: `
 Every finding and project can be downloaded in eight formats plus the Everything ZIP.
 
@@ -382,7 +430,7 @@ Settings → **Backup destinations** sends a complete JSON backup of everything 
 
 ## What a backup contains
 
-Per exportable project: findings with comments, history and attachment files (base64, 20 MB total cap), assets (credential notes excluded), members, custom roles, rules and settings, invites (no tokens), full audit log, API-key/webhook metadata, plus your notifications.
+Per exportable project: findings with comments, history and attachment files (base64, 20 MB total cap per backup - the project quota above is separate), assets (credential notes excluded), members, custom roles, rules and settings, invites (no tokens), full audit log, API-key/webhook metadata, plus your notifications.
 
 ## Safety
 

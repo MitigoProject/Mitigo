@@ -190,6 +190,7 @@ export function getGuestSession() {
 
 export const clearGuestSession = () => { try { store()?.removeItem(GUEST_SESSION_KEY) } catch {} }
 
+
 export function eraseGuestData() {
   const ls = store()
   if (ls) { try { ls.removeItem(GUEST_DATA_KEY) } catch {} }

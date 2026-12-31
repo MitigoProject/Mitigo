@@ -182,8 +182,8 @@ Mitigo's 403s name the gate: “Your role cannot…”, “Project rules: …”
 
 ## Size limits
 
-- Request bodies: **4 MB** hard cap (413 beyond)
-- File uploads (route-level): project limits, default 2 MB / 10 per finding
+- Request bodies: **4 MB** hard cap (413 beyond). Files over 2 MB therefore never travel through the API: the browser PUTs them straight to private Storage and the API stores only the metadata row
+- File uploads (route-level): project limits, default 25 MB per file / 10 per finding, plus the optional project storage quota
 - Avatar: 300 KB
 
 ## Pagination
@@ -361,11 +361,12 @@ The message names the missing fields. Fill exactly those (in the editor, require
 Project managers adjust the required list in Project settings. Rules are identical for UI and API keys.
 ` },
       { slug: 'err-files', title: 'File too large / too many files', body: `
-Uploads refuse when they cross project limits (defaults: 2 MB each, 10 per finding).
+Uploads refuse when they cross project limits (defaults: 25 MB each, 10 per finding) or the project storage quota.
 
 ## The errors, translated
 
 - “Files must be under N MB (project setting)” - shrink or ask a manager to raise the cap (up to 25 MB)
+- “This project has N MB of storage and X MB is left” - delete old attachments or raise the storage quota in Project settings
 - “Max N files per report” - remove old files (uploader or managers can delete) or consolidate evidence into fewer, better files
 
 ## Shrinking fast
