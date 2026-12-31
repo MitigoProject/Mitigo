@@ -61,7 +61,7 @@ client-side variable.
 | `MITIGO_RESEND_API_KEY` + `MITIGO_MAIL_FROM` | email invites and digests via Resend |
 | `MITIGO_SMTP_HOST`/`_PORT`/`_USER`/`_PASS`/`_SECURE` + `MITIGO_MAIL_FROM` | the same over your own SMTP |
 | `NVD_API_KEY` | raises the CVE lookup rate limit (optional) |
-| `MITIGO_PASSKEYS=true` | enables WebAuthn passkeys (enable WebAuthn in Supabase Auth first) |
+| `MITIGO_PASSKEYS=true` | reserved: passkey sign-in is not implemented in this build, so setting it has no effect |
 
 ---
 

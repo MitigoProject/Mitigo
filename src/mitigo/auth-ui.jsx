@@ -44,6 +44,21 @@ const Mark = ({ id }) => (
 )
 export const PROVIDERS = [{ id: 'google', identity: 'google', name: 'Google' }, { id: 'microsoft', identity: 'azure', name: 'Microsoft' }]
 
+// Ask the Supabase project which providers are switched on. A provider that
+// is off answers "provider is not enabled" only after the user clicks, so the
+// login page must not offer it up front. Falls back to email-only on error.
+export const fetchAuthProviders = async () => {
+  try {
+    const r = await fetch('/api/auth/providers')
+    if (!r.ok) return null
+    return await r.json()
+  } catch { return null }
+}
+export const enabledProviders = (status) => {
+  if (!status) return []
+  return PROVIDERS.filter(p => status[p.id] === true)
+}
+
 const describe = (msg = '') => {
   const m = msg.toLowerCase()
   if (m.includes('cancel') || m.includes('access_denied') || m.includes('denied')) return 'Sign-in was cancelled. You can try again.'
@@ -91,7 +106,14 @@ export function LoginPage({ next }) {
   const [guestName, setGuestName] = useState('')
   const [guestIdInput, setGuestIdInput] = useState('')
   const [guestBusy, setGuestBusy] = useState(false)
+  const [providers, setProviders] = useState([])
   const guestAccounts = ctx.ready && !ctx.user ? ctx.guestAccounts() : []
+
+  useEffect(() => {
+    let alive = true
+    fetchAuthProviders().then(st => { if (alive) setProviders(enabledProviders(st)) })
+    return () => { alive = false }
+  }, [])
 
   useEffect(() => { rememberNext(next) }, [next])
   useEffect(() => {
@@ -170,9 +192,11 @@ export function LoginPage({ next }) {
       <Card title="Sign in to Mitigo">
         {step === 'start' ? (
           <>
-            <div style={{ display: 'grid', gap: 8, marginBottom: 16 }}>
-              {PROVIDERS.map(p => <ProviderButton key={p.id} provider={p} onError={setErr} />)}
-            </div>
+            {providers.length > 0 && (
+              <div style={{ display: 'grid', gap: 8, marginBottom: 16 }}>
+                {providers.map(p => <ProviderButton key={p.id} provider={p} onError={setErr} />)}
+              </div>
+            )}
             <form onSubmit={sendCode}>
               <F label="Email" type="email" value={email} onChange={setEmail} placeholder="you@company.com" />
               <button className="pri" type="submit" disabled={busy} style={{ width: '100%' }}>{busy ? 'Sending…' : 'Email me a code'}</button>
