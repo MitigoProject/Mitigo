@@ -400,6 +400,15 @@ on('POST', '/api/projects/:pid/share-links', async ({ user, params: { pid }, bod
   const expires = new Date(Date.now() + days * 864e5).toISOString()
   const kind = body.kind === 'project' ? 'project' : 'report'
   const refId = kind === 'report' ? String(body.refId || '').slice(0, 40) : ''
+  // A report-scoped link with no report id used to be stored with an empty
+  // report_id, which the public reader then treated as a project-wide link -
+  // the manager asked for one finding and published the whole project index.
+  // Require the report, and require it to belong to this project.
+  if (kind === 'report') {
+    if (!refId) fail(400, 'Pick a report to share, or create a project link instead')
+    const owned = await one(T('reports').select('id').eq('ref_id', refId).eq('project_id', pid)).catch(() => null)
+    if (!owned) fail(404, 'Report not found in this project')
+  }
   await q(T('share_links').insert({ id: uid('sl'), token_hash: sha256(token), project_id: pid, scope: kind, report_id: refId, created_by: user.id, expires_at: expires })).catch(() => { })
   await audit(pid, user.id, 'Created share link', refId || 'project')
   return { ok: true, token, url: `${baseUrlOf(url)}/share/${token}`, expires }
