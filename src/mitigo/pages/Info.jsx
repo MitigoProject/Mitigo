@@ -48,7 +48,8 @@ function exportLegal(doc, format) {
     const md = blocks.map(x => {
       if (x.h) return `${'#'.repeat(x.h)} ${mdOf(x.text)}`
       if (x.p !== undefined) return mdOf(x.p)
-      const row = (r) => `| ${r.map(c => mdOf(c).replace(/\|/g, '\\|')).join(' | ')} |`
+      const cell = (c) => mdOf(c).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')
+      const row = (r) => `| ${r.map(cell).join(' | ')} |`
       return [row(x.table.head), row(x.table.head.map(() => '---')), ...x.table.rows.map(row)].join('\n')
     }).join('\n\n')
     return md
