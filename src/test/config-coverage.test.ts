@@ -152,6 +152,16 @@ describe("firestore rules (static SPA)", () => {
 // therefore explicitly enable RLS *and* revoke anon/authenticated, leaving only
 // service_role (the API server) with access. This derives the table list from
 // the schema itself so a new table cannot be added without locking it down.
+describe("go-live checklist stays in sync with the migrations", () => {
+  it("every migration file is named in docs/GOLIVE.md", async () => {
+    const dir = resolve(ROOT, "drizzle", "migrations");
+    const files = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
+    const doc = await readFile(resolve(ROOT, "docs", "GOLIVE.md"), "utf8");
+    const missing = files.filter((f) => !doc.includes(f));
+    expect(missing, "migrations not listed in the go-live checklist").toEqual([]);
+  });
+});
+
 describe("database RLS lockdown", () => {
   it("every table has RLS enabled and a revoke from anon and authenticated", async () => {
     const sql = await readFile(resolve(ROOT, "supabase", "schema.sql"), "utf8");

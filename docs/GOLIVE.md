@@ -8,14 +8,19 @@ a real account is listed here as manual steps.
 
 ## Pre-flight (before the checklist)
 
-1. **Migrations applied** in your Supabase SQL editor, in order:
+1. **Migrations applied** in your Supabase SQL editor, in order (or paste
+   the generated `supabase/schema.sql`, which is exactly their concatenation):
    `0000_migration.sql`, `0001_live_updates_doorbell.sql`,
    `0002_webhook_format.sql`, `0003_report_watchers.sql`,
    `0004_api_key_last_used.sql`, `0005_comment_reactions.sql`,
    `0006_webhook_signing_secret.sql`, `0007_indexes.sql`,
-   `0008_feature_tables.sql`, `0009_columns.sql`.
-   The app degrades gracefully without 0007-0009, but go-live should run
-   with all of them applied.
+   `0008_feature_tables.sql`, `0009_columns.sql`,
+   `0010_go_live_columns.sql`, `0011_account_activity.sql`,
+   `0012_rls_lockdown.sql`.
+   The app degrades gracefully without 0007-0011, but 0012 (RLS lockdown on
+   the tables added after the original grant loop) should always be applied:
+   without it the browser publishable key can reach those tables through
+   PostgREST.
 2. **Environment**: `.env` filled from `.env.example`, including a long
    `MITIGO_ENCRYPTION_KEY` (`openssl rand -hex 32`) backed up offline.
    Optional blocks worth setting before go-live:

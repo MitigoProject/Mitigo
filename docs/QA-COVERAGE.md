@@ -8,7 +8,7 @@ when the behaviour regresses.
 ## Run everything
 
 ```bash
-npm test            # vitest: 40 files, 260 assertions
+npm test            # vitest: 40 files, 263 assertions
 npm run qa:guest    # 51 checks - single guest account flows
 npm run qa:collab   # 57 checks - two accounts, invitations, roles
 npm run qa:security # 12 checks - two-account isolation, invites, sessions
@@ -101,6 +101,8 @@ test asserts that enforcement matches the declared matrix:
 | Root tooling configs (`vite`, `drizzle`, `vitest`) read only documented env vars | `src/test/config-coverage.test.ts` |
 | CSP is identical across the runtime server, both Nitro builds, firebase.json and nginx | `src/test/nginx-headers.test.ts` |
 | Firestore rules: profile docs are owner-only; the email directory refuses a list | `src/test/config-coverage.test.ts` |
+| Every Postgres table has RLS enabled and a revoke from anon/authenticated | `src/test/config-coverage.test.ts` |
+| Every migration is listed in the go-live checklist | `src/test/config-coverage.test.ts` |
 
 ## The build is clean and low-cost
 
