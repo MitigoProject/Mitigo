@@ -545,9 +545,20 @@ const authProvidersCache = { at: 0, value: null }
 // SMTP and the {{ .Token }} templates are in place.
 const authCodeFlowEnabled = () => ['1', 'true', 'yes', 'on'].includes(String(process.env['MITIGO_AUTH_CODE_FLOW'] || '').trim().toLowerCase())
 
+// Supabase's /auth/v1/settings.external lists every provider the project has
+// switched on. The app used to know only google and azure; now it reports the
+// whole set, keyed by the name the browser uses, so a newly enabled provider
+// shows up on the login page without a code change. `oauth` is the ordered
+// list the page renders.
+const OAUTH_PROVIDER_IDS = ['google', 'microsoft', 'github', 'gitlab', 'bitbucket', 'apple', 'linkedin', 'discord', 'facebook', 'twitch', 'twitter', 'slack', 'spotify', 'notion', 'kakao', 'keycloak', 'zoom', 'workos', 'figma']
+const supabaseKeyOf = (id) => (id === 'microsoft' ? 'azure' : id === 'linkedin' ? 'linkedin_oidc' : id)
+
 async function authProviderStatus() {
   const codeFlow = authCodeFlowEnabled()
-  const fallback = { email: true, google: false, microsoft: false, passkeys: false, codeFlow, signup: true, known: false }
+  const fallback = {
+    email: true, google: false, microsoft: false, passkeys: false, codeFlow, signup: true, known: false,
+    oauth: [],
+  }
   if (authProvidersCache.value && Date.now() - authProvidersCache.at < 60000) return { ...authProvidersCache.value, codeFlow }
   const base = String(process.env['SUPABASE_URL'] || '').replace(/\/+$/, '')
   const key = String(process.env['SUPABASE_PUBLISHABLE_KEY'] || '').trim()
@@ -557,6 +568,7 @@ async function authProviderStatus() {
     if (!res.ok) return fallback
     const s = await res.json()
     const ext = s?.external || {}
+    const oauth = OAUTH_PROVIDER_IDS.filter(id => ext[supabaseKeyOf(id)] === true)
     authProvidersCache.value = {
       email: ext.email !== false,
       google: ext.google === true,
@@ -564,6 +576,7 @@ async function authProviderStatus() {
       passkeys: s?.passkeys_enabled === true,
       signup: s?.disable_signup !== true,
       known: true,
+      oauth,
     }
     authProvidersCache.at = Date.now()
     return { ...authProvidersCache.value, codeFlow }
