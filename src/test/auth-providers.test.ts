@@ -120,6 +120,33 @@ describe("sign-in providers advertised to the login page", () => {
     const { status } = await get("/api/passkeys");
     expect(status).toBe(401);
   });
+
+  it("reports codeFlow false by default (email code needs SMTP + {{ .Token }})", async () => {
+    delete process.env["MITIGO_AUTH_CODE_FLOW"];
+    vi.stubGlobal("fetch", vi.fn(async () => settings()));
+    const { json } = await get("/api/auth/providers");
+    expect(json["codeFlow"]).toBe(false);
+    expect(json["email"]).toBe(true);
+  });
+
+  it("reports codeFlow true when MITIGO_AUTH_CODE_FLOW is set", async () => {
+    process.env["MITIGO_AUTH_CODE_FLOW"] = "true";
+    try {
+      vi.stubGlobal("fetch", vi.fn(async () => settings()));
+      const { json } = await get("/api/auth/providers");
+      expect(json["codeFlow"]).toBe(true);
+    } finally {
+      delete process.env["MITIGO_AUTH_CODE_FLOW"];
+    }
+  });
+
+  it("reports codeFlow false when Supabase Auth is unreachable", async () => {
+    delete process.env["MITIGO_AUTH_CODE_FLOW"];
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network down") }));
+    const { json } = await get("/api/auth/providers");
+    expect(json["codeFlow"]).toBe(false);
+    expect(json["known"]).toBe(false);
+  });
 });
 
 // The route catalog must not infer `public: true` from the text layout between

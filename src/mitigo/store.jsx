@@ -66,16 +66,16 @@ export const fmtDate = (iso) => {
   if (fmt === 'us') return d.toLocaleDateString('en-US', { month: '2-digit', day: '2-digit', year: 'numeric' })
   return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
 }
-export const slaDaysLeft = (r, rules) => {
+export const slaDaysLeft = (r, rules, nowMs = Date.now()) => {
   const sla = (rules && rules.sla && rules.sla[r.severity]) || 30
   const created = new Date(r.createdAt || r.created_at).getTime()
   if (rules?.businessDaysSla) {
     const due = addBusinessDays(created, sla)
-    const left = businessDaysBetween(Date.now(), due)
+    const left = businessDaysBetween(nowMs, due)
     return { sla, left, overdue: left < 0 && !CLOSED_SET.includes(r.status) }
   }
   const due = new Date(created + sla * 864e5)
-  const left = Math.ceil((due.getTime() - Date.now()) / 864e5)
+  const left = Math.ceil((due.getTime() - nowMs) / 864e5)
   return { sla, left, overdue: left < 0 && !CLOSED_SET.includes(r.status) }
 }
 

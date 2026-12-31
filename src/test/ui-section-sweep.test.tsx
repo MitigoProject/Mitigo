@@ -44,7 +44,11 @@ if (typeof window !== "undefined" && !window.matchMedia) {
   unobserve() {}
   disconnect() {}
 };
-if (typeof URL.createObjectURL !== "function") (URL as any).createObjectURL = () => "blob:x";
+// jsdom here ships a createObjectURL that throws on Blob ("Cannot read
+// properties of undefined (reading '_buffer')"), which surfaced as an uncaught
+// error when the sweep clicks the CSV export button. Always stub it.
+(URL as any).createObjectURL = () => "blob:x";
+(URL as any).revokeObjectURL = () => {};
 
 const routerState = vi.hoisted(() => ({ path: "/dashboard" }));
 vi.mock("@tanstack/react-router", () => ({

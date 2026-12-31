@@ -94,7 +94,7 @@ export function executiveSummary(reports, rulesFor, now = Date.now()) {
   const bySeverity = {}
   for (const s of SEVS) bySeverity[s] = 0
   for (const r of open) bySeverity[r.severity] = (bySeverity[r.severity] || 0) + 1
-  const overdue = rulesFor ? open.filter(r => slaDaysLeft(r, rulesFor(r.projectId)).overdue).length : 0
+  const overdue = rulesFor ? open.filter(r => slaDaysLeft(r, rulesFor(r.projectId), now).overdue).length : 0
   const assetCounts = {}
   for (const r of open) if (r.assetId) assetCounts[r.assetId] = (assetCounts[r.assetId] || 0) + 1
   return {

@@ -534,9 +534,21 @@ on('GET', '/api/openapi.json', async () => OPENAPI_SPEC, { public: true })
 // "provider is not enabled" only after the user clicks. /auth/v1/settings is
 // public and needs the publishable key, so the answer is cached for a minute.
 const authProvidersCache = { at: 0, value: null }
+// Email one-time-code sign-in needs a {{ .Token }} placeholder in the Supabase
+// project's "Magic link or OTP" and "Confirm sign up" templates. Projects on
+// the Free plan created on or after 2026-06-03 cannot edit templates while the
+// built-in SMTP relay is in use (the dashboard locks them and the Management
+// API answers entitlement_required), and the default templates only contain
+// {{ .ConfirmationURL }} - so a code request lands as a link and the code step
+// can never succeed. Expose the capability flag separately from `email`
+// (magic links always work) and let the operator turn codes on once custom
+// SMTP and the {{ .Token }} templates are in place.
+const authCodeFlowEnabled = () => ['1', 'true', 'yes', 'on'].includes(String(process.env['MITIGO_AUTH_CODE_FLOW'] || '').trim().toLowerCase())
+
 async function authProviderStatus() {
-  const fallback = { email: true, google: false, microsoft: false, passkeys: false, signup: true, known: false }
-  if (authProvidersCache.value && Date.now() - authProvidersCache.at < 60000) return authProvidersCache.value
+  const codeFlow = authCodeFlowEnabled()
+  const fallback = { email: true, google: false, microsoft: false, passkeys: false, codeFlow, signup: true, known: false }
+  if (authProvidersCache.value && Date.now() - authProvidersCache.at < 60000) return { ...authProvidersCache.value, codeFlow }
   const base = String(process.env['SUPABASE_URL'] || '').replace(/\/+$/, '')
   const key = String(process.env['SUPABASE_PUBLISHABLE_KEY'] || '').trim()
   if (!base || !key) return fallback
@@ -554,7 +566,7 @@ async function authProviderStatus() {
       known: true,
     }
     authProvidersCache.at = Date.now()
-    return authProvidersCache.value
+    return { ...authProvidersCache.value, codeFlow }
   } catch {
     authProvidersCache.value = null
     return fallback
