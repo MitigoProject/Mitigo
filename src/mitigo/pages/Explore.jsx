@@ -44,6 +44,82 @@ const SOURCES = [
   },
 ]
 
+// The limiter's own policy, straight from the server, so the page can never
+// drift from what the code enforces. "Test rate limiting" runs a bounded burst
+// against the public health route and reports how many got through before the
+// per-IP ceiling answered 429 - useful for confirming a deployment really has
+// the limiter switched on, and cheap enough to never be a DoS itself.
+function RateLimitCard() {
+  const ctx = useApp()
+  const [policy, setPolicy] = useState(null)
+  const [result, setResult] = useState(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState('')
+
+  const load = async () => {
+    setErr('')
+    const p = await ctx.rateLimitPolicy()
+    if (p?.ok) setPolicy(p)
+    else setErr('Could not load the policy')
+  }
+
+  const runTest = async () => {
+    setBusy(true)
+    setResult(null)
+    setErr('')
+    const limit = policy?.policy?.find(r => r.key === 'pubx')?.perMinute ?? 60
+    let ok = 0
+    let limited = 0
+    let firstLimit = 0
+    try {
+      for (let i = 1; i <= limit + 10; i++) {
+        const r = await fetch('/api/public/health', { cache: 'no-store' })
+        if (r.status === 429) { limited++; if (!firstLimit) firstLimit = i }
+        else ok++
+      }
+      setResult({ ok, limited, firstLimit, sent: limit + 10 })
+    } catch (e) {
+      setErr(e.message || 'The burst could not be sent')
+    }
+    setBusy(false)
+  }
+
+  return (
+    <Card title="Test rate limiting" sub="protection from request floods and accidental server heating" className="wide">
+      <p className="m" style={{ fontSize: 12.5, marginBottom: 10 }}>
+        Every request passes a per-IP ceiling before auth runs, and each route has its own budget. The table
+        is read from the server so it describes what this deployment actually enforces.
+      </p>
+      {!policy && !err && <div className="row"><Btn onClick={load}>Load the policy</Btn></div>}
+      {err && <p style={{ color: 'var(--red)', fontSize: 12.5 }}>{err}</p>}
+      {policy && (
+        <>
+          <Table
+            cols={['Guard', 'Limit / minute', 'Applies to']}
+            rows={(policy.policy || []).map(r => [r.label, String(r.perMinute), r.scope])}
+          />
+          <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+            Window {Math.round((policy.windowMs || 60000) / 1000)}s · active counters {policy.activeBuckets ?? 0} of {policy.maxBuckets ?? 0} max
+            {policy.note ? ` · ${policy.note}` : ''}
+          </p>
+          <div className="row" style={{ marginTop: 10 }}>
+            <Btn onClick={runTest} disabled={busy}>{busy ? 'Sending burst…' : 'Send a test burst'}</Btn>
+            <Btn onClick={load} disabled={busy}>Refresh policy</Btn>
+          </div>
+          {result && (
+            <p style={{ marginTop: 10, fontSize: 12.5 }}>
+              Sent {result.sent} requests: <b>{result.ok}</b> answered normally,{' '}
+              <b style={{ color: result.limited ? 'var(--lime)' : 'var(--red)' }}>{result.limited}</b> answered 429
+              {result.firstLimit ? `, the first at request ${result.firstLimit}` : ''}.
+              {result.limited ? ' The limiter is active on this deployment.' : ' No 429 was returned - check the limiter on this deployment.'}
+            </p>
+          )}
+        </>
+      )}
+    </Card>
+  )
+}
+
 function StatusChip({ status }) {
   const label = status === 'live' ? 'Available' : 'Needs config'
   const color = status === 'live' ? 'var(--lime)' : 'var(--amber, var(--pur))'
@@ -82,6 +158,8 @@ export function Explore() {
           <CveLookup value={cve} onChange={setCve} />
         </Card>
       </Grid>
+
+      <RateLimitCard />
 
       <Card title="Connectors" className="wide" sub="what can be connected, and what each source gives you">
         <p className="m" style={{ fontSize: 12.5, marginBottom: 12 }}>

@@ -560,6 +560,10 @@ export default function StoreProvider({ children }) {
       if (q) qs.set('q', q)
       return api.get('/api/connectors/recent?' + qs.toString())
         .catch(e => { say(e.message || 'Recent-CVE feed failed', true); return null })
+    },
+    rateLimitPolicy() {
+      return api.get('/api/rate-limit/policy')
+        .catch(e => { say(e.message || 'Could not read the rate-limit policy', true); return null })
     }
   }
 

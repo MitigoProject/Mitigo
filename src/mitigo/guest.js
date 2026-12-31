@@ -1276,6 +1276,22 @@ export async function guestRequest(method, url, body = {}) {
   }
   if (method === 'POST' && path === '/api/me/digest/test') return { ok: true, mail: { skipped: true, reason: 'Guest mode has no mailer - digests need a real account with SMTP/Resend configured' } }
   if (method === 'GET' && path === '/api/passkeys') return { ok: true, enabled: false, note: 'Passkeys need a real account with Supabase Auth WebAuthn enabled.', serverTime: nowISO() }
+  if (method === 'GET' && path === '/api/rate-limit/policy') return {
+    ok: true, windowMs: 60000, maxBuckets: 20000, activeBuckets: 0,
+    policy: [
+      { key: 'gate', label: 'Connections per IP (pre-auth)', perMinute: 600, scope: 'any request' },
+      { key: 'pubx', label: 'Public API per IP', perMinute: 60, scope: '/api/public/*' },
+      { key: 'pub', label: 'Public / unauthenticated routes', perMinute: 300, scope: 'route.public' },
+      { key: 'invite', label: 'Invite accept per IP', perMinute: 10, scope: '/api/invites/accept' },
+      { key: 'join', label: 'Join per IP', perMinute: 30, scope: '*/join' },
+      { key: 'write', label: 'Writes per account', perMinute: 120, scope: 'POST /api/reports|/api/projects/*' },
+      { key: 'state', label: 'State polls per account', perMinute: 120, scope: '/api/state' },
+      { key: 'cve', label: 'Connector lookups per IP', perMinute: 120, scope: '/api/connectors/*' },
+      { key: 'health', label: 'Health checks per account', perMinute: 30, scope: '/api/health' },
+      { key: 'test', label: 'Connection tests/runs per account', perMinute: 20, scope: 'POST */test|*/run' },
+    ],
+    note: 'Guest mode runs entirely in this browser; the server applies these limits to real accounts.',
+  }
   if (method === 'GET' && path === '/api/openapi.json') { const m = await import('./openapi.js'); return m.OPENAPI_SPEC }
   if (method === 'GET' && path === '/api/orgs') {
     // Mirror the server: only orgs this account created or shares through a

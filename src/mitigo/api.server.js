@@ -2625,6 +2625,32 @@ const rateHit = (key, limit) => {
   return b.n > limit
 }
 
+// What the limiter actually enforces, in one place so the Explore page and the
+// health endpoint describe the same numbers the code uses.
+const RATE_POLICY = [
+  { key: 'gate', label: 'Connections per IP (pre-auth)', perMinute: 600, scope: 'any request' },
+  { key: 'pubx', label: 'Public API per IP', perMinute: 60, scope: '/api/public/*' },
+  { key: 'pub', label: 'Public / unauthenticated routes', perMinute: 300, scope: 'route.public' },
+  { key: 'invite', label: 'Invite accept per IP', perMinute: 10, scope: '/api/invites/accept' },
+  { key: 'join', label: 'Join per IP', perMinute: 30, scope: '*/join' },
+  { key: 'write', label: 'Writes per account', perMinute: 120, scope: 'POST /api/reports|/api/projects/*' },
+  { key: 'state', label: 'State polls per account', perMinute: 120, scope: '/api/state' },
+  { key: 'cve', label: 'Connector lookups per IP', perMinute: 120, scope: '/api/connectors/*' },
+  { key: 'health', label: 'Health checks per account', perMinute: 30, scope: '/api/health' },
+  { key: 'test', label: 'Connection tests/runs per account', perMinute: 20, scope: 'POST */test|*/run' },
+]
+
+// Bounded so a caller cannot grow the map by rotating the key; the numbers are
+// what the limiter would allow, not a live probe of anyone's bucket.
+on('GET', '/api/rate-limit/policy', async () => ({
+  ok: true,
+  windowMs: rateWindowMs,
+  maxBuckets: rateMaxKeys,
+  activeBuckets: rateBuckets.size,
+  policy: RATE_POLICY,
+  note: 'Counters are in-memory per server instance: a fleet of N instances allows up to N x these limits.',
+}), { public: true })
+
 const json = (body, status = 200) => Response.json(body, {
   status,
   headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' },
