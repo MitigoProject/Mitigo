@@ -36,6 +36,15 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Open-source readiness: MIT licence, contribution guide, code of conduct,
   issue/PR templates, Dependabot, and CI.
 
+### Removed
+
+- Public-hosting targets: `vercel.json`, `render.yaml`, `apphosting.yaml`,
+  `firebase.json`, `.firebaserc`, `firebase-app/`, `Dockerfile`,
+  `docker-compose.yml`, `.dockerignore`, `vite.config.docker.ts`, the
+  `docker-build`, `docker-publish`, `firebase-deploy`, `keep-uat-awake` and
+  `refresh-live` workflows, and the `go-live` and `qa:http` scripts. Mitigo is
+  now run locally against your own Supabase project; see `deployment.md`.
+
 ### Fixed
 
 - Webhook delivery no longer follows redirects blindly: each redirect hop

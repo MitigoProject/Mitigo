@@ -1,8 +1,8 @@
 # Full production manual
 
-Everything needed to run Mitigo as a real, public site: database, auth, keys,
-guest accounts, mail, domains, backups and monitoring. Work top to bottom once;
-after that the site keeps itself up to date on every push to `main`.
+Everything needed to run Mitigo as a real, multi-account workspace on your own
+machine: database, auth, keys, guest accounts, mail, backups and monitoring.
+Work top to bottom once; after that, run it with `npm run dev`.
 
 This is the **complete** path. If you only want the shortest route to a working
 URL, `docs/PRODUCTION.md` is the condensed version; `docs/GOLIVE.md` is the
@@ -14,9 +14,8 @@ checklist to tick off on the day you go live.
 
 | Piece | Runs on | Notes |
 | --- | --- | --- |
-| App + `/api/*` backend | Vercel (`mitigo` project) or Firebase App Hosting | SSR Node server; every push to `main` redeploys |
-| Database + auth + realtime | Supabase project `jskzfuypxjoxidxigdjq` | Postgres, Auth, Realtime |
-| Static Firebase SPA (optional) | Firebase Hosting `mitigo-1bba9` | `firebase-app/` demo build, Firestore |
+| App + `/api/*` backend | Your machine (`npm run dev`, port 5173) | SSR Node server |
+| Database + auth + realtime | Your own Supabase project | Postgres, Auth, Realtime, Storage |
 | Mail (optional) | SMTP or Resend | invites and digests; without it they stay in-app |
 
 Guest mode works with **no** account and **no** server: it is a local trial
@@ -27,19 +26,13 @@ no such cap.
 
 ## 1. The two things I need from you before I can finish the setup
 
-I can drive Supabase and Vercel through the connected apps, but two values are
-secrets only you can produce. **Do not paste them into chat** - put them where
-the platform reads them, or hand them to me only if you have no other way.
+Two values are secrets only you can produce. **Do not paste them into chat** -
+put them in `.env` (gitignored) on your machine.
 
-### 1a. Supabase access with the right project
+### 1a. Your Supabase project
 
-Right now the connected Supabase account can only see one unrelated project
-(`zqeaiazqrthfooyfnbtm`, in the Vercel-integration org). It cannot see the app's
-project `jskzfuypxjoxidxigdjq`.
-
-Fix: in Arena, reconnect the Supabase connector using the account/organisation
-that owns `jskzfuypxjoxidxigdjq`. Once I can reach it, everything in section 2
-and 3 becomes automated on my side.
+Create the project in your own Supabase account and copy its API values into
+`.env` (see section 4). Nothing in this repo points at a shared project.
 
 ### 1b. `SUPABASE_SERVICE_ROLE_KEY`
 
@@ -48,10 +41,9 @@ projects label it the **secret key** and show `sb_secret_…`; older ones label 
 `service_role` and show a JWT starting `eyJ`. Both work - the server reads
 `SUPABASE_SERVICE_ROLE_KEY` and falls back to `SUPABASE_SECRET_KEY`, and it
 sends the new opaque `sb_secret_` keys as the `apikey` header only (never as a
-bearer token). Set it as an environment variable in your hosting panel (Vercel
-Project → Settings → Environment Variables, or Firebase App Hosting secrets -
-see section 4). It must never be committed, pasted in a ticket or put in a
-client-side variable.
+bearer token). Put it in `.env` as `SUPABASE_SERVICE_ROLE_KEY` (see section
+4). It must never be committed, pasted in a ticket or put in a client-side
+variable.
 
 ### Optional keys (tell me which you want, and I will wire them)
 
@@ -99,7 +91,7 @@ Migrations in order:
 `0012` matters: without it the publishable (anon) key can reach the newer
 tables through PostgREST. Do not skip it.
 
-### 2.2 Verify the schema (I run these through the connector)
+### 2.2 Verify the schema
 
 - every table exists
 - every table has RLS enabled and `anon`/`authenticated` revoked
@@ -114,11 +106,10 @@ Dashboard → **Authentication**:
 
 1. **Providers → Email**: enable. (OTP code and magic link both use it.)
 2. **URL Configuration**:
-   - **Site URL**: your production URL (e.g. `https://mitigo.example.com`)
-   - **Redirect URLs**: add each of
-     - `https://yourdomain/**`
-     - your Vercel/Firebase preview URL(s), e.g. `https://mitigo-seven.vercel.app/**`
-     - `http://localhost:3000/**` for local development
+   - **Site URL**: `http://localhost:5173`
+   - **Redirect URLs**: add
+     - `http://localhost:5173/auth/callback`
+     - `http://localhost:5173/invite/*`
 3. **Email templates and the code flow**: magic links work out of the box. The
    6-digit code only arrives if the **Magic link or OTP** and **Confirm sign
    up** templates contain `{{ .Token }}`, and on the Free plan (projects
@@ -146,45 +137,29 @@ protection on (if your plan has it).
 
 ---
 
-## 4. Hosting and environment variables
+## 4. Environment variables
 
-Set these in the hosting panel's environment settings for **production** (and
-preview if you want branch previews to work - preview deploys need the same
-set):
+Set these in `.env` at the repo root (`cp .env.example .env`; `.env` is
+gitignored):
 
 | Variable | Secret? | Notes |
 | --- | --- | --- |
-| `SUPABASE_URL` | no | `https://jskzfuypxjoxidxigdjq.supabase.co` |
+| `SUPABASE_URL` | no | `https://<your-project-ref>.supabase.co` |
 | `SUPABASE_PUBLISHABLE_KEY` | no | `sb_publishable_…` |
 | `SUPABASE_SERVICE_ROLE_KEY` | **yes** | from Supabase dashboard; the server also accepts `SUPABASE_SECRET_KEY` (the newer `sb_secret_…` name) |
 | `MITIGO_ENCRYPTION_KEY` | **yes** | 64 hex chars, `openssl rand -hex 32` |
 | `VITE_SUPABASE_URL` | build-time | same URL |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | build-time | same publishable key |
-| `VITE_SUPABASE_PROJECT_ID` | build-time | `jskzfuypxjoxidxigdjq` |
+| `VITE_SUPABASE_PROJECT_ID` | build-time | your project ref |
 | `MITIGO_MAIL_FROM` etc. | yes/no | optional mail, section 5 |
 
 `VITE_*` values are baked into the browser bundle and are public by design;
 everything else must stay server-side.
 
-**Vercel:** Project → Settings → Environment Variables (mark the two secrets
-as *Sensitive*). The build uses `NITRO_PRESET=vercel npm run build` per
-`vercel.json`.
-
-**Firebase App Hosting:** secrets via
-`firebase apphosting:secrets:set NAME` and `apphosting.yaml` already lists the
-public variables. See `docs/PRODUCTION.md` steps 2-4.
-
-**Docker/Render/VPS:** `render.yaml` prompts for every variable; for a manual
-server copy `.env.example` to `.env` and fill it.
-
-**Current Vercel state (checked):** `mitigo` has the Supabase URL/keys and
-`VITE_*` set, but `SUPABASE_SERVICE_ROLE_KEY` is **missing** and
-`MITIGO_ENCRYPTION_KEY` is present with an **empty** value. That is why
-`/api/public/health` reports `misconfigured:true`. The `mitigo-d6v2` project
-has **no env vars at all** - give it the same set if previews should work.
-
-After changing env vars, **redeploy** (Vercel: Deployments → Redeploy; Firebase:
-create a rollout).
+Start or restart `npm run dev` after changing `.env`. A missing
+`SUPABASE_SERVICE_ROLE_KEY` or an empty `MITIGO_ENCRYPTION_KEY` makes
+`/api/public/health` report `misconfigured:true`; check that first whenever
+actions fail with 500.
 
 ---
 
@@ -193,7 +168,7 @@ create a rollout).
 Without mail configured, invites and digests are in-app only and never emailed.
 
 - **Resend:** set `MITIGO_RESEND_API_KEY` and `MITIGO_MAIL_FROM`
-  (e.g. `Mitigo <no-reply@yourdomain>`). Verify the sending domain in Resend
+  (e.g. `Mitigo <no-reply@example.com>`). Verify the sending domain in Resend
   (SPF/DKIM).
 - **SMTP:** set `MITIGO_SMTP_HOST`, `_PORT`, `_USER`, `_PASS`, `_SECURE`
   (`true` for 465, `false` for 587/STARTTLS) and `MITIGO_MAIL_FROM`.
@@ -207,22 +182,19 @@ Without mail configured, invites and digests are in-app only and never emailed.
 
 ---
 
-## 6. Go-live verification
+## 6. Verification
 
-Run these after the env vars are set and the deploy is live.
+Run these after the env vars are set and the dev server is up.
 
 ```bash
-npm test                                   # 40 files / 266 tests
-npm run qa:guest                           # 51 checks
-npm run qa:collab                           # 57 checks (two accounts)
-npm run qa:security                         # 15 checks (two accounts, confidentiality)
-npm run go-live -- https://yourdomain      # deployed checks (needs a reachable site)
-npm run qa:http -- https://yourdomain      # page + header sweep
+npm test                # 44 files / 290 tests
+npm run qa:guest        # 51 checks
+npm run qa:collab       # 57 checks (two accounts)
+npm run qa:security     # 15 checks (two accounts, confidentiality)
 ```
 
-`go-live` needs the site reachable from where you run it. If you run it in a
-sandbox with no outbound network it will fail at the first `fetch` - run it from
-your machine or CI.
+The QA scripts talk to `npm run dev` on port 5173. There is no deployed-check
+script any more; the hosting targets it verified were removed.
 
 Manual two-account check (the confidentiality one):
 
@@ -263,9 +235,8 @@ Then the guest check:
 - **Encryption key:** back up `MITIGO_ENCRYPTION_KEY` offline. Values encrypted
   with it cannot be decrypted without it. Rotation: keep the old key running,
   re-save each asset credential and backup destination, then swap the key.
-- **Repo:** every deploy is a commit on `main`; roll back by redeploying an
-  earlier commit/deployment (Vercel: Deployments → Promote; Firebase: roll
-  back a rollout).
+- **Repo:** roll back with `git checkout` to an earlier commit and restart
+  `npm run dev`.
 
 ---
 
@@ -273,17 +244,16 @@ Then the guest check:
 
 - **Health:** `GET /api/public/health` is the health endpoint. It reports each
   service plus `misconfigured`/`missing` when a required env var is absent.
-- **Uptime:** the repo's `keep-uat-awake` and `refresh-live` workflows keep the
-  UAT and live deployments fresh; point an external monitor at
-  `/api/public/health` if you want an alarm.
+- **Uptime:** the scheduled keep-awake and refresh workflows were removed with
+  the public-hosting targets; the local server needs no keep-alive. Check
+  `/api/public/health` whenever something looks wrong.
 - **Rate limits** (per IP / per account, from `RATE_POLICY`): gate 600, pubx
   60, pub 300, invite 10, join 30, write 120, state 120, cve 120, health 30,
   test 20 per minute. They protect CPU and the Supabase bill; the Explore page
   shows the table and a bounded burst test.
-- **Cost:** Supabase free tier + Vercel Hobby (non-commercial) is free to start.
-  App Hosting needs Blaze (cents/month for a small backend - set a budget alert).
-- **Logs:** Vercel → Deployments → Functions logs; Firebase → App Hosting logs;
-  the server logs a clear warning at boot when a required env var is missing.
+- **Cost:** Supabase free tier is $0; the local server runs on your machine.
+- **Logs:** the terminal running `npm run dev`; the server logs a clear warning
+  at boot when a required env var is missing.
 
 ---
 
@@ -291,16 +261,13 @@ Then the guest check:
 
 Nothing here needs re-doing, but know it is enforced so you can trust it:
 
-- 14 test files cover authorization, sessions, robots/headers and config, plus
-  the 111-route endpoint sweep (anonymous, stranger, confidentiality marker, no
-  500s) and the role matrix (8 roles × 14 gated actions).
+- 44 test files cover authorization, sessions, robots/headers and config, plus
+  the 114-route endpoint sweep (anonymous, stranger, confidentiality marker, no
+  500s) and the role matrix (10 roles × 16 permissions).
 - Migration `0012` closes the anon-key access to newer tables.
-- `firebase-app/firestore.rules`: profiles are owner-only; member lookup by
-  email goes through `emailDirectory` with `list: false`.
 - Security headers (CSP, HSTS, X-Frame-Options, COOP, Referrer-Policy,
-  Permissions-Policy) are set by the runtime server, both Nitro builds,
-  `firebase.json` and the docker `nginx.conf`; a test keeps the CSP identical
-  across all of them.
+  Permissions-Policy) are set by the runtime server and mirrored in
+  `vite.config.ts`; a test keeps both in step.
 - `npm audit` is clean; Dependabot alerts were closed with `overrides`.
 - Every GitHub workflow declares a least-privilege `permissions:` block.
 
@@ -308,27 +275,26 @@ Nothing here needs re-doing, but know it is enforced so you can trust it:
 
 ## 11. Checklist you can tick off
 
-- [ ] Supabase connector reconnected to the account that owns `jskzfuypxjoxidxigdjq`
+- [ ] Your own Supabase project created and its values in `.env`
 - [ ] `supabase/schema.sql` applied (27 tables, 35 indexes, RLS on)
 - [ ] `0012_rls_lockdown.sql` applied (or the schema already includes it)
 - [ ] Auth: email enabled, Site URL + redirect URLs set, rotation on
-- [ ] `SUPABASE_SERVICE_ROLE_KEY` set on the hosting project (not committed)
+- [ ] `SUPABASE_SERVICE_ROLE_KEY` set in `.env` (not committed)
 - [ ] `MITIGO_ENCRYPTION_KEY` set (64 hex chars) and backed up offline
-- [ ] `VITE_*` vars set on production and preview
-- [ ] redeployed after the env change
+- [ ] `VITE_*` vars set in `.env`
+- [ ] dev server restarted after the env change
 - [ ] `/api/public/health` returns `status: operational` and no `misconfigured`
 - [ ] mail configured (if wanted) + Supabase custom SMTP
-- [ ] `npm run go-live -- https://yourdomain` passes
+- [ ] `npm test` and `npm run qa` pass
 - [ ] two-account manual check passes (section 6)
 - [ ] guest limits behave (3 projects / 20 reports)
 
 ---
 
-## 12. When you are available
+## 12. Order of work
 
-Give me the Supabase reconnect (section 1a) and tell me the mail/passkey choice
-(section 1b). From there I will run section 2 and 3 through the connectors,
-set/verify the env vars on Vercel, confirm `/api/public/health` is clean, and
-run the verification pass. No keys in chat: put `SUPABASE_SERVICE_ROLE_KEY` in
-the hosting panel's environment settings yourself (or the connector, once it
-can see the project).
+1. Create your Supabase project and apply `supabase/schema.sql` (section 2).
+2. Configure Auth (section 3).
+3. Fill `.env` (section 4) and start `npm run dev`.
+4. Confirm `/api/public/health` reports no `misconfigured`, then run the
+   verification pass (section 6).

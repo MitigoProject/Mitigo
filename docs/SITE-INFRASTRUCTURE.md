@@ -1,15 +1,20 @@
 # Mitigo: full infrastructure, configuration and limits reference
 
 **Purpose.** This is a single, self-contained brief you can hand to another engineer
-or another AI agent. It describes everything about the deployed Mitigo site: what
-runs where, every environment variable, how auth works request by request, the
-whole API surface, the database structure, the complete limit model (users,
-sign-ups, storage, guests, rate limits), and how to verify the deployment.
+or another AI agent. It describes everything about the Mitigo site as it runs
+now: what runs where, every environment variable, how auth works request by
+request, the whole API surface, the database structure, the complete limit model
+(users, sign-ups, storage, guests, rate limits), and how to verify a local
+install.
 
 **State of the world it describes:** repository `alham-rizvi/Mitigo`, branch
-`main` after PR #69 (commit `c28d654`, 2026-12-31). Live production URL
-`https://mitigo-seven.vercel.app`. Supabase project `jskzfuypxjoxidxigdjq`
-(EU-West Ireland, region `eu-west-1`, Free plan, created 2026-09-25).
+`main`. The site is **run locally** against your own Supabase project. The public
+hosting targets (Vercel, Render, Firebase Hosting, Docker) were removed from the
+repo, so there is no `vercel.json`, `render.yaml`, `firebase.json`,
+`firebase-app/`, `Dockerfile` or `docker-compose.yml` any more. The Supabase
+project named below (`jskzfuypxjoxidxigdjq`, EU-West Ireland, region `eu-west-1`,
+Free plan, created 2026-09-25) is the original maintainer's project; you should
+use your own.
 
 ---
 
@@ -36,7 +41,7 @@ Browser (React, TanStack Start SSR + hydrated SPA)
    |
    |-- relative fetch() to /api/*  ------> Nitro server handler (src/mitigo/api.server.js)
    |                                           |  single catch-all route: src/routes/api/$.ts
-   |                                           |  runs on Vercel Functions (Node), Hobby plan
+   |                                           |  runs as a local Node server (npm run dev)
    |                                           |
    |                                           +--> Supabase Postgres (service-role key, bypasses RLS)
    |                                           +--> Supabase Auth (getUser for bearer tokens)
@@ -50,15 +55,13 @@ Browser (React, TanStack Start SSR + hydrated SPA)
 
 | Piece | Where it runs | Notes |
 | --- | --- | --- |
-| App + `/api/*` | Vercel project `mitigo` (team `team_zB5AKwq9jFpWE60pMaUnOyFu`), `vercel.json` sets `framework: null`, build `NITRO_PRESET=vercel npm run build`, output `.vercel/output` | Every push to `main` redeploys |
-| Database, Auth, Realtime, Storage | Supabase project `jskzfuypxjoxidxigdjq` | Free plan |
-| Static Firebase SPA | Firebase Hosting site `mitigo-1bba9` (`firebase-app/`, own package.json + Firestore rules) | Optional parallel build, not used by the main site |
-| UAT | Render `mitigo-uat` (`render.yaml`, Dockerfile, free plan) | Spins down after inactivity |
+| App + `/api/*` | Your machine: `npm run dev` on port 5173 | Single Nitro server handler, SSR plus `/api/*` |
+| Database, Auth, Realtime, Storage | Your own Supabase project | Free plan is enough |
+| Guest workspace | The visitor's browser localStorage | Never touches the server |
 
-Node 22 is pinned (`.nvmrc`, Dockerfile base image `node:22-alpine`). The Docker
-build uses `vite.config.docker.ts` (Nitro `node-server` preset); the Vercel build
-uses the default `vite.config.ts` (Nitro cloudflare-module preset, deployed as a
-Vercel function).
+Node 22 is pinned (`.nvmrc`). `vite.config.ts` is the only build config; the
+default Nitro preset is `cloudflare-module` and `NITRO_PRESET` can still override
+it if you ever need another target, but nothing in the repo assumes one.
 
 ---
 
@@ -201,9 +204,11 @@ admin sign-out with scope `global`).
 
 ### 4.4 Supabase Auth configuration that must hold
 
-- **Site URL** and **Redirect URLs**: the production URL plus Vercel preview
-  URLs plus `http://localhost:3000/**`. OAuth redirect URI for every provider is
-  always `https://jskzfuypxjoxidxigdjq.supabase.co/auth/v1/callback`.
+- **Site URL** and **Redirect URLs**: your local address
+  (`http://localhost:5173`, or whatever port `npm run dev` prints) plus
+  `http://localhost:5173/auth/callback` and `http://localhost:5173/invite/*`.
+  OAuth redirect URI for every provider is always
+  `https://<your-project-ref>.supabase.co/auth/v1/callback`.
 - **Email provider** on. **Anonymous sign-ins** off (guest mode is local only
   and never creates Supabase anonymous users).
 - **Templates**: the 6-digit code needs `{{ .Token }}` in both the "Magic link or
@@ -372,15 +377,15 @@ Supabase plan (50k MAU on Free) and the per-minute rate limits above.
 | Per-project storage quota | off (`0`) | Rule `storageQuotaMb`; 0 = no total cap; cap 10,240 MB. Enforced at ticket issue, at upload register and on inline uploads; the error names the MB left |
 | Guest per-project storage | **25 MB** | `GUEST_LIMITS.maxStoragePerProjectMb`; overridable per project by a rule, but guests are also bounded by browser storage (~5 MB) |
 | Inline upload path | up to 2 MB of raw file (≈2.7 MB base64) per request | The API rejects bodies over 4,000,000 characters with 413 |
-| Direct upload path | 2 MB to 25 MB | Browser PUTs to Supabase Storage with a signed ticket, so Vercel's 4.5 MB request-body limit does not apply |
+| Direct upload path | 2 MB to 25 MB | Browser PUTs to Supabase Storage with a signed ticket, so the 4,000,000-character API body cap does not apply |
 | Backup payload files | 20 MB total per backup | Separate from project quotas |
 | Avatar | 300 KB | |
 | Database blob cost | Legacy inline rows store base64, which is ~4/3 the file size | New rows keep only metadata in Postgres |
 
-Vercel Functions accept request bodies up to **4.5 MB** by default (20 MiB in
-public beta, requiring fluid compute + Performance 4 GB memory + a project env
-flag). That is the reason for the two-tier upload design; do not assume a larger
-body reaches the handler.
+Serverless platforms usually cap request bodies (Vercel Functions allow 4.5 MB,
+for example). That possibility, plus the API's own 4,000,000-character JSON body
+cap, is the reason for the two-tier upload design: keep the inline path small and
+send anything larger straight to Supabase Storage through a signed ticket.
 
 ### 7.3 Guest mode limits
 
@@ -452,8 +457,8 @@ The rules PATCH endpoint clamps every numeric field: `maxFileSizeMb` 0..25,
   including redirect hops and cloud metadata addresses.
 - **Audit hash chain**: each row carries `prev_hash` and `hash`.
 - **Rate limits** described above, deliberately in-memory per instance.
-- **Headers** (set in `src/server.ts` and mirrored in `firebase.json` and
-  `firebase-app/nginx.conf`): `X-Content-Type-Options: nosniff`,
+- **Headers** (set in `src/server.ts` and mirrored in `vite.config.ts` as build
+  route rules): `X-Content-Type-Options: nosniff`,
   `Referrer-Policy: strict-origin-when-cross-origin`,
   `X-Frame-Options: SAMEORIGIN`, `Cross-Origin-Opener-Policy:
   same-origin-allow-popups`, `Strict-Transport-Security: max-age=31536000;
@@ -467,21 +472,20 @@ The rules PATCH endpoint clamps every numeric field: `maxFileSizeMb` 0..25,
   allowlist.
 - **Cache policy**: hashed `/assets/*` immutable for a year; HTML
   `no-cache`; API responses `private, no-store`.
-- **Secrets** live only in the hosting panel as Sensitive variables.
+- **Secrets** live only in your local `.env`, which is gitignored.
 
 ---
 
 ## 10. Verification and tests
 
-45 test files, 313 tests (`npm test`). The in-app guide has 165 topics
-(`/docs`). QA scripts:
+44 test files, 290 tests (`npm test`). The in-app guide has 165 topics
+(`/docs`). QA scripts run against a local dev server:
 
 ```bash
 npm run qa:guest      # 51 checks, full guest lifecycle
 npm run qa:collab     # 57 checks, two accounts collaborating
 npm run qa:security   # 15 checks, cross-account confidentiality
-npm run go-live -- https://yourdomain   # deployed checks (needs network)
-npm run qa:http -- https://yourdomain   # page + header sweep
+npm run qa            # all three in order
 ```
 
 The QA scripts lift the per-browser guest cap in-process (they create more than
@@ -496,24 +500,23 @@ upload endpoints (`src/test/file-storage.test.ts`), the Storage card
 
 ---
 
-## 11. Deployment checklist (reproducing this site)
+## 11. Local setup checklist (reproducing this site)
 
 1. **Supabase**: new project -> SQL Editor -> paste `supabase/schema.sql` ->
    Run. It creates 27 tables, 35 indexes, triggers, RLS policies and the private
    `attachments` bucket.
-2. **Supabase Auth**: Site URL + Redirect URLs (`https://yourdomain/**`, preview
-   URLs, `http://localhost:3000/**`); email provider on; anonymous sign-ins off;
-   optional OAuth providers with redirect URI
-   `https://<ref>.supabase.co/auth/v1/callback`; custom SMTP so OTP mail works
-   (built-in mailer is capped at 2 emails/hour).
-3. **Env**: set the table in section 3 on the host; mark
-   `SUPABASE_SERVICE_ROLE_KEY` and `MITIGO_ENCRYPTION_KEY` sensitive; redeploy.
-4. **Build/deploy**: Vercel uses `vercel.json`; Docker uses `Dockerfile` +
-   `vite.config.docker.ts`; Render uses `render.yaml`. Health check path:
+2. **Supabase Auth**: Site URL `http://localhost:5173`; Redirect URLs
+   `http://localhost:5173/auth/callback` and `http://localhost:5173/invite/*`;
+   email provider on; anonymous sign-ins off; optional OAuth providers with
+   redirect URI `https://<ref>.supabase.co/auth/v1/callback`; custom SMTP so OTP
+   mail works (built-in mailer is capped at 2 emails/hour).
+3. **Env**: `cp .env.example .env` and fill the table in section 3. Never commit
+   `.env`.
+4. **Run**: `npm install && npm run dev`. Health check path:
    `/api/public/health`.
 5. **Verify**: `/api/auth/providers` returns the expected enabled set;
-   `/api/public/health` reports no `misconfigured`; the two-account
-   confidentiality check in section 10 passes.
+   `/api/public/health` reports no `misconfigured`; `npm test` is green; the
+   two-account confidentiality check in section 10 passes.
 
 ---
 
@@ -523,10 +526,10 @@ upload endpoints (`src/test/file-storage.test.ts`), the Storage card
    regenerated `supabase/schema.sql`) in the Supabase SQL editor. Until then the
    `attachments` bucket does not exist and uploads over ~2 MB cannot pass the
    API request ceiling; inline uploads up to 2 MB still work.
-2. **Vercel env**: confirm `SUPABASE_SERVICE_ROLE_KEY` and
-   `MITIGO_ENCRYPTION_KEY` are set to real values in production (an empty
-   `MITIGO_ENCRYPTION_KEY` was observed earlier and blocks encrypted fields and
-   marks health as misconfigured).
+2. **Local env**: confirm `SUPABASE_SERVICE_ROLE_KEY` and
+   `MITIGO_ENCRYPTION_KEY` are set to real values in `.env` (an empty
+   `MITIGO_ENCRYPTION_KEY` blocks encrypted fields and marks health as
+   misconfigured).
 3. **Supabase mailer**: without custom SMTP only 2 auth emails/hour are sent
    project-wide. Domain + SMTP (Resend is the cheapest built-in path) is needed
    for real sign-up volume, and unlocks the 6-digit code flow by allowing the

@@ -4,27 +4,24 @@ Last updated: 2026-12-30 (encryption v2; watchers; key last-used; bulk triage; w
 
 ## What this repo contains
 
-A TanStack Start (SSR React) application for security finding management, plus a standalone Firebase SPA build:
+A TanStack Start (SSR React) application for security finding management. It is
+run locally against your own Supabase project; there are no public-hosting
+targets in the repo.
 
-- `src/` — the main app (Supabase-backed, server API in `src/mitigo/api.server.js`)
-- `firebase-app/` — a standalone Vite + React + Firebase SPA with the same core workflow and Firestore Security Rules (Spark-friendly, no Cloud Functions)
+- `src/` - the app (Supabase-backed, server API in `src/mitigo/api.server.js`)
 
 ## Root files
 
 | File | Purpose |
 |---|---|
-| `package.json`, `package-lock.json` | main app dependencies and scripts (`dev`, `build`, `build:docker`, `test`, `lint`) |
+| `package.json`, `package-lock.json` | app dependencies and scripts (`dev`, `build`, `test`, `lint`, `qa`) |
 | `vite.config.ts` | Vite + TanStack Start + Nitro (cloudflare-module preset; plain plugins, no preset package) |
-| `vite.config.docker.ts` | same, Nitro `node-server` preset for Docker |
-| `Dockerfile`, `.dockerignore` | main app container (Node 22), served at `PORT` (3000) |
-| `docker-compose.yml` | both apps: main on `:8080`, firebase-app on `:8081` |
-| `firebase.json`, `.firebaserc` | Firebase Hosting (site `mitigo-1bba9`, serves `firebase-app/dist`) + Firestore rules + emulators |
 | `.nvmrc`, `Makefile` | Node 22 pin and one-command task targets |
 | `.env.example` | documented copy-me template; real `.env` is gitignored |
 | `SECURITY.md` | responsible-disclosure policy (incl. out-of-scope list) + secure deployment checklist |
-| `deployment.md` | platform deploy guides (Docker, Firebase, Supabase/Cloudflare) |
+| `deployment.md` | local setup guide (Supabase project, env vars, running the app) |
 | `todo.md` | operator to-do list: domain purchase, DNS, dashboard configuration, go-live checks, future-feature roadmap |
-| `docs/GUIDE.md` | chronological change log paired with the in-app 151-topic guide |
+| `docs/GUIDE.md` | chronological change log paired with the in-app guide |
 | `docs/QA-COVERAGE.md` | maps every QA area (routes, roles, sessions, buttons, config, confidentiality) to the test/script that proves it |
 | `docs/FULL-PRODUCTION.md` | full production manual: database, auth, keys, mail, hosting, guest limits, backups, monitoring |
 | `scripts/obfuscate.mjs` | optional post-build obfuscator (not run by default; kept as opt-in tooling) |
@@ -39,7 +36,7 @@ A TanStack Start (SSR React) application for security finding management, plus a
 | `api.js` | browser-side API client (`api.get/post/patch/del`, file download) |
 | `ui.jsx`, `ui2.jsx`, `advanced.jsx` | design-system primitives, cards, modals, charts |
 | `pages/*.jsx` | route pages: landing (`Auth.jsx`), dashboard, work/reports (with findings import), project admin, people, settings, templates, audit, notifications, docs viewer, exports, API center, tracker, terms/privacy, public status (`Status.jsx` at `/status`) |
-| `docs-content-a..e.js` | the 151-topic in-app guide data rendered to `/docs` |
+| `docs-content-a..f.js` | the 165-topic in-app guide data rendered to `/docs` |
 | `access.js`, `permissions.jsx`, `roles.js`, `lifecycle.js`, `workflow.jsx`, `details.js`, `files.js`, `rules.jsx`, `markdown.js`, `cvss.js`, `connectors.js`, `structured.jsx`, `importers.js`, `webhook-format.js`, `reactions.js` | shared pure logic, permissions, Markdown/CVSS/CVE helpers, SARIF/CSV importers, webhook payload formats (Slack/Teams/Discord/generic), comment reactions |
 | `netguard.js` | SSRF validation for webhook/backup outbound URLs |
 | `crypto.server.js` | server-only field encryption: scrypt-derived AES-256-GCM v2 ciphertexts + legacy decrypt, key-strength checks |
@@ -62,19 +59,9 @@ Single Nitro server handler behind `/api/*` (registered in `src/routes/api/$.ts`
 
 TanStack file routes: `_app.*` in-app pages, `landing.tsx`, `login.tsx`, `auth.callback.tsx`, `onboarding.tsx`, `docs.tsx`, `terms.tsx`, `privacy.tsx`, `api/$.ts` catch-all.
 
-## Firebase build (`firebase-app/`)
-
-Standalone Vite SPA (own `package.json`, deps: react, react-dom, firebase):
-
-- `src/firebase.js` — config read only from `VITE_FIREBASE_*` env vars (no committed defaults), emulator wiring
-- `src/Login.jsx` — Google + email/password sign-in; `src/App.jsx` — auth gate + `users/{uid}` provisioning; `src/Dashboard.jsx`, `src/ProjectView.jsx`, `src/ReportDetail.jsx`, `src/ui.jsx` — project/report/comment UI with transactional `MTG-####` ref allocation
-- `firestore.rules` — membership-gated rules matching the SPA data model
-- `Dockerfile` + `nginx.conf` — container build served by nginx
-- Deploy: see `deployment.md` § Firebase
-
 ## Data model
 
-Supabase Postgres schema in `drizzle/schema.ts` + `supabase/migrations` (profiles, projects, project_members, custom_roles, invites, assets, reports, comments, files, rules, audit_log, notifications, api_keys, webhooks, backup_destinations, report_status_history, prefs). Firebase build mirrors the core model in Firestore (`projects`, `reports`, `reports/{id}/comments`, `users`).
+Supabase Postgres schema in `drizzle/schema.ts` + `supabase/migrations` (profiles, projects, project_members, custom_roles, invites, assets, reports, comments, files, rules, audit_log, notifications, api_keys, webhooks, backup_destinations, report_status_history, prefs). 
 
 ## Tests
 
@@ -82,10 +69,12 @@ Vitest suite in `src/test/` (91 tests): markdown, cvss, access, netguard, docs c
 
 Migrations in `drizzle/migrations/`: 0002 webhook format, 0003 report watchers, 0004 api-key last-used, 0005 comment reactions, 0006 webhook signing secret (apply in order on existing databases).
 
-## Deployment
+## Running locally
 
 See `deployment.md` and `SECURITY.md` (checklist). Short version:
 
-1. Docker: `cp .env.example .env` → fill Supabase values → `docker compose up -d --build` (main `:8080`, firebase `:8081`)
-2. Firebase (firebase-app only): `cd firebase-app && npm install && npm run build && cd .. && firebase login && firebase deploy --only hosting,firestore:rules` (live at https://mitigo-1bba9.web.app)
-3. Supabase/Cloudflare (default `npm run build`): Cloudflare Worker
+1. `cp .env.example .env`, fill your own Supabase values (`VITE_SUPABASE_*`,
+   `SUPABASE_*`, `SUPABASE_SERVICE_ROLE_KEY`, `MITIGO_ENCRYPTION_KEY`).
+2. Apply `supabase/schema.sql` (or the migrations in `drizzle/migrations/`) in
+   the Supabase SQL editor.
+3. `npm install && npm run dev` → http://localhost:5173

@@ -10,7 +10,7 @@ const ROOT = process.cwd();
 describe("production build ships readable, working client JS", () => {
   it("build scripts do not invoke the obfuscator", async () => {
     const pkg = JSON.parse(await readFile(resolve(ROOT, "package.json"), "utf8"));
-    for (const script of ["build", "build:dev", "build:docker", "preview"]) {
+    for (const script of ["build", "build:dev", "preview"]) {
       expect(pkg.scripts[script] || "").not.toContain("obfuscate");
     }
   })

@@ -1,10 +1,9 @@
 # Go-live verification runbook
 
-This is the operator-side companion to `todo.md` section 7. It takes a
-fresh Mitigo deployment from "containers running" to "verified in
-production", in order. Automated checks live in
-`scripts/go-live-check.mjs`; everything that needs a human, a browser or
-a real account is listed here as manual steps.
+This is the operator-side companion to `todo.md` section 4. It takes a
+fresh Mitigo install from "running locally" to "verified end to end", in
+order. Everything that needs a human, a browser or a real account is listed
+here as manual steps.
 
 ## Pre-flight (before the checklist)
 
@@ -32,55 +31,37 @@ a real account is listed here as manual steps.
      and digests stay in-app only and are never emailed.
    - **Passkeys** (`MITIGO_PASSKEYS=true`): enable WebAuthn in Supabase Auth
      first (Dashboard → Authentication → Sign In / Providers).
-   Restart the service after any env change (`docker compose restart`,
-   or redeploy your platform).
+   Restart the dev server after any env change.
 3. **Supabase Auth** (Dashboard → Authentication):
-   - Site URL = your domain; redirect URLs include
-     `https://YOUR_DOMAIN/**` (or the specific callback paths in
-     `deployment.md`).
-   - Email provider on, with custom SMTP configured (your domain, SPF +
-     DKIM + DMARC) so OTP mail does not land in spam.
-   - Google (and Microsoft, if wanted) providers enabled with your own
-     OAuth client credentials.
-4. **Firebase build** (if you run it): Google + Email/Password enabled,
-   Firestore rules deployed (`firebase deploy --only hosting,firestore:rules`),
-   custom domain DNS set to DNS-only (Cloudflare proxy off).
+   - Site URL = `http://localhost:5173`; redirect URLs include
+     `http://localhost:5173/auth/callback` and `http://localhost:5173/invite/*`.
+   - Email provider on, with custom SMTP configured so OTP mail does not land
+     in spam.
+   - Google (and Microsoft, if wanted) providers enabled with your own OAuth
+     client credentials.
 
 ## Automated checks (run this first)
 
 ```bash
-# Public checks only (TLS, pages, headers, public API):
-npm run go-live -- https://yourdomain
-
-# Full pass with an API key (create one in Settings -> API keys first):
-npm run go-live -- https://yourdomain \
-  --key mtg_xxx --project <project-id> --create-draft
-
-# With a signed-in session token (Supabase access token from your
-# browser session) plus a webhook test:
-npm run go-live -- https://yourdomain \
-  --token <access-token> --webhook-id <webhook-id>
+npm test            # Vitest suite
+npm run build       # production build must succeed
+npm run qa          # guest, collab and security QA scripts (dev server running)
 ```
 
-Exit code 0 means every non-skipped check passed. The script verifies:
-HTTPS reachability, no mixed content, all public pages and static files
-(robots.txt, sitemap.xml, manifest, security.txt), security headers,
-`/api/public/health`, `/api/openapi.json`, unauthenticated `/api/state`
-rejection, API-key rejection on account endpoints (403), optional draft
-creation with a key, and optional webhook/backup test actions.
+`npm run qa` expects `npm run dev` on port 5173. There is no deployed-check
+script any more; the hosting targets it verified were removed.
 
-Then work through the manual boxes below (they mirror `todo.md` §7).
+Then work through the manual boxes below (they mirror `todo.md` section 4).
 Tick each box in `todo.md` as you complete it.
 
-## Manual checklist (todo.md section 7, in order)
+## Manual checklist (todo.md section 4, in order)
 
-1. **Domain + padlock**: open `https://yourdomain` in a private window.
-   Padlock valid, no console mixed-content warnings. (Script covers the
-   automated half.)
+1. **Boot**: open `http://localhost:5173` in a private window. The app loads
+   with no console errors and no mixed-content warnings.
 2. **Email OTP sign-in**: create an account with email + OTP. Open the
    inbox *and* the spam folder once; confirm the mail came from your
-   domain with your name in the From header. If it lands in spam, fix
-   SPF/DKIM/DMARC before proceeding (see `todo.md` §3).
+   configured sender. If it lands in spam, fix before proceeding (see
+   `todo.md` section 1).
 3. **Google / Microsoft sign-in**: sign in with Google (and Microsoft if
    configured). You should land on onboarding, not a redirect loop.
 4. **Project + invite end-to-end**: create a project, invite a real
@@ -88,9 +69,9 @@ Tick each box in `todo.md` as you complete it.
    they see the project.
 5. **First finding**: file a test finding, run the CVSS calculator and a
    CVE lookup, add a comment and attach a file. Download the file back.
-6. **API key**: create a key in Settings, then run the script's key
-   checks (above). `/api/state` must reject the key (403); project
-   endpoints must work. Delete the throwaway draft afterwards.
+6. **API key**: create a key in Settings and call the API with curl.
+   `/api/state` must reject the key (403); project endpoints must work.
+   Delete the throwaway key afterwards.
 7. **Backup destination**: add one destination (VPS HTTPS endpoint, S3
    bucket or WebDAV), press Run, and confirm the JSON payload actually
    lands in your storage and is readable.
@@ -100,23 +81,18 @@ Tick each box in `todo.md` as you complete it.
 9. **Profile privacy**: Profile page shows your User ID masked
    (`••••••••1234`) and only reveals it on View (shipped PR #13 - verify
    once on the live instance).
-10. **Firebase build**: on its domain, sign in with Google and with
-    email, create a project, file a report and comment - everything
-    should be live via Firestore with no console errors.
-11. **Mobile pass**: DevTools device toolbar at 360px and 390px on the
+10. **Mobile pass**: DevTools device toolbar at 360px and 390px on the
     main app: navigation wraps cleanly, search is visible/reachable,
     no horizontal scrolling on dashboard and report pages.
 
 ## If something fails
 
-- **502/503 from `/api/*`**: check server logs first (`docker compose
-  logs -f mitigo`); missing Supabase env vars print a loud boot warning.
+- **502/503 from `/api/*`**: check the dev server terminal first; missing
+  Supabase env vars print a loud boot warning.
 - **401 loops after sign-in**: Site URL / redirect URLs in Supabase Auth
-  do not match the served domain exactly (scheme included).
+  do not match the address you opened exactly (scheme, host and port).
 - **OTP mail missing**: custom SMTP not set or SPF/DKIM failing; check
   the provider's delivery logs before re-sending codes.
-- **Rollback**: redeploy the previous image tag (GHCR publishes
-  `vX.Y.Z`, `vX.Y`, `latest` and `sha` tags - see
-  `.github/workflows/docker-publish.yml`) or trigger your platform's
-  previous deployment. Migrations are additive; rolling code back does
-  not require a database rollback.
+- **Rollback**: `git checkout` the previous commit and restart
+  `npm run dev`. Migrations are additive; rolling code back does not require
+  a database rollback.

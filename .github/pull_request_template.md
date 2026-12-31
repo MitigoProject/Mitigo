@@ -4,7 +4,7 @@
 
 - [ ] `npm test` passes
 - [ ] `npm run build` passes
-- [ ] `npm run build:docker` passes (when server code changed)
+- [ ] `npm run build` passes (when server code changed)
 
 ## Operator actions
 

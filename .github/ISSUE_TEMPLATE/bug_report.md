@@ -14,7 +14,7 @@ What happened, and what you expected instead.
 
 **Environment**
 - Mitigo version / commit:
-- Deployment: Docker / Supabase hosted / Firebase app / guest mode
+- Setup: local Supabase project / guest mode
 - Browser:
 
 **Screenshots or logs**

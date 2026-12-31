@@ -50,32 +50,16 @@ describe("response security headers", () => {
   });
 });
 
-// The static hosts (Firebase Hosting, the docker/node presets) serve the built
-// SPA without running the runtime header code, so they declare the same policy
-// themselves. Pin those too, or a regeneration can silently drop it.
-describe("static-host header configs", () => {
-  it("firebase.json declares a Content-Security-Policy on every response", async () => {
-    const cfg = JSON.parse(await readFile(resolve(ROOT, "firebase.json"), "utf8"));
-    const all = cfg.hosting.headers.flatMap((h: any) => h.headers || []);
-    const csp = all.find((h: any) => h.key.toLowerCase() === "content-security-policy");
-    expect(csp).toBeTruthy();
-    expect(csp.value).toContain("default-src 'self'");
-    expect(csp.value).toContain("object-src 'none'");
-    expect(csp.value).toContain("frame-ancestors 'self'");
-    expect(csp.value).not.toContain("'unsafe-eval'");
-    for (const key of ["X-Frame-Options", "X-Content-Type-Options", "Strict-Transport-Security"]) {
-      expect(all.some((h: any) => h.key.toLowerCase() === key.toLowerCase())).toBe(true);
-    }
-  });
-
-  it("both vite build configs declare the same policy", async () => {
-    for (const file of ["vite.config.ts", "vite.config.docker.ts"]) {
-      const src = await readFile(resolve(ROOT, file), "utf8");
-      expect(src, file).toContain("content-security-policy");
-      expect(src, file).toContain("default-src 'self'");
-      expect(src, file).toContain("object-src 'none'");
-      expect(src, file).toContain("frame-ancestors 'self'");
-      expect(src, file).not.toContain("'unsafe-eval'");
-    }
+// The build config declares the same policy as the runtime server so a build
+// that serves assets through the Nitro preset still gets it. Pin it, or a
+// regeneration can silently drop it.
+describe("build-time CSP header config", () => {
+  it("the vite build config declares the same policy", async () => {
+    const src = await readFile(resolve(ROOT, "vite.config.ts"), "utf8");
+    expect(src).toContain("content-security-policy");
+    expect(src).toContain("default-src 'self'");
+    expect(src).toContain("object-src 'none'");
+    expect(src).toContain("frame-ancestors 'self'");
+    expect(src).not.toContain("'unsafe-eval'");
   });
 });
