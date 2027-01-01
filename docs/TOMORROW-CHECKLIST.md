@@ -190,7 +190,7 @@ Do these in order. Each one is a single check, not a project.
 
 ## Database backup (pg_dump -> private Filebase bucket)
 
-- [ ] Create a private Filebase bucket (console.filebase.com -> Buckets -> Create Bucket, name `mitigo-db-backups-...`, no dots) and an access key pair (Access Keys -> Create Access Key)
+- [ ] Create a private Filebase bucket (console.filebase.com -> Buckets -> New bucket, name `mitigo-backup`, no dots; free plan allows one bucket) and copy the account's key pair (Access keys -> console.filebase.com/keys; Filebase issues one key pair per account, there is no Create button)
 - [ ] GitHub -> Settings -> Secrets and variables -> Actions: add `SUPABASE_DB_URL` (Supabase Connect -> **Session pooler**, port 5432, user `postgres.<ref>`), `FILEBASE_KEY_ID`, `FILEBASE_SECRET_KEY`, `FILEBASE_BUCKET`
 - [ ] Recommended: add `BACKUP_PASSPHRASE` (encrypts the dump with openssl AES-256-CBC + PBKDF2 before upload; keep it in a password manager, separately)
 - [ ] Optional: variable `DB_BACKUP_KEEP` (default 8), secrets `FILEBASE_PREFIX` (default `mitigo-db`) and `FILEBASE_ENDPOINT` (default `https://s3.filebase.io`)

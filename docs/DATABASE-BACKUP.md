@@ -21,15 +21,17 @@ tab is safe at any time.
 1. Sign up at <https://console.filebase.com> (free plan: 5 GB storage, 1
    bucket, free S3 egress, 100,000 Class A and 1,000,000 Class B operations
    per month - a nightly database dump uses a few dozen operations a month).
-2. **Buckets -> Create Bucket**. Name it something private and unique across
+2. **Buckets -> New bucket**. Name it something private and unique across
    all Filebase accounts, for example `mitigo-db-backups-yourname`. Access:
    **Private**. Bucket names are lowercase letters, numbers and dashes, no
-   dots.
-3. **Access Keys -> Create Access Key**. Create a new key pair and copy the
-   **access key id** and **secret access key** somewhere safe. Filebase allows
-   one key pair per account. Do not put these in `.env` or the app's Vercel
-   project: the backup runs from GitHub Actions, so they belong in GitHub
-   secrets below.
+   dots. The free plan allows one bucket.
+3. **Access keys**. Filebase issues **one key pair per account** and there is
+   no "Create key" button: open <https://console.filebase.com/keys> (or
+   **Access keys** in the left navigation) and copy the **access key id** and
+   **secret access key** that are already there. Treat the secret like a
+   password: it has full read-write access to every bucket on the account.
+   Do not put these in `.env` or the app's Vercel project: the backup runs
+   from GitHub Actions, so they belong in GitHub secrets below.
 
 Endpoint and region, for reference (the workflow uses these defaults, so you
 do not set them unless Filebase changes them):
