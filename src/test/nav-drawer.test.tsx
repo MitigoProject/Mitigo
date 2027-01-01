@@ -98,4 +98,51 @@ describe("left sections drawer", () => {
     fireEvent.click(document.querySelector(".nav-scrim"));
     expect(document.getElementById("sections-drawer").className).not.toContain("on");
   });
+
+  it("gives the drawer its own Find box that filters the section list", () => {
+    render(<Shell />);
+    fireEvent.click(screen.getByRole("button", { name: /Open sections menu/i }));
+    const drawer = document.getElementById("sections-drawer");
+    expect(drawer.querySelector(".drawer-find")).toBeTruthy();
+    const input = drawer.querySelector('input[aria-label="Find a section"]');
+    expect(input).toBeTruthy();
+    fireEvent.change(input, { target: { value: "audit" } });
+    const text = drawer.textContent || "";
+    expect(text).toContain("Audit log");
+    expect(text).not.toContain("Dashboard");
+    // The sidebar filter keeps its own separate query.
+    const sidebar = document.querySelector(".side-nav .side-find input");
+    expect(sidebar).toBeTruthy();
+  });
+
+  it("closes when the drawer is swiped left", () => {
+    render(<Shell />);
+    fireEvent.click(screen.getByRole("button", { name: /Open sections menu/i }));
+    const drawer = document.getElementById("sections-drawer")!;
+    expect(drawer.className).toContain("on");
+    fireEvent.touchStart(drawer, { touches: [{ clientX: 260, clientY: 200 }] });
+    fireEvent.touchEnd(drawer, { changedTouches: [{ clientX: 140, clientY: 210 }] });
+    expect(drawer.className).not.toContain("on");
+  });
+
+  it("does not close on a mostly vertical scroll inside the list", () => {
+    render(<Shell />);
+    fireEvent.click(screen.getByRole("button", { name: /Open sections menu/i }));
+    const drawer = document.getElementById("sections-drawer")!;
+    fireEvent.touchStart(drawer, { touches: [{ clientX: 260, clientY: 200 }] });
+    fireEvent.touchEnd(drawer, { changedTouches: [{ clientX: 250, clientY: 320 }] });
+    expect(drawer.className).toContain("on");
+  });
+
+  it("renders the section list from one shared component in both surfaces", () => {
+    render(<Shell />);
+    // Both the sidebar and the drawer expose the same Workspace/Team/Account groups.
+    const sideGroups = document.querySelectorAll(".side-nav .side-group").length;
+    expect(sideGroups).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("button", { name: /Open sections menu/i }));
+    const drawer = document.getElementById("sections-drawer");
+    for (const label of ["Workspace", "Team", "Account", "Reference"]) {
+      expect(drawer.textContent).toContain(label);
+    }
+  });
 });

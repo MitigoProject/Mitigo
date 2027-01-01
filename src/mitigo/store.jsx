@@ -818,7 +818,14 @@ export default function StoreProvider({ children }) {
           content = JSON.stringify(rows, null, 2);
           type = "application/json";
         } else {
-          const cell = (v) => `"${String(v ?? "").replaceAll('"', '""')}"`;
+          // Spreadsheet formula injection: a finding title or audit item that
+          // starts with = + - @ (or a tab/CR) is opened as a formula by Excel
+          // and Sheets. Prefix it with an apostrophe so it is exported as text,
+          // matching the CSV writers in export.js / compliance.js / Dash.jsx.
+          const cell = (v) => {
+            const s = String(v ?? "");
+            return `"${(/^[=+\-@\t\r]/.test(s) ? "'" : "") + s.replaceAll('"', '""')}"`;
+          };
           content =
             "\uFEFF" +
             [
