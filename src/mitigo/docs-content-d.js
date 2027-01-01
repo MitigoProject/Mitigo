@@ -444,7 +444,11 @@ Three ceilings come from the server environment, not from any project setting, s
 | \`MITIGO_STORAGE_OWNER_MB\` | 100 | One account, across all the projects it created |
 | \`MITIGO_STORAGE_TOTAL_MB\` | 900 | The whole deployment |
 
-With the Tigris driver on, the default total becomes 5120 MB (its 5 GB free tier). With the Backblaze B2 driver on it becomes 9000 MB. The other two defaults stay as they are, and zero or unreadable values fall back to the defaults.
+With the Tigris driver on, the default total becomes 5120 MB (its 5 GB free tier). With the Backblaze B2 driver on it becomes 9000 MB. With **both** configured (B2 primary, Tigris behind it) the deployment ceiling is the sum: 9000 MB + 5120 MB = 14.1 GB. The other two defaults stay as they are, and zero or unreadable values fall back to the defaults.
+
+## Two buckets: B2 first, Tigris as overflow
+
+Setting \`MITIGO_STORAGE_DRIVER=b2\` and also filling in the four \`TIGRIS_*\` settings gives the deployment two buckets. Uploads fill Backblaze B2 first; once B2 has used its 9000 MB allowance, new uploads spill into the Tigris bucket (another 5120 MB) instead of being refused. Each file records which bucket holds it, so downloads and deletes follow the file - nothing is moved between buckets, and the per-project and per-owner ceilings are unchanged. \`/api/public/health\` shows the stack as \`storage: { driver: "b2", stack: ["b2", "tigris"] }\`.
 
 ## Where attachment bytes live
 

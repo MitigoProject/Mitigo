@@ -51,6 +51,13 @@ import {
 } from "./abuse-caps.js";
 import { normalizePocLinks, pocLinkList, storageFullMessage } from "./poc-links.js";
 import { b2DeleteObject, b2HeadObject, b2Presign, storageDriver } from "./storage.server.js";
+import {
+  objectDriverReady,
+  pickUploadDriver,
+  stackBudgetMb,
+  stackTotalMb,
+  uploadDriverStack,
+} from "./storage-stack.js";
 import { tigrisDeleteObject, tigrisHeadObject, tigrisPresign } from "./tigris.server.js";
 
 class HttpError extends Error {
@@ -3158,7 +3165,13 @@ const storageProblem = async (projectId, extraBytes) => {
       `This project has ${quotaMb} MB of storage and ${(Math.max(0, quotaMb * 1024 * 1024 - usedProject) / 1048576).toFixed(1)} MB is left. Raise the storage quota in Project settings or delete old files.`,
     );
   }
+  // The deployment ceiling is the total across the whole stack: with B2 as the
+  // primary the live budget already is the B2 allowance once B2 is the primary,
+  // and the overflow bucket (Tigris) is usable inside that same ceiling, so no
+  // second ceiling appears out of nowhere. See storage-stack.js.
   const caps = storageCaps(process.env, storageDriver(process.env));
+  const stackTotal = stackTotalMb(process.env);
+  const capsTotalBytes = Math.round(stackTotal * 1024 * 1024);
   if (usedProject + extraBytes > caps.projectBytes) {
     return storageFullMessage(
       "Attachment storage is full for this project: it has used the space it was given. New uploads are blocked until a file is deleted; existing files stay downloadable.",
@@ -3176,12 +3189,25 @@ const storageProblem = async (projectId, extraBytes) => {
     }
   }
   const usedTotal = await deploymentStorageBytes();
-  if (usedTotal + extraBytes > caps.totalBytes) {
+  if (usedTotal + extraBytes > capsTotalBytes) {
     return storageFullMessage(
       "Attachment storage is full on this deployment: every project together has used the space it was given. New uploads are blocked until a file is deleted; existing files stay downloadable.",
     );
   }
   return "";
+};
+
+/**
+ * The driver a new upload of `extraBytes` should go to, given how much the
+ * deployment already holds. The primary fills first; the overflow bucket (a
+ * second configured object store) takes uploads once the primary's share of
+ * the total is used. See pickUploadDriver in storage-stack.js.
+ */
+const uploadDriverFor = async (extraBytes) => {
+  const stack = uploadDriverStack(process.env);
+  if (stack.length <= 1) return stack[0];
+  const usedTotal = await deploymentStorageBytes();
+  return pickUploadDriver(process.env, usedTotal, extraBytes);
 };
 
 /**
@@ -3265,15 +3291,24 @@ on("POST", "/api/reports/:ref/files", async ({ user, params, body: b }) => {
 // checked at mint time and again when the row is written.
 // ---------------------------------------------------------------------------
 // The Supabase Storage bucket that holds attachments for rows uploaded before
-// the Backblaze B2 driver is switched on. A row's `storage_path` alone does
-// not say which driver stored it, and the format is identical for both, so:
-//   * reads  - try the driver that is active now; when that object does not
-//              exist (old rows live in Supabase), fall back to Supabase
-//   * writes - always go to the driver that is active now (new uploads only)
-//   * delete - try the driver that is active now, then Supabase, so a stale
-//              object is never left behind after a switch
+// an object store was configured. Every object-store row also records which
+// bucket it went into (files.storage_driver, migration 0014), because a
+// deployment with Backblaze B2 and Tigris spills uploads from the primary into
+// the overflow bucket:
+//   * writes - the first configured bucket with room (uploadDriverStack), so
+//              B2 first and Tigris when B2 has used its share of the total
+//   * reads  - the bucket named on the row; a row with no driver (legacy,
+//              inline or hand-inserted) falls back to trying each store
+//   * delete - the bucket named on the row, then Supabase, so a stale object
+//              is never left behind
 const ATTACHMENT_BUCKET = "attachments";
 const activeDriver = () => storageDriver(process.env);
+// The drivers that can hold a given row's object, most specific first.
+const rowDrivers = (row) => {
+  const named = String(row?.storage_driver || "");
+  if (named) return [named];
+  return [...uploadDriverStack(process.env), "supabase"];
+};
 
 const newStoragePath = (projectId, reportId, name) => {
   const safe =
@@ -3294,7 +3329,10 @@ on("POST", "/api/reports/:ref/files/ticket", async ({ user, params, body: b }) =
   if ((await q(T("files").select("id").eq("report_id", r.id))).length >= maxFiles)
     fail(400, `Max ${maxFiles} files per report (project setting)`);
   const path = newStoragePath(r.project_id, r.id, b.name);
-  const driver = activeDriver();
+  // The stack decides which bucket takes this file: the primary until its own
+  // allowance is used, then the overflow bucket. The chosen driver goes back to
+  // the browser and is written on the row at register time.
+  const driver = await uploadDriverFor(size);
   if (driver === "b2" || driver === "tigris") {
     const label = driver === "b2" ? "Backblaze B2" : "Tigris";
     const sign = driver === "b2" ? b2Presign : tigrisPresign;
@@ -3337,7 +3375,13 @@ on("POST", "/api/reports/:ref/files/register", async ({ user, params, body: b })
   if (!path.startsWith(`${r.project_id}/${r.id}/`)) fail(400, "Unrecognised attachment path");
   const folder = path.slice(0, path.lastIndexOf("/"));
   const file = path.slice(path.lastIndexOf("/") + 1);
-  const driver = activeDriver();
+  // The ticket echoed the driver it signed for; accept that only when it is on
+  // the stack, otherwise fall back to the primary. A forged driver cannot point
+  // at a store that is not configured (and the HEAD below has to find the
+  // object before the row is written).
+  const stack = uploadDriverStack(process.env);
+  const wanted = String(b.driver || "");
+  const driver = stack.includes(wanted) ? wanted : stack[0];
   // Whatever the caller claimed at ticket time, find out what actually arrived
   // in the store that was told to hold it: a signed HEAD for B2 (the size comes
   // from the stored object, not from the browser) or a bucket listing for
@@ -3382,6 +3426,9 @@ on("POST", "/api/reports/:ref/files/register", async ({ user, params, body: b })
         size,
         uploaded_by: user.id,
         storage_path: path,
+        // Which bucket holds these bytes. A row without it is a legacy
+        // Supabase Storage row (or inline base64), so reads fall back there.
+        storage_driver: driver === "supabase" ? "" : driver,
       }),
     );
     // The same read-check-write race as the inline route, across instances: a
@@ -3404,13 +3451,20 @@ on("POST", "/api/reports/:ref/files/register", async ({ user, params, body: b })
   return { ok: true, id };
 });
 
-// Delete one stored object from whichever driver holds it. The active driver
-// is tried first, then Supabase, so a file uploaded before a B2 switch is
-// still removed when its row is deleted (no orphaned bytes left behind).
-async function removeStoredObject(path, driver = activeDriver()) {
+// Delete one stored object from whichever bucket holds it. `driver` is the row's
+// recorded bucket when it has one; for legacy rows (no driver recorded) every
+// configured store is tried and then Supabase, so an object from before a
+// driver switch is never left behind.
+async function removeStoredObject(path, driver = "") {
   if (!path) return;
-  if (driver === "b2") await b2DeleteObject(path).catch(() => false);
-  if (driver === "tigris") await tigrisDeleteObject(path).catch(() => false);
+  const named = String(driver || "");
+  const tryB2 = named ? named === "b2" : uploadDriverStack(process.env).includes("b2");
+  const tryTigris = named ? named === "tigris" : uploadDriverStack(process.env).includes("tigris");
+  if (tryB2) await b2DeleteObject(path).catch(() => false);
+  if (tryTigris) await tigrisDeleteObject(path).catch(() => false);
+  // A row with a named object store has no Supabase copy, but a legacy object
+  // may still sit there under the same path; the remove is a cheap no-op when
+  // it is not.
   await supabaseAdmin.storage
     .from(ATTACHMENT_BUCKET)
     .remove([path])
@@ -3431,21 +3485,37 @@ on("GET", "/api/files/:id", async ({ user, params }) => {
   if (!f.storage_path) return new Response(Buffer.from(f.b64, "base64"), { headers });
   // Redirect to a one-minute signed URL: the bytes go straight from the store
   // to the browser, and Vercel's 4.5 MB response ceiling no longer applies.
-  const driver = activeDriver();
-  const signed = await signedAttachmentUrl(f.storage_path, driver);
+  const signed = await signedAttachmentUrl(f.storage_path, f.storage_driver || "");
   if (!signed) fail(500, "Could not read this attachment from storage");
   return new Response(null, { status: 302, headers: { ...headers, Location: signed } });
 });
 
-// One-minute signed URL for a stored object. When Backblaze is active, check
-// whether the object is there first: attachments uploaded before the switch
-// still live in Supabase Storage, and that is where the reader is sent.
-async function signedAttachmentUrl(path, driver = activeDriver()) {
-  if (driver === "b2" || driver === "tigris") {
-    const present = driver === "b2" ? await b2HeadObject(path) : await tigrisHeadObject(path);
-    if (present) {
+// One-minute signed URL for a stored object. The row says which bucket holds
+// it (storage_driver); when it does not (a legacy row, or one uploaded before
+// the column existed) every configured store is checked and then Supabase, so
+// an old attachment still downloads wherever it lives.
+async function signedAttachmentUrl(path, driver = "") {
+  const named = String(driver || "");
+  // A named object store is authoritative: if the object is gone there, do not
+  // fall through to a different bucket that may share the same key format.
+  if (named === "b2" || named === "tigris") {
+    const present = named === "b2" ? await b2HeadObject(path) : await tigrisHeadObject(path);
+    if (!present) return "";
+    try {
+      return named === "b2"
+        ? await b2Presign("GET", path, { expires: 60 })
+        : await tigrisPresign("GET", path, { expires: 60 });
+    } catch {
+      return "";
+    }
+  }
+  if (!named) {
+    for (const d of uploadDriverStack(process.env)) {
+      if (d !== "b2" && d !== "tigris") continue;
+      const present = d === "b2" ? await b2HeadObject(path) : await tigrisHeadObject(path);
+      if (!present) continue;
       try {
-        return driver === "b2"
+        return d === "b2"
           ? await b2Presign("GET", path, { expires: 60 })
           : await tigrisPresign("GET", path, { expires: 60 });
       } catch {
@@ -3467,7 +3537,8 @@ on("DELETE", "/api/files/:id", async ({ user, params }) => {
   if (!perms.includes("view") || (!perms.includes("manage_assets") && f.uploaded_by !== user.id))
     fail(403, "Only the uploader or a manager can delete files");
   await q(T("files").delete().eq("id", f.id));
-  if (f.storage_path) await removeStoredObject(f.storage_path).catch(() => {});
+  if (f.storage_path)
+    await removeStoredObject(f.storage_path, f.storage_driver || "").catch(() => {});
   return { ok: true };
 });
 
@@ -4818,6 +4889,22 @@ const misconfigNote = () => {
         }
       : { driver: want };
   }
+  // The stack is what uploads actually use, primary then overflow. Report it
+  // when there is more than one bucket, and name a half-configured overflow
+  // bucket (extra settings present, driver not usable) without ever echoing a
+  // value.
+  const stack = uploadDriverStack(process.env);
+  if (notes.storage && stack.length > 1) notes.storage.stack = stack;
+  if (notes.storage) {
+    const half = Object.entries(DRIVER_ENV)
+      .filter(([d]) => d !== stack[0] && !objectDriverReady(d, process.env))
+      .filter(([, keys]) => keys.some((k) => presentEnv(k)))
+      .map(([d, keys]) => ({
+        driver: d,
+        missing: keys.filter((k) => !presentEnv(k)),
+      }));
+    if (half.length) notes.storage.overflowIncomplete = half;
+  }
   return {
     ...(missing.length
       ? {
@@ -5206,12 +5293,14 @@ async function runRetention(reports, rules) {
           )
           .slice(0, 200);
         for (const r of doomed) {
-          const gone = await q(T("files").select("id,storage_path").eq("report_id", r.id)).catch(
-            () => [],
-          );
+          const gone = await q(
+            T("files").select("id,storage_path,storage_driver").eq("report_id", r.id),
+          ).catch(() => []);
           await q(T("files").delete().eq("report_id", r.id)).catch(() => {});
-          const paths = (gone || []).map((x) => x.storage_path).filter(Boolean);
-          for (const p of paths) await removeStoredObject(p).catch(() => {});
+          for (const f of gone || []) {
+            if (f.storage_path)
+              await removeStoredObject(f.storage_path, f.storage_driver || "").catch(() => {});
+          }
           await q(T("comments").delete().eq("report_id", r.id)).catch(() => {});
           await q(T("report_history").delete().eq("report_id", r.id)).catch(() => {});
           await q(T("report_watchers").delete().eq("report_id", r.id)).catch(() => {});
@@ -5585,9 +5674,17 @@ on("GET", "/api/state", async ({ user, profile }) => {
       ),
       totalBytes: files.reduce((n, f) => n + Number(f.size || 0), 0),
       // The ceilings the server enforces (one project, one owner, the whole
-      // deployment). Shown in the Storage card; not editable from the UI.
-      caps: storageCapsSummary(process.env, activeDriver()),
+      // deployment). Shown in the Storage card; not editable from the UI. The
+      // deployment total is summed over the whole stack (B2 + Tigris = 15 GB)
+      // so the card reflects the space actually available.
+      caps: {
+        ...storageCapsSummary(process.env, activeDriver()),
+        totalMb: stackTotalMb(process.env),
+      },
       driver: activeDriver(),
+      // The buckets uploads may use, primary first. Empty on a legacy
+      // Supabase-only deployment.
+      stack: uploadDriverStack(process.env),
     },
     organizations: (orgRows || [])
       .filter(

@@ -15,7 +15,8 @@ here as manual steps.
    `0006_webhook_signing_secret.sql`, `0007_indexes.sql`,
    `0008_feature_tables.sql`, `0009_columns.sql`,
    `0010_go_live_columns.sql`, `0011_account_activity.sql`,
-   `0012_rls_lockdown.sql`, `0013_file_storage.sql`.
+   `0012_rls_lockdown.sql`, `0013_file_storage.sql`,
+   `0014_file_storage_driver.sql`.
    The app degrades gracefully without 0007-0011, but 0012 (RLS lockdown on
    the tables added after the original grant loop) should always be applied:
    without it the browser publishable key can reach those tables through
@@ -64,15 +65,58 @@ here as manual steps.
      - **Backblaze B2**: `MITIGO_STORAGE_DRIVER=b2` together with `B2_KEY_ID`,
        `B2_APP_KEY`, `B2_BUCKET`, `B2_ENDPOINT` and `B2_REGION`, using a
        bucket-scoped application key (never a master key).
+     - **Both together (recommended)**: set `MITIGO_STORAGE_DRIVER=b2` and
+       also fill in the four `TIGRIS_*` settings. B2 is then the primary and
+       Tigris is the overflow bucket: new uploads go to B2 until it has used
+       its allowance (9000 MB), then spill into Tigris (another 5120 MB), for
+       a 14.1 GB deployment ceiling. Each file records the bucket that holds
+       it (`files.storage_driver`, migration `0014_file_storage_driver.sql`), so
+       reads and deletes always go to the right store. Nothing is moved between
+       buckets and the per-project / per-owner ceilings do not change. The
+       public health endpoint shows the stack
+       (`storage: { driver: "b2", stack: ["b2","tigris"] }`).
        A driver only activates when all of its settings are present; until then
        uploads keep using the legacy Supabase Storage bucket, and
        `/api/public/health` names the missing settings. Only new uploads go to
        the object store; attachments already in Supabase Storage stay readable
        where they are. Before switching on, add a bucket CORS rule allowing
-       `s3_put,s3_get,s3_head,s3_delete` from the app origin (the exact
-       `b2 bucket update --cors-rules ...` command is in the pull request that
-       added the B2 driver), and confirm one test upload works. Restart the dev
-       server after any env change.
+       `s3_put,s3_get,s3_head,s3_delete` from the app origin, then confirm one
+       test upload works. Restart the dev server after any env change.
+
+       In the Backblaze web console the CORS setting is NOT inside the bucket's
+       "Update Bucket" dialog (that dialog only has name, private/public,
+       Bucket Info and default encryption). Close that dialog and use the
+       **CORS Rules** link on the bucket's row on the **Buckets** page
+       (<https://secure.backblaze.com/b2_buckets.htm>). In the CORS Rules
+       pop-up choose "Share everything in this bucket with exactly one origin"
+       and enter `https://mitigo-seven.vercel.app`, then under **Apply CORS
+       rules to** pick **S3 Compatible API** (or **Both**) - a rule saved only
+       for the B2 Native API does not cover the S3 presigned PUT the browser
+       makes. Click **Update CORS Rules**; changes take about a minute. The
+       console's canned rules cover one origin only, so for both production and
+       `localhost` use the custom JSON below through the `b2` CLI instead.
+
+       ```json
+       [
+         {
+           "corsRuleName": "mitigo-browser-upload",
+           "allowedOrigins": ["https://mitigo-seven.vercel.app", "http://localhost:5173"],
+           "allowedOperations": ["s3_put", "s3_get", "s3_head", "s3_delete"],
+           "allowedHeaders": ["*"],
+           "exposeHeaders": ["etag"],
+           "maxAgeSeconds": 3600
+         }
+       ]
+       ```
+
+       The same rule from a terminal, using the Backblaze `b2` CLI:
+
+       ```
+       b2 bucket update --cors-rules '[{"corsRuleName":"mitigo-browser-upload","allowedOrigins":["https://mitigo-seven.vercel.app","http://localhost:5173"],"allowedOperations":["s3_put","s3_get","s3_head","s3_delete"],"allowedHeaders":["*"],"exposeHeaders":["etag"],"maxAgeSeconds":3600}]' mitigo-attachments allPrivate
+       ```
+
+       The web console's one-origin shortcut is enough for production alone;
+       the custom JSON is what adds `localhost` for development as well.
 3. **Supabase Auth** (Dashboard → Authentication):
    - Site URL = `http://localhost:5173`; redirect URLs include
      `http://localhost:5173/auth/callback` and `http://localhost:5173/invite/*`.
