@@ -406,7 +406,9 @@ Migi is the assistant built into Mitigo. It drafts report fields from what you h
 
 **Drafts one section.** Beside the buttons in the editor are three more actions: draft remediation, draft technical impact, and suggest severity, CVSS and CWE. Each returns a proposal for review.
 
-**Answers questions about this guide.** The Guide page has an Ask Migi box. Your question is matched against the shipped documentation, the matching topics are sent, and the answer cites the slugs it used so you can check it. With no AI key at all the box still shows the matching topics and their opening lines, marked as docs-only. Use it for "how do I" and for troubleshooting: it reads the same Troubleshooting section you are reading now.
+**Sits in the corner of every page.** Once you are signed in, a small Migi button is pinned to the bottom-right of every page, the dashboard included. It opens a panel with two tabs. **Ask about the guide** answers a question from the shipped documentation. **Write a report** takes a pasted proof of concept and returns report fields, with a **Copy fields** button that puts them on your clipboard for the editor. The panel has no form and no save button: it cannot change a report, so applying a draft is still something you do in the editor. Close it with the button, the Escape key, or a tap anywhere outside it.
+
+**Answers questions about this guide.** The Guide page has an Ask Migi box, the same answers as the corner panel. Your question is matched against the shipped documentation, the matching topics are sent, and the answer cites the slugs it used so you can check it. With no AI key at all the box still shows the matching topics and their opening lines, marked as docs-only. Use it for "how do I" and for troubleshooting: it reads the same Troubleshooting section you are reading now.
 
 ## The proposal rules
 

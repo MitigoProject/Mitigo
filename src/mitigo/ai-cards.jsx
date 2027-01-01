@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useApp } from "./store.jsx";
 import { Card, Btn, Sel, Table } from "./comps.jsx";
 import { api } from "./api.js";
 import { AI_TASKS, AI_TASK_IDS } from "./ai.js";
+import { Icon } from "./icons.jsx";
 import { MIGI_NAME, MIGI_TAGLINE, migiRulesSummary } from "./ai-guard.js";
 
 // The status of the deployment's AI: which providers are available, whether
@@ -58,8 +59,7 @@ export function AiSettingsCard() {
     }
   };
 
-  if (!status)
-    return <Card title={MIGI_NAME}>Checking what {MIGI_NAME} is configured with…</Card>;
+  if (!status) return <Card title={MIGI_NAME}>Checking what {MIGI_NAME} is configured with…</Card>;
 
   return (
     <>
@@ -200,8 +200,8 @@ export function AiAssist({ finding, onApply }) {
     return (
       <p className="m" style={{ fontSize: 12.5 }}>
         {MIGI_NAME} is off. Add a free provider key in <a href="/settings?tab=ai">Settings → AI</a>{" "}
-        to draft remediation, impact and severity hints - the editor works exactly as before
-        without it.
+        to draft remediation, impact and severity hints - the editor works exactly as before without
+        it.
       </p>
     );
   }
@@ -468,7 +468,11 @@ export function AiDraftCard({ onApply, template, finding, busy: busyOuter }) {
                 </p>
               )}
               <div className="row" style={{ marginTop: 10 }}>
-                <Btn kind="pri" onClick={apply} disabled={!fillKeys.length && !proposals.some((p) => accepted[p.key])}>
+                <Btn
+                  kind="pri"
+                  onClick={apply}
+                  disabled={!fillKeys.length && !proposals.some((p) => accepted[p.key])}
+                >
                   Apply to the form
                 </Btn>
                 <Btn onClick={() => setResult(null)}>Dismiss</Btn>
@@ -519,9 +523,7 @@ export function DocsAsk() {
       <div className="row">
         <input
           aria-label={"Ask " + MIGI_NAME}
-          placeholder={
-            "Ask " + MIGI_NAME + " about the guide: how do I restore a deleted project?"
-          }
+          placeholder={"Ask " + MIGI_NAME + " about the guide: how do I restore a deleted project?"}
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           onKeyDown={(e) => {
@@ -577,5 +579,360 @@ export function DocsAsk() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The Migi panel that rides in the bottom-right corner of every signed-in
+ * page. It is the same assistant the editor and the guide use, in one place:
+ * ask about the guide, paste a proof of concept and have it write the report
+ * fields, or jump to Settings -> AI to turn it on.
+ *
+ * It adds no endpoint and no database write. Every action calls a route that
+ * already exists (/api/docs/ask, /api/ai/report, /api/ai/status), so the guard
+ * in ai-guard.js, the proposal rules and the provider error mapping are the
+ * ones already tested. Draft output is a preview: there is no form out here,
+ * so applying a draft is something the editor does, not this panel.
+ *
+ * One thing copied out of a report draft is always the reporter's own call -
+ * the "Copy fields" button is explicit, and the checkbox next to it decides
+ * whether a field that already has a title may be copied at all.
+ */
+export function MigiPanel({ open, onToggle, page }) {
+  const ctx = useApp();
+  const [tab, setTab] = useState("ask");
+  const [status, setStatus] = useState(null);
+  const [question, setQuestion] = useState("");
+  const [askBusy, setAskBusy] = useState(false);
+  const [asked, setAsked] = useState(null);
+  const [askError, setAskError] = useState("");
+  const [brief, setBrief] = useState("");
+  const [draftBusy, setDraftBusy] = useState(false);
+  const [draft, setDraft] = useState(null);
+  const [draftError, setDraftError] = useState("");
+  const [copyTitle, setCopyTitle] = useState(false);
+  const bodyRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let live = true;
+    api
+      .get("/api/ai/status")
+      .then((s) => live && setStatus(s))
+      .catch(() => live && setStatus({ configured: false, providers: [] }));
+    return () => {
+      live = false;
+    };
+  }, [open]);
+
+  useEffect(() => {
+    if (bodyRef.current) bodyRef.current.scrollTop = bodyRef.current.scrollHeight;
+  }, [asked, draft, tab]);
+
+  const ask = async () => {
+    const q = question.trim();
+    if (!q || askBusy) return;
+    setAskBusy(true);
+    setAskError("");
+    setAsked(null);
+    try {
+      setAsked(await api.post("/api/docs/ask", { question: q }));
+      setQuestion("");
+    } catch (e) {
+      setAskError(e.message || MIGI_NAME + " could not answer that");
+    } finally {
+      setAskBusy(false);
+    }
+  };
+
+  const write = async () => {
+    const b = brief.trim();
+    if (!b || draftBusy) return;
+    setDraftBusy(true);
+    setDraftError("");
+    setDraft(null);
+    try {
+      setDraft(await api.post("/api/ai/report", { brief: b }));
+    } catch (e) {
+      setDraftError(e.message || MIGI_NAME + " could not write that");
+    } finally {
+      setDraftBusy(false);
+    }
+  };
+
+  // Everything the draft proposes, as one block of text for the reporter to
+  // paste into a report. A filled field is included; the title is included only
+  // when the reporter ticked the box, because the panel cannot see a title that
+  // already exists on a form.
+  const draftFields = () => {
+    if (!draft) return [];
+    const out = [];
+    const put = (key, value) => {
+      const v = String(value ?? "").trim();
+      if (v) out.push([key, v]);
+    };
+    const fill = draft.fill || {};
+    for (const k of Object.keys(fill)) if (!(k === "title" && !copyTitle)) put(k, fill[k]);
+    for (const p of draft.proposals || []) {
+      if (p.key === "title" && !copyTitle) continue;
+      put(p.key, p.to);
+    }
+    return out;
+  };
+
+  const copyDraft = async () => {
+    const rows = draftFields();
+    if (!rows.length) return;
+    const text = rows.map(([k, v]) => k + ": " + v).join("\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      ctx.say(
+        MIGI_NAME +
+          " copied " +
+          rows.length +
+          " field" +
+          (rows.length === 1 ? "" : "s") +
+          " - paste into the report editor",
+      );
+    } catch {
+      ctx.say("Could not use the clipboard - select the text and copy it", true);
+    }
+  };
+
+  const close = () => onToggle(false);
+
+  return (
+    <>
+      {open && (
+        <button type="button" className="migi-scrim" aria-label="Close Migi" onClick={close} />
+      )}
+      <button
+        type="button"
+        className={"migi-fab" + (open ? " on" : "")}
+        aria-expanded={open}
+        aria-controls="migi-panel"
+        aria-label={open ? "Close " + MIGI_NAME : "Open " + MIGI_NAME + ", the assistant"}
+        onClick={() => onToggle(!open)}
+      >
+        <Icon name={open ? "close" : "sparkles"} size={18} />
+        <span className="migi-fab-label">{open ? "Close" : MIGI_NAME}</span>
+      </button>
+      <section
+        id="migi-panel"
+        className={"migi-panel" + (open ? " on" : "")}
+        aria-label={MIGI_NAME + ", the assistant"}
+        aria-hidden={!open}
+      >
+        <header className="migi-head">
+          <span className="migi-title">
+            <Icon name="sparkles" size={16} /> {MIGI_NAME}
+          </span>
+          <span className="migi-state">
+            {status
+              ? status.configured
+                ? status.provider + " · " + status.model
+                : "off - no key"
+              : "checking…"}
+          </span>
+          <button
+            type="button"
+            className="migi-x"
+            aria-label={"Close " + MIGI_NAME}
+            onClick={close}
+          >
+            <Icon name="close" size={15} />
+          </button>
+        </header>
+
+        <div className="migi-tabs" role="tablist" aria-label={MIGI_NAME + " actions"}>
+          {[
+            ["ask", "Ask about the guide"],
+            ["write", "Write a report"],
+          ].map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              className={"migi-tab" + (tab === id ? " on" : "")}
+              onClick={() => setTab(id)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="migi-body" ref={bodyRef}>
+          {tab === "ask" && (
+            <div className="migi-pane">
+              <p className="m" style={{ fontSize: 12.5 }}>
+                {MIGI_NAME} answers from Mitigo&apos;s own guide and cites the topics it used. With
+                no key it still shows the matching topics.
+              </p>
+              <label>
+                Your question
+                <input
+                  aria-label="Your question"
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") ask();
+                  }}
+                  placeholder="How do I restore a deleted project?"
+                />
+              </label>
+              <div className="row" style={{ marginTop: 8 }}>
+                <Btn kind="pri" disabled={askBusy || !question.trim()} onClick={ask}>
+                  {askBusy ? "Looking…" : "Ask " + MIGI_NAME}
+                </Btn>
+              </div>
+              {askError && (
+                <p style={{ fontSize: 13, color: "var(--red)", marginTop: 8 }} role="alert">
+                  {askError}
+                </p>
+              )}
+              {asked && (
+                <div className="migi-answer">
+                  {asked.answer && (
+                    <p style={{ fontSize: 13.5, whiteSpace: "pre-wrap" }}>{asked.answer}</p>
+                  )}
+                  {!!(asked.excerpts || []).length && (
+                    <div style={{ marginTop: 8 }}>
+                      {asked.excerpts.map((x) => (
+                        <p key={x.slug} className="m" style={{ fontSize: 12.5, marginTop: 6 }}>
+                          <b>{x.title}</b> - {x.text}
+                        </p>
+                      ))}
+                    </div>
+                  )}
+                  {asked.docsOnly && (
+                    <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+                      {asked.noMatch
+                        ? "No guide topic matched that wording. Try a word from the guide sidebar."
+                        : MIGI_NAME +
+                          " is not configured, so this is the matching guide topics rather than a written answer."}
+                    </p>
+                  )}
+                  {!!(asked.sources || []).length && (
+                    <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+                      Read:{" "}
+                      {asked.sources.map((s, i) => (
+                        <span key={s.slug}>
+                          {i ? ", " : ""}
+                          <a href={"/docs#" + s.slug}>{s.title}</a>
+                        </span>
+                      ))}
+                    </p>
+                  )}
+                  <p className="m" style={{ fontSize: 11.5, marginTop: 8 }}>
+                    {asked.provider
+                      ? MIGI_NAME + " · " + asked.provider + " · " + asked.model
+                      : "Answered from the shipped guide, no provider call"}
+                    <a href="/docs" style={{ marginLeft: 8 }}>
+                      Open the guide
+                    </a>
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {tab === "write" && (
+            <div className="migi-pane">
+              <p className="m" style={{ fontSize: 12.5 }}>
+                Paste a Burp request, a curl command, a terminal transcript or a sentence about the
+                bug. {MIGI_NAME} returns report fields you can copy into the editor. Nothing is
+                saved, and nothing on a report changes from here.
+              </p>
+              <label>
+                Brief or proof of concept
+                <textarea
+                  aria-label="Brief or proof of concept"
+                  rows={5}
+                  value={brief}
+                  onChange={(e) => setBrief(e.target.value)}
+                  placeholder={
+                    "An IDOR on GET /api/orders/:id - any signed-in user can read another tenant's order by changing the id"
+                  }
+                />
+              </label>
+              <div className="row" style={{ marginTop: 8 }}>
+                <Btn kind="pri" disabled={draftBusy || !brief.trim()} onClick={write}>
+                  {draftBusy ? "Writing…" : "Ask " + MIGI_NAME + " to write it"}
+                </Btn>
+              </div>
+              {draftError && (
+                <p style={{ fontSize: 13, color: "var(--red)", marginTop: 8 }} role="alert">
+                  {draftError}
+                </p>
+              )}
+              {draft && (
+                <div className="migi-answer">
+                  <p className="m" style={{ fontSize: 11.5 }}>
+                    {MIGI_NAME} · {draft.provider} · {draft.model}
+                    {draft.trainsOnFree
+                      ? " · free tier may use prompts to improve its products"
+                      : ""}
+                  </p>
+                  {draftFields().length ? (
+                    <>
+                      {draftFields().map(([k, v]) => (
+                        <div key={k} style={{ marginTop: 8 }}>
+                          <p style={{ fontSize: 12.5, fontWeight: 600 }}>{k}</p>
+                          <p className="m" style={{ fontSize: 13, whiteSpace: "pre-wrap" }}>
+                            {preview(v, 600)}
+                          </p>
+                        </div>
+                      ))}
+                      <label
+                        className="row"
+                        style={{ gap: 8, marginTop: 10, alignItems: "center" }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={copyTitle}
+                          onChange={() => setCopyTitle((v) => !v)}
+                          aria-label="Include the suggested title"
+                        />
+                        <span className="m" style={{ fontSize: 12 }}>
+                          include the suggested title
+                        </span>
+                      </label>
+                      <div className="row" style={{ marginTop: 8 }}>
+                        <Btn kind="pri" onClick={copyDraft}>
+                          Copy fields
+                        </Btn>
+                        <a className="btnlink" href="/dashboard" onClick={close}>
+                          Open a report to apply them
+                        </a>
+                      </div>
+                      <p className="m" style={{ fontSize: 11.5, marginTop: 6 }}>
+                        Copying only puts text on your clipboard. {MIGI_NAME} never renames a
+                        finding that already has a title, so the title is left out unless you tick
+                        the box.
+                      </p>
+                    </>
+                  ) : (
+                    <p className="m" style={{ fontSize: 13, marginTop: 6 }}>
+                      {MIGI_NAME} did not return a usable draft from that. Paste a little more of
+                      the request and try again.
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <footer className="migi-foot">
+          <span className="m">
+            {page === "docs" || page === "editor" ? "You can also use the box on this page." : ""}
+          </span>
+          <a href="/settings?tab=ai" onClick={close}>
+            Settings → AI assistant
+          </a>
+        </footer>
+      </section>
+    </>
   );
 }
