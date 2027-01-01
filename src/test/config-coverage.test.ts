@@ -315,3 +315,40 @@ describe("public files do not leak the live instance", () => {
     expect(infra).toContain("Filebase");
   });
 });
+
+// The attachment routes used to live inside api.server.js (~6k lines) and were
+// moved to src/mitigo/routes/storage.server.js. This keeps the split honest:
+// the routes stay registered through the passed-in router, the storage helpers
+// stay in the one module, and the generated catalog keeps finding them.
+describe("attachment routes live in their own module", () => {
+  it("registers the four attachment routes from routes/storage.server.js", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const mod = await readFile(resolve(ROOT, "src/mitigo/routes/storage.server.js"), "utf8");
+    for (const route of [
+      'on("POST", "/api/reports/:ref/files"',
+      'on("POST", "/api/reports/:ref/files/ticket"',
+      'on("POST", "/api/reports/:ref/files/register"',
+      'on("GET", "/api/files/:id"',
+      'on("DELETE", "/api/files/:id"',
+    ]) {
+      expect(mod, route).toContain(route);
+    }
+    // the module owns the storage helpers and exports them for api.server.js
+    expect(mod).toContain("export function registerStorageRoutes(ctx)");
+    expect(mod).toContain("return { removeStoredObject, signedAttachmentUrl };");
+  });
+
+  it("api.server.js imports the module and no longer holds the storage helpers", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const srv = await readFile(resolve(ROOT, "src/mitigo/api.server.js"), "utf8");
+    expect(srv).toContain('from "./routes/storage.server.js"');
+    expect(srv).toContain("registerStorageRoutes({");
+    expect(srv).not.toContain("const OBJECT_STORE = {");
+    expect(srv).not.toContain("const storageProblem = async");
+    expect(srv).not.toContain("const withStorageLock = async");
+    // the route catalog script reads every file in src/mitigo/routes
+    const cat = await readFile(resolve(ROOT, "scripts/route-catalog.mjs"), "utf8");
+    expect(cat).toContain("src/mitigo/routes");
+    expect(cat).toContain("routeSources");
+  });
+});

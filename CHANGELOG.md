@@ -20,6 +20,13 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- `src/mitigo/api.server.js` shed its attachment surface: the five file routes
+  and the storage ceiling helpers now live in `src/mitigo/routes/storage.server.js`
+  and register on the router through one call, so route order and behaviour are
+  unchanged (the generated 116-route catalog is identical).
+- `scripts/route-catalog.mjs` reads every module in `src/mitigo/routes` as well
+  as `api.server.js`, and the catalog is sorted by path then method so moving a
+  route between files is not a diff.
 - Project file-limit defaults (`maxFileSizeMb` 25, `maxFilesPerReport` 10,
   `storageQuotaMb` 0) live once in `src/mitigo/storage-caps.js`
   (`PROJECT_FILE_DEFAULTS`) and are imported by the API, guest mode, project
