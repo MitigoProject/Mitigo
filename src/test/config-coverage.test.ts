@@ -258,15 +258,12 @@ describe("public files do not leak the live instance", () => {
       const text = await readFile(target, "utf8");
       out.push({ path: target, text });
       return;
-    } catch {
-      // not a file: fall through to directory handling
+    } catch (e) {
+      // EISDIR means a directory to walk; any other failure (a missing path, a
+      // permission error) is rethrown so a broken glob cannot silently pass.
+      if ((e as NodeJS.ErrnoException).code !== "EISDIR") throw e;
     }
-    let entries;
-    try {
-      entries = await readdir(target, { withFileTypes: true });
-    } catch {
-      return;
-    }
+    const entries = await readdir(target, { withFileTypes: true });
     for (const entry of entries) {
       if (entry.isDirectory()) {
         if (["node_modules", "private"].includes(entry.name)) continue;
