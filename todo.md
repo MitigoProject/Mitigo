@@ -307,7 +307,7 @@ live-service testing that cannot happen inside this repo.
 - [ ] **Dark/light + system theme** polish (theme toggle exists; add system-follow + chart legibility in light mode)
 - [ ] **PWA offline mode**: service worker, cached shell, offline comment drafting with sync-on-reconnect (manifest already shipped)
 - [ ] **i18n framework** (string extraction + en first, then hi/es/ar; guide translation pilot)
-- [ ] **In-app changelog** ("What's new" page fed from GUIDE.md) so teams notice shipped features
+- [ ] **In-app changelog** ("What's new" page fed from the changelog) so teams notice shipped features
 - [ ] **In-app feedback**: "Report a bug in Mitigo" creates a finding in a dedicated feedback project (dogfooding)
 - [ ] **Rate-limit transparency**: API center shows your current usage vs limits per bucket
 - [ ] **Bulk import members** (CSV invite) and bulk role changes for Owners of large projects
@@ -333,7 +333,7 @@ Mitigo is becoming open-source software. These are the repo and community essent
 - [x] `.github/ISSUE_TEMPLATE/` (bug report, feature request) plus `.github/pull_request_template.md` carrying the verification checklist (tests, builds, smoke).
 - [x] CI workflow (`.github/workflows/ci.yml`): on PRs and pushes run `npm ci`, `npm test`, `npm run build` on Node 22.
 - [ ] `.github/dependabot.yml`: weekly npm + github-actions updates, grouped, so dependency bumps do not bottleneck on the maintainer.
-- [x] `CHANGELOG.md` (Keep a Changelog format) seeded from the `docs/GUIDE.md` history, plus tagged GitHub Releases (semver) from now on.
+- [x] `CHANGELOG.md` (Keep a Changelog format), plus tagged GitHub Releases (semver) from now on.
 - [x] `CODE_OF_CONDUCT.md` (Contributor Covenant) so contributors know the standards.
 - [ ] README polish for strangers: screenshot or short GIF, feature bullets linking into `/docs` topics, local quickstart, and CI/license/version badges once CI and LICENSE land.
 - [ ] Enable GitHub Discussions (or link a community chat) and add a Community & support section to the README.
@@ -373,6 +373,6 @@ Bigger or developer-facing features not covered above - good candidates for cont
 The current landing page is a temporary placeholder. The maintainer will supply a design (mockup or screenshots); build to that design when it lands, and do not keep polishing the placeholder meanwhile.
 
 - [ ] Implement the maintainer-supplied landing design (blocked on: design mockup/screenshots from the maintainer)
-- [ ] Preserve the hard-won bits in any redesign: real `<a href>` calls to action (Create account / Sign in / Continue as guest), the guide link, and the mobile menu behaviour (see docs/GUIDE.md section 6)
+- [ ] Preserve the hard-won bits in any redesign: real `<a href>` calls to action (Create account / Sign in / Continue as guest), the guide link, and the mobile menu behaviour (see the in-app guide)
 - [ ] Re-check the landing at 360px wide and with keyboard-only navigation after the redesign
 - [ ] Regenerate the OpenGraph/social preview image from the final design (pairs with the section 13 brand assets)

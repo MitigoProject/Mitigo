@@ -1,4 +1,6 @@
-# Mitigo guide
+<!-- Internal. Do not share. Moved out of the public docs when the repository switched to the proprietary licence. -->
+
+# Mitigo engineering log
 
 This file is the chronological engineering log paired with the in-app guide at `/docs` (165 topics). Current setup first, then feature history.
 
@@ -266,7 +268,7 @@ On phones the in-app header no longer hides anything: the nav wraps onto its own
 
 ## 18. Why the live site looked stale and the links looked invalid
 
-**The Vercel deploy was not stale.** On 2026-12-31 the `mitigo` project had production deployment `dpl_5aqYsSbm9Y4NHqXG8AScH1L8ftrW` READY and aliased to https://mitigo-seven.vercel.app, built from `main` @ `4b7034d` (PR #53), and its `/api/openapi.json` is served by that code. The old auto-deploy note in `docs/VERCEL.md` (Git deploys disabled) no longer applies: the project now deploys on push.
+**The deploy was confirmed current.** On 2026-12-31 the production deployment serving the app was READY and built from `main` @ `4b7034d` (PR #53), with `/api/openapi.json` served by that code. The project deploys on push to `main`. Deployment ids, hosts and project names live in `docs/private/INFRASTRUCTURE.md`, not in this public guide.
 
 **The real break was the server environment.** The Vercel project had `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, the `VITE_*` build vars and an empty `MITIGO_ENCRYPTION_KEY`, but no `SUPABASE_SERVICE_ROLE_KEY`. `supabaseAdmin` throws without it, so the API half of the app could not reach Postgres: `/api/public/health` showed `database.ok:false`, `/api/public/projects` and `/api/public/stats` returned empty zeroes, and, the symptom people reported, `GET /api/public/invite/:token` returned `404` for every genuine token, because a database error was swallowed into the same "not found" branch. A working invite link therefore read as **invalid**. Adding `SUPABASE_SERVICE_ROLE_KEY` (and a real `MITIGO_ENCRYPTION_KEY`) in Vercel and redeploying fixes it. Render was asleep because GitHub Actions only ran its keep-awake workflow sporadically (two runs in seven hours).
 

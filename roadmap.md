@@ -4,4 +4,4 @@
 - [x] CVSS score calculator (3.1 and 4.0)
 - [x] Instant chat updates
 - [ ] Email invites — waiting for a domain the owner holds
-- [x] Guide: docs/GUIDE.md
+- [x] In-app guide (`/docs`, source `src/mitigo/docs-content-*.js`)

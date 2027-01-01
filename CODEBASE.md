@@ -1,6 +1,6 @@
 # Mitigo codebase map
 
-Last updated: 2026-12-30 (encryption v2; watchers; key last-used; bulk triage; webhook HMAC signing; comment reactions; executive summary; home-project pref; todo.md sections 10-15 future roadmap).
+Last updated: 2027-01-01 (proprietary licence; internal `docs/private/` folder; B2 + Tigris storage stack; nightly Filebase database backup; Lovable/devcontainer scaffolding removed).
 
 ## What this repo contains
 
@@ -21,9 +21,9 @@ targets in the repo.
 | `SECURITY.md`                       | responsible-disclosure policy (incl. out-of-scope list) + secure deployment checklist                            |
 | `deployment.md`                     | local setup guide (Supabase project, env vars, running the app)                                                  |
 | `todo.md`                           | operator to-do list: domain purchase, DNS, dashboard configuration, go-live checks, future-feature roadmap       |
-| `docs/GUIDE.md`                     | chronological change log paired with the in-app guide                                                            |
 | `docs/QA-COVERAGE.md`               | maps every QA area (routes, roles, sessions, buttons, config, confidentiality) to the test/script that proves it |
 | `docs/FULL-PRODUCTION.md`           | full production manual: database, auth, keys, mail, hosting, guest limits, backups, monitoring                   |
+| `docs/private/`                     | **internal administration** (topology, mermaid diagrams, runbook); see its README. Not for public sharing        |
 | `scripts/obfuscate.mjs`             | optional post-build obfuscator (not run by default; kept as opt-in tooling)                                      |
 
 ## Frontend (`src/mitigo`, plain JSX)

@@ -231,3 +231,80 @@ describe("generated schema is re-runnable", () => {
     expect(sql).toContain("relrowsecurity");
   });
 });
+
+// The public documents and code must not name the production instance. Live
+// host names, project refs, deployment ids and bucket names belong in
+// docs/private/ (internal administration) and in the provider dashboards, not
+// in a public repository. This guard fails when one leaks back in, so a future
+// edit cannot quietly re-publish the infrastructure map.
+describe("public files do not leak the live instance", () => {
+  const PUBLIC_GLOBS = [
+    "README.md",
+    "docs",
+    ".github/workflows",
+    ".env.example",
+    "src/mitigo",
+    "scripts",
+  ];
+
+  async function readAll(dir: string, out: { path: string; text: string }[] = []) {
+    const { readFile: rf, readdir: rd, stat } = await import("node:fs/promises");
+    for (const entry of await rd(dir, { withFileTypes: true })) {
+      const p = resolve(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (["node_modules", "private"].includes(entry.name)) continue;
+        await readAll(p, out);
+      } else if (/\.(md|ts|tsx|js|jsx|mjs|json|yml|yaml|example)$/.test(entry.name)) {
+        out.push({ path: p, text: await rf(p, "utf8") });
+      }
+    }
+    return out;
+  }
+
+  it("no production host, project ref, deployment id or bucket name in public files", async () => {
+    const { readFile, stat } = await import("node:fs/promises");
+    const files: { path: string; text: string }[] = [];
+    for (const g of PUBLIC_GLOBS) {
+      const p = resolve(ROOT, g);
+      const st = await stat(p);
+      if (st.isDirectory()) await readAll(p, files);
+      else files.push({ path: p, text: await readFile(p, "utf8") });
+    }
+    // Plain substring checks, not host regexes: a regex over a hostname is easy
+    // to get wrong (it can match inside a longer domain) and CodeQL flags it.
+    // Bucket names and the provider's own endpoint are configuration, not
+    // secrets; the instance identifiers are what must not reappear.
+    const forbidden = [
+      "mitigo-seven.vercel.app",
+      "jskzfuypxjoxidxigdjq",
+      "aws-1-eu-west-1.pooler.supabase.com",
+      "dpl_",
+      "prj_",
+    ];
+    const leaks: string[] = [];
+    for (const f of files) {
+      for (const needle of forbidden) {
+        if (f.text.includes(needle)) leaks.push(`${f.path.replace(ROOT + "/", "")}: ${needle}`);
+      }
+    }
+    expect(leaks).toEqual([]);
+  });
+
+  it("docs/private exists and is marked internal", async () => {
+    const { readdir } = await import("node:fs/promises");
+    const dir = resolve(ROOT, "docs", "private");
+    const files = (await readdir(dir)).filter((f) => f.endsWith(".md"));
+    expect(files.length).toBeGreaterThanOrEqual(2);
+    for (const f of files) {
+      const text = await (await import("node:fs/promises")).readFile(resolve(dir, f), "utf8");
+      expect(text, f).toMatch(/Internal\. Do not share/);
+    }
+    const infra = await (
+      await import("node:fs/promises")
+    ).readFile(resolve(dir, "INFRASTRUCTURE.md"), "utf8");
+    expect(infra).toContain("```mermaid");
+    expect(infra).toContain("Backblaze B2");
+    expect(infra).toContain("Tigris");
+    expect(infra).toContain("Filebase");
+  });
+});

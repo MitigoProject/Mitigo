@@ -11,8 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/alham-rizvi/Mitigo/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/alham-rizvi/Mitigo/actions/workflows/ci.yml/badge.svg" /></a>
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-yellow.svg" /></a>
-  <a href="docs/GUIDE.md"><img alt="Guide topics" src="https://img.shields.io/badge/guide-165%20topics-84cc16" /></a>
+  <a href="LICENSE"><img alt="License: Proprietary" src="https://img.shields.io/badge/license-proprietary-red.svg" /></a>
   <a href="CHANGELOG.md"><img alt="Changelog" src="https://img.shields.io/badge/changelog-keep%20a%20changelog-blue" /></a>
 </p>
 
@@ -147,7 +146,7 @@ The full list lives in [`todo.md`](todo.md).
 
 ## Documentation
 
-- [`docs/GUIDE.md`](docs/GUIDE.md): the in app guide source
+- the in-app guide at `/docs` (source in `src/mitigo/docs-content-*.js`)
 - [`deployment.md`](deployment.md): local setup instructions
 - [`CODEBASE.md`](CODEBASE.md): file by file map of the code
 - [`CHANGELOG.md`](CHANGELOG.md): release history
@@ -162,4 +161,4 @@ issue.
 
 ## License
 
-[MIT](LICENSE) © Mitigo contributors.
+[Proprietary](LICENSE) © Alham Rizvi. All rights reserved. Copying, reuse or redistribution of this project, in whole or in part, requires written permission.
