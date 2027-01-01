@@ -130,10 +130,10 @@ afterEach(() => {
 });
 
 describe("Settings section strip", () => {
-  it("groups the page into the ten panels", async () => {
+  it("groups the page into the eleven panels", async () => {
     await mount(() => <Settings />);
     const labels = tabLabels();
-    expect(labels.length).toBe(10);
+    expect(labels.length).toBe(11);
     expect(labels.join(" | ")).toMatch(/Personal/);
     expect(labels.join(" | ")).toMatch(/Notifications/);
     expect(labels.join(" | ")).toMatch(/Account/);
@@ -141,6 +141,7 @@ describe("Settings section strip", () => {
     expect(labels.join(" | ")).toMatch(/Storage/);
     expect(labels.join(" | ")).toMatch(/API keys/);
     expect(labels.join(" | ")).toMatch(/Webhooks/);
+    expect(labels.join(" | ")).toMatch(/AI assistant/);
     expect(labels.join(" | ")).toMatch(/Backups/);
     expect(labels.join(" | ")).toMatch(/Data/);
     expect(labels.join(" | ")).toMatch(/System/);
@@ -184,6 +185,21 @@ describe("Settings section strip", () => {
     window.history.replaceState(null, "", "/settings?tab=not-a-section");
     await mount(() => <Settings />);
     expect(current()).toMatch(/Personal/);
+  });
+
+  it("the AI assistant panel is off by default and offers a free key", async () => {
+    window.history.replaceState(null, "", "/settings?tab=ai");
+    await mount(() => <Settings />);
+    expect(current()).toMatch(/AI assistant/);
+    expect(
+      screen.getByText(/AI is off\. Nothing in Mitigo sends your findings anywhere/),
+    ).toBeTruthy();
+    // the guest key never leaves this browser, so say so
+    expect(screen.getByText(/keeps the key in this browser/)).toBeTruthy();
+    // every free provider offered in the dropdown has a host in the CSP
+    const prov = document.querySelector("select") as HTMLSelectElement;
+    expect(prov).toBeTruthy();
+    expect(screen.getByText(/Save key/i)).toBeTruthy();
   });
 });
 

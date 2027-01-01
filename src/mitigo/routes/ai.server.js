@@ -1,0 +1,257 @@
+// AI assistance routes: draft remediation, technical impact and triage
+// suggestions for a finding. Free providers only (Groq, Cloudflare Workers AI,
+// Google Gemini, OpenRouter), key-optional and behind the SSRF guard.
+//
+// Registered from api.server.js the same way the storage routes are, so the
+// route catalog, the endpoint sweep and the API-key allowlist all see them.
+// Every route is account-scoped: it reads the caller's own profile and their
+// own finding text, so there is no project membership to check and the sweep
+// lists them as self-service routes.
+//
+// A suggestion is a proposal: nothing here writes to a report. The reporter
+// reviews the patch and applies it.
+
+import {
+  AI_PROVIDERS,
+  AI_TASK_IDS,
+  aiStatusView,
+  applySuggestion,
+  buildChatRequest,
+  chatText,
+  providerFromEnv,
+  providerFromKey,
+} from "../ai.js";
+import { decryptText, encryptText } from "../crypto.server.js";
+import { ipIsBlocked, isIpLiteral, outboundUrlProblem } from "../netguard.js";
+
+/**
+ * Register the AI routes on the router in `ctx`.
+ *
+ * ctx = { on, q, T, one, fail, loadDns }
+ */
+export function registerAiRoutes(ctx) {
+  const { on, q, T, one, fail, loadDns } = ctx;
+  const encPass = () => process.env["MITIGO_ENCRYPTION_KEY"] || "";
+
+  // The provider hosts are fixed, but the guard still runs on every call: the
+  // deployment's DNS could be poisoned to a private range, and a separate call
+  // time is where a changed answer is caught.
+  const assertProviderUrl = async (provider) => {
+    const problem = outboundUrlProblem(provider.url);
+    if (problem) fail(400, problem);
+    let host = "";
+    try {
+      host = new URL(provider.url).hostname.toLowerCase();
+    } catch {
+      fail(400, "The provider URL is not valid");
+    }
+    if (isIpLiteral(host)) return;
+    const dns = await loadDns();
+    if (!dns?.lookup) return;
+    try {
+      const addrs = await dns.lookup(host, { all: true, verbatim: true });
+      for (const a of addrs || [])
+        if (ipIsBlocked(a.address))
+          fail(
+            400,
+            "The provider host resolves to a private or reserved address, which is blocked",
+          );
+    } catch (e) {
+      if (e?.status) throw e;
+    }
+  };
+
+  const callProvider = async (provider, taskId, finding) => {
+    const body = buildChatRequest(taskId, finding, provider);
+    if (!body) fail(400, "Unknown AI task");
+    await assertProviderUrl(provider);
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 25000);
+    try {
+      const res = await fetch(provider.url, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: "Bearer " + provider.key,
+        },
+        body: JSON.stringify(body),
+        signal: ctl.signal,
+      });
+      if (!res.ok) {
+        // A short slice of the provider's own message explains a quota or key
+        // refusal. The request (which holds the finding) is never echoed back.
+        const text = await res.text().catch(() => "");
+        const detail = text ? ": " + text.replace(/\s+/g, " ").slice(0, 160) : "";
+        if (res.status === 401 || res.status === 403)
+          fail(503, provider.label + " refused the key" + detail);
+        if (res.status === 429)
+          fail(429, provider.label + " free-tier limit reached - wait a minute and try again");
+        fail(502, provider.label + " answered HTTP " + res.status + detail);
+      }
+      const json = await res.json().catch(() => null);
+      return chatText(json);
+    } catch (e) {
+      if (e?.status) throw e;
+      if (e?.name === "AbortError") fail(504, provider.label + " took too long - try again");
+      fail(502, "Could not reach " + provider.label + ": " + (e?.message || "unknown error"));
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  // The account's AI settings live in profiles.prefs.ai with the key encrypted.
+  // Read the row directly rather than through publicUser so the ciphertext
+  // never reaches a response, and never spread prefs into a reply.
+  const loadAiPrefs = async (userId) => {
+    const row = await one(T("profiles").select("prefs").eq("id", userId));
+    const ai = row?.prefs?.ai;
+    return ai && typeof ai === "object" ? ai : {};
+  };
+
+  const saveAiPrefs = async (userId, ai) => {
+    const row = await one(T("profiles").select("prefs").eq("id", userId));
+    const prefs = { ...(row?.prefs || {}) };
+    if (ai) prefs.ai = ai;
+    else delete prefs.ai;
+    await q(T("profiles").update({ prefs }).eq("id", userId));
+  };
+
+  const envFlags = () =>
+    Object.fromEntries(
+      Object.entries(AI_PROVIDERS).map(([id, p]) => [
+        id,
+        !!(process.env[p.env] && (!p.accountEnv || process.env[p.accountEnv])),
+      ]),
+    );
+
+  // A per-request provider+key wins (the "try it without saving" path), then
+  // the account's stored key, then the deployment's own key.
+  const resolveProvider = async (user, b) => {
+    const reqKey = String(b?.apiKey || "").trim();
+    const reqProvider = String(b?.provider || "")
+      .trim()
+      .toLowerCase();
+    if (reqKey && reqProvider) {
+      const p = providerFromKey(reqProvider, reqKey, {
+        model: String(b?.model || "").trim(),
+        accountId: String(b?.accountId || "").trim(),
+      });
+      if (!p) fail(400, "Unknown AI provider");
+      return p;
+    }
+    const stored = await loadAiPrefs(user.id);
+    if (stored.keyEnc && stored.provider) {
+      const key = decryptText(stored.keyEnc, encPass());
+      if (key) {
+        const p = providerFromKey(stored.provider, key, {
+          model: stored.model || "",
+          accountId: stored.accountId || "",
+        });
+        if (p) return p;
+      }
+    }
+    return providerFromEnv(process.env);
+  };
+
+  on(
+    "GET",
+    "/api/ai/status",
+    async ({ user }) => {
+      const stored = await loadAiPrefs(user.id);
+      const provider = await resolveProvider(user, {});
+      return {
+        ok: true,
+        ...aiStatusView({
+          provider,
+          envFlags: envFlags(),
+          stored: {
+            hasKey: !!stored.keyEnc,
+            provider: stored.provider || "",
+            model: stored.model || "",
+          },
+        }),
+      };
+    },
+    { selfService: true },
+  );
+
+  on(
+    "POST",
+    "/api/ai/suggest",
+    async ({ user, body: b }) => {
+      const taskId = String(b?.task || "").trim();
+      if (!AI_TASK_IDS.includes(taskId)) fail(400, "Pick an AI task: " + AI_TASK_IDS.join(", "));
+      const finding = b?.finding;
+      if (!finding || typeof finding !== "object") fail(400, "Send the finding to work from");
+      if (!String(finding.title || "").trim())
+        fail(400, "Add a title to the finding before asking for a suggestion");
+      const provider = await resolveProvider(user, b);
+      if (!provider)
+        fail(
+          503,
+          "AI is not configured on this deployment. Set GROQ_API_KEY (or another free provider key) on the server, or add your own free key in Settings -> AI.",
+        );
+      const reply = await callProvider(provider, taskId, finding);
+      const out = applySuggestion(taskId, reply, finding, { force: !!b?.force });
+      return {
+        ok: true,
+        task: taskId,
+        provider: provider.label,
+        model: provider.model,
+        trainsOnFree: !!provider.trainsOnFree,
+        ...out,
+      };
+    },
+    { selfService: true },
+  );
+
+  on(
+    "PATCH",
+    "/api/me/ai-key",
+    async ({ user, body: b }) => {
+      const providerId = String(b?.provider || "")
+        .trim()
+        .toLowerCase();
+      const apiKey = String(b?.apiKey || "").trim();
+      if (!apiKey) fail(400, "Paste the provider's API key first");
+      if (!AI_PROVIDERS[providerId]) fail(400, "Unknown AI provider");
+      if (apiKey.length > 400) fail(400, "That key is too long");
+      const accountId = String(b?.accountId || "")
+        .trim()
+        .slice(0, 80);
+      if (AI_PROVIDERS[providerId].accountEnv && !accountId)
+        fail(400, AI_PROVIDERS[providerId].label + " needs the account id as well as the token");
+      if (!encPass())
+        fail(503, "This deployment cannot store credentials: set MITIGO_ENCRYPTION_KEY");
+      const ai = {
+        provider: providerId,
+        keyEnc: encryptText(apiKey, encPass()),
+        model: String(b?.model || "")
+          .trim()
+          .slice(0, 80),
+        accountId,
+        savedAt: new Date().toISOString(),
+      };
+      await saveAiPrefs(user.id, ai);
+      return {
+        ok: true,
+        ownKey: true,
+        provider: AI_PROVIDERS[providerId].label,
+        model: ai.model || AI_PROVIDERS[providerId].model,
+      };
+    },
+    { selfService: true },
+  );
+
+  on(
+    "DELETE",
+    "/api/me/ai-key",
+    async ({ user }) => {
+      await saveAiPrefs(user.id, null);
+      return { ok: true, ownKey: false };
+    },
+    { selfService: true },
+  );
+
+  return {};
+}

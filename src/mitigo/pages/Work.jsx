@@ -32,6 +32,7 @@ import { CONFIDENTIALITY_LABELS, VISIBILITY_LABELS, accessOf } from "../access.j
 import { duplicateSuggestions } from "../metrics.js";
 import { POC_LINK_HELP, pocLinkList } from "../poc-links.js";
 import { PROJECT_FILE_DEFAULTS } from "../storage-caps.js";
+import { AiAssist } from "../ai-cards.jsx";
 
 export const REPORT_TEMPLATES = {
   Blank: {},
@@ -729,7 +730,10 @@ function ReportsView({ param }) {
           title: f.title,
           severity: f.severity,
           impact: f.description || f.title,
+          description: f.description || "",
           cve: f.cve || "",
+          cwe: f.cwe || "",
+          type: f.type || "",
           endpoint: f.assetName || "",
           draft: true,
         });
@@ -1364,6 +1368,9 @@ function EditorView({ param }) {
               submitted.
             </p>
           )}
+        </Card>
+        <Card title="AI assistance" className="wide">
+          <AiAssist finding={f} onApply={(patch) => setF((old) => ({ ...old, ...patch }))} />
         </Card>
         <Card title="Summary, impact and reproduction" className="wide">
           <MarkdownField

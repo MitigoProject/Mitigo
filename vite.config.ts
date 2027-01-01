@@ -23,7 +23,10 @@ const CSP_HEADER =
   // origin, Tigris under the virtual-hosted bucket, IDrive e2 under its cluster
   // host. The runtime policy in src/server.ts narrows these to the exact
   // origins that are configured.
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.backblazeb2.com https://*.t3.storage.dev https://*.idrivee2-*.com";
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.backblazeb2.com https://*.t3.storage.dev https://*.idrivee2-*.com " +
+  // Guest mode calls a free AI provider straight from the browser with the
+  // guest's own key; signed-in users go through /api/ai/* server-side.
+  "https://api.groq.com https://api.cloudflare.com https://generativelanguage.googleapis.com https://openrouter.ai";
 
 export default defineConfig({
   plugins: [

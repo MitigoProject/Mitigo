@@ -31,6 +31,18 @@ function cleanText(v, max) {
 
 export const MAX_IMPORT_FINDINGS = 200;
 
+/** Pull a CWE id out of a SARIF rule's tags ("external/cwe/cwe-089") or text. */
+function cweFromSarif(rule, res) {
+  const tags = [...(rule?.properties?.tags || []), ...(res?.properties?.tags || [])].map(String);
+  for (const t of tags) {
+    const m = /cwe[-/](\d{1,5})/i.exec(t);
+    if (m) return "CWE-" + String(Number(m[1])).padStart(3, "0");
+  }
+  const text = JSON.stringify(rule || {}) + JSON.stringify(res || {});
+  const m = /\bCWE-\d{1,5}\b/i.exec(text);
+  return m ? m[0].toUpperCase() : "";
+}
+
 export function parseSarif(text) {
   let doc;
   try {
@@ -64,16 +76,22 @@ export function parseSarif(text) {
       const uri = cleanText(loc.artifactLocation?.uri || "", 200);
       const startLine = loc.region?.startLine ? `:${loc.region.startLine}` : "";
       const assetName = uri ? uri + startLine : "";
+      // The rule id (for example js/sql-injection from CodeQL) is useful in the
+      // report body: it names the check that fired and makes a finding
+      // repeatable across scans.
+      const ruleId = cleanText(res.ruleId || rule.id || "", 80);
       const bodyParts = [
         rule.fullDescription?.text && String(rule.fullDescription.text) !== title
           ? String(rule.fullDescription.text)
           : "",
         res.message?.text && String(res.message.text) !== title ? String(res.message.text) : "",
+        ruleId ? `Rule: ${ruleId}` : "",
         toolName ? `Imported from SARIF (${toolName})` : "Imported from SARIF",
       ].filter(Boolean);
       const description = bodyParts.join("\n\n").slice(0, 8000);
       const cve = (CVE_IN_TEXT.exec(JSON.stringify(res)) || [])[0]?.toUpperCase() || "";
-      out.push({ title, severity, description, assetName, cve });
+      const cwe = cweFromSarif(rule, res);
+      out.push({ title, severity, description, assetName, cve, cwe, rule: ruleId });
       if (out.length >= MAX_IMPORT_FINDINGS) break;
     }
     if (out.length >= MAX_IMPORT_FINDINGS) break;

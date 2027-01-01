@@ -55,6 +55,38 @@ const store = () => {
     return null;
   }
 };
+
+// A guest's own free AI provider key. Guest workspaces live in this browser
+// only, so the key does too - it is never sent anywhere except the provider's
+// own endpoint. Stored under its own key so switching guest accounts does not
+// lose it, and cleared by the same Settings button that saves it.
+const GUEST_AI_KEY = "mitigo-guest-ai";
+const guestAiKey = () => {
+  try {
+    const raw = store()?.getItem(GUEST_AI_KEY);
+    if (!raw) return null;
+    const v = JSON.parse(raw);
+    return v && v.provider && v.apiKey ? v : null;
+  } catch {
+    return null;
+  }
+};
+const storeGuestAiKey = (v) => {
+  try {
+    store()?.setItem(GUEST_AI_KEY, JSON.stringify(v));
+    return true;
+  } catch {
+    return false;
+  }
+};
+const clearGuestAiKey = () => {
+  try {
+    store()?.removeItem(GUEST_AI_KEY);
+  } catch {
+    /* storage unavailable: nothing was stored */
+  }
+};
+
 const nowISO = () => new Date().toISOString();
 const uid = (p) => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 9)}`;
 const randFrom = (n, alpha) => {
@@ -3108,6 +3140,117 @@ export async function guestRequest(method, url, body = {}) {
       };
     }
   }
+  // Free AI assistance in guest mode. A guest workspace has no server, so
+  // there is no deployment key to borrow - and the browser must never hold
+  // one. The assistant still works if the guest pastes their own free
+  // provider key, stored in this browser only; with no key the request is
+  // refused with the plain "not configured" message the UI turns into a
+  // manual-entry hint.
+  if (path === "/api/ai/status" && method === "GET") {
+    const m = await import("./ai.js");
+    const saved = guestAiKey();
+    const provider = saved
+      ? m.providerFromKey(saved.provider, saved.apiKey, {
+          model: saved.model,
+          accountId: saved.accountId,
+        })
+      : null;
+    return {
+      ok: true,
+      ...m.aiStatusView({
+        provider,
+        envFlags: {},
+        stored: { hasKey: !!saved, provider: saved?.provider || "", model: saved?.model || "" },
+      }),
+      guestMode: true,
+    };
+  }
+  if (path === "/api/ai/suggest" && method === "POST") {
+    const m = await import("./ai.js");
+    const taskId = String(b?.task || "").trim();
+    if (!m.AI_TASK_IDS.includes(taskId)) fail("Pick an AI task: " + m.AI_TASK_IDS.join(", "));
+    const finding = b?.finding;
+    if (!finding || typeof finding !== "object") fail("Send the finding to work from");
+    if (!String(finding.title || "").trim())
+      fail("Add a title to the finding before asking for a suggestion");
+    const saved = guestAiKey();
+    if (!saved)
+      fail(
+        "AI is not configured in guest mode. Paste your own free provider key below - it is stored in this browser only - or sign in to use the deployment's key.",
+      );
+    const provider = m.providerFromKey(saved.provider, saved.apiKey, {
+      model: saved.model,
+      accountId: saved.accountId,
+    });
+    if (!provider) fail("Unknown AI provider");
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 25000);
+    let reply = "";
+    try {
+      const r = await fetch(provider.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + provider.key },
+        body: JSON.stringify(m.buildChatRequest(taskId, finding, provider)),
+        signal: ctl.signal,
+      });
+      if (!r.ok) {
+        if (r.status === 401 || r.status === 403) fail(provider.label + " refused the key");
+        if (r.status === 429)
+          fail(provider.label + " free-tier limit reached - wait a minute and try again");
+        fail(provider.label + " answered HTTP " + r.status);
+      }
+      reply = m.chatText(await r.json().catch(() => null));
+    } catch (e) {
+      if (String(e?.message || "").match(/refused the key|limit reached|answered HTTP/)) throw e;
+      fail(
+        "Could not reach " +
+          provider.label +
+          (e?.name === "AbortError" ? " - it took too long" : ""),
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+    const out = m.applySuggestion(taskId, reply, finding, { force: !!b?.force });
+    return {
+      ok: true,
+      task: taskId,
+      provider: provider.label,
+      model: provider.model,
+      trainsOnFree: !!provider.trainsOnFree,
+      ...out,
+    };
+  }
+  if (path === "/api/me/ai-key" && (method === "PATCH" || method === "DELETE")) {
+    if (method === "DELETE") {
+      clearGuestAiKey();
+      return { ok: true, ownKey: false };
+    }
+    const m = await import("./ai.js");
+    const providerId = String(b?.provider || "")
+      .trim()
+      .toLowerCase();
+    const apiKey = String(b?.apiKey || "").trim();
+    if (!apiKey) fail("Paste the provider's API key first");
+    if (!m.AI_PROVIDERS[providerId]) fail("Unknown AI provider");
+    const accountId = String(b?.accountId || "").trim();
+    if (m.AI_PROVIDERS[providerId].accountEnv && !accountId)
+      fail(m.AI_PROVIDERS[providerId].label + " needs the account id as well as the token");
+    storeGuestAiKey({
+      provider: providerId,
+      apiKey,
+      model: String(b?.model || "")
+        .trim()
+        .slice(0, 80),
+      accountId: accountId.slice(0, 80),
+    });
+    return {
+      ok: true,
+      ownKey: true,
+      provider: m.AI_PROVIDERS[providerId].label,
+      model: String(b?.model || "").trim() || m.AI_PROVIDERS[providerId].model,
+    };
+  }
+
   if (method === "POST" && path === "/api/importers/nuclei") {
     const m = await import("./importers.js");
     const rows = m.parseNucleiJsonl(String(b.text || ""));
@@ -3121,6 +3264,16 @@ export async function guestRequest(method, url, body = {}) {
   if (method === "POST" && path === "/api/importers/dependabot") {
     const m = await import("./importers.js");
     const rows = m.parseDependabotJson(String(b.text || ""));
+    return { ok: true, count: rows.length, rows };
+  }
+  if (method === "POST" && path === "/api/importers/sarif") {
+    const m = await import("./importers.js");
+    let rows;
+    try {
+      rows = m.parseSarif(String(b.text || ""));
+    } catch (e) {
+      fail(e?.message || "Could not read that file");
+    }
     return { ok: true, count: rows.length, rows };
   }
 

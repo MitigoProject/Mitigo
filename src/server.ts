@@ -159,7 +159,13 @@ function withSecurityHeaders(response: Response, pathname = ""): Response {
     const b2 = b2Origin();
     const tigris = tigrisOrigin();
     const idrive = idriveOrigin();
-    const connect = ["'self'", sb, sbWs, b2, tigris, idrive].filter(Boolean).join(" ");
+    // Guest mode has no server, so a guest who pastes their own free AI key
+    // calls the provider straight from the browser. These four are the only
+    // third-party origins the browser may reach; signed-in users never use
+    // them (all AI calls go through /api/ai/* server-side).
+    const aiHosts =
+      "https://api.groq.com https://api.cloudflare.com https://generativelanguage.googleapis.com https://openrouter.ai";
+    const connect = ["'self'", sb, sbWs, b2, tigris, idrive, aiHosts].filter(Boolean).join(" ");
     const img = ["'self'", "data:", "blob:", sb].filter(Boolean).join(" ");
     const media = ["'self'", "blob:"].join(" ");
     headers.set(

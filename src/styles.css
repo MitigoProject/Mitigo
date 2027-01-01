@@ -5150,6 +5150,47 @@ main:not(.page-dashboard) .dsec > h2 {
   align-items: center;
   padding-top: 2px;
 }
+/* Team members are a flat list, one row per person: the old five-column
+   table clipped Role, Status and the actions off-screen on a phone. The name
+   and email sit left, the role select and the buttons wrap underneath them
+   on a narrow screen instead of scrolling sideways out of view. */
+.member-list {
+  margin-bottom: 6px;
+}
+.member-row {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.member-main {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+.member-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.member-name .m {
+  font-weight: 400;
+}
+.member-email {
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+  margin-top: 2px;
+}
+.member-acts {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.member-acts select {
+  max-width: 100%;
+}
 @media (max-width: 640px) {
   .rowitem {
     flex-wrap: wrap;
@@ -5157,6 +5198,14 @@ main:not(.page-dashboard) .dsec > h2 {
   .rowacts {
     width: 100%;
     padding-left: 50px;
+  }
+  .member-acts {
+    width: 100%;
+    padding-left: 46px;
+  }
+  .member-acts > button,
+  .member-acts > select {
+    flex: 1 1 auto;
   }
 }
 
