@@ -106,7 +106,7 @@
     "javascript-obfuscator": "^5.12.3",
     "jsdom": "^31.3.0",
     "lightningcss": "^1.33.0",
-    "nitro": "3.0.260603-beta",
+    "nitro": "3.0.26122300",
     "postgres": "^4.4.0",
     "prettier": "^3.7.3",
     "typescript": "^5.8.3",
