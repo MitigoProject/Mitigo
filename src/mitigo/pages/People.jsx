@@ -46,10 +46,30 @@ import { AppearanceCard } from "../AppearanceCard.jsx";
 import { StorageCard } from "../StorageCard.jsx";
 import { PROJECT_FILE_DEFAULTS } from "../storage-caps.js";
 
+const MEMBERS_SECTIONS = [
+  { id: "team", label: "Team", note: "Everyone in this project, their role and their status." },
+  {
+    id: "invite",
+    label: "Invite",
+    note: "Send one invite, or paste a list of emails to invite together.",
+  },
+  {
+    id: "join",
+    label: "How people join",
+    note: "Whether people join by invite, by link or by request.",
+  },
+  {
+    id: "roles",
+    label: "Roles",
+    note: "What each built-in role can do, and your own custom roles.",
+  },
+];
+
 export function Members({ param }) {
   const ctx = useApp();
   const pid = param || ctx.projects[0]?.id;
   const proj = ctx.projectOf(pid);
+  const [mTab, setMTab] = useState("team");
   const [email, setEmail] = useState("");
   const [bulk, setBulk] = useState("");
   const [role, setRole] = useState("Developer");
@@ -75,313 +95,165 @@ export function Members({ param }) {
     <>
       <Head
         title="Members and roles"
+        muted={(MEMBERS_SECTIONS.find((s) => s.id === mTab) || MEMBERS_SECTIONS[0]).label}
         actions={<Btn onClick={() => ctx.nav("overview/" + pid)}>{proj.name}</Btn>}
       />
-      <Grid>
-        <Card title="Team" className="wide">
-          <Table
-            cols={["Name", "Email", "Role", "Status", "Actions"]}
-            rows={members.map((m) => {
-              const roleVal = m.role === "custom" ? "custom|" + (m.customRole || "custom") : m.role;
-              const suspended = m.status === "suspended";
-              return [
-                <span key="n" style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
-                  <Avatar u={ctx.userByName(m.userId)} /> {ctx.userByName(m.userId).name}
-                </span>,
-                ctx.userByName(m.userId).email,
-                <select
-                  key="r"
-                  value={roleVal}
-                  style={{ width: 190 }}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    if (v.startsWith("custom|"))
-                      ctx.changeRole(pid, m.id, "custom", v.split("|")[1]);
-                    else ctx.changeRole(pid, m.id, v);
-                  }}
-                >
-                  {BUILTIN_ROLES.map((r) => (
-                    <option key={r.name}>{r.name}</option>
-                  ))}
-                  {customRoles.map((cr) => (
-                    <option key={cr.id} value={"custom|" + cr.name}>
-                      {cr.name} (custom)
-                    </option>
-                  ))}
-                </select>,
-                <span key="s" className={suspended ? "p High" : "p"}>
-                  {suspended ? "Suspended" : "Active"}
-                </span>,
-                <span key="a" className="row">
-                  {suspended ? (
-                    <Btn onClick={() => ctx.setMemberStatus(m.id, "active")}>Reactivate</Btn>
-                  ) : (
-                    <Btn
-                      disabled={m.userId === ctx.user.id}
-                      title={
-                        m.userId === ctx.user.id
-                          ? "You cannot suspend yourself"
-                          : "Pause their access without removing them"
-                      }
-                      onClick={() => {
-                        if (
-                          confirm(
-                            "Suspend " +
-                              ctx.userByName(m.userId).name +
-                              "? They lose access until reactivated; their work stays.",
-                          )
-                        )
-                          ctx.setMemberStatus(m.id, "suspended");
+      <nav className="page-tabs" aria-label="Members sections">
+        {MEMBERS_SECTIONS.map((sec) => (
+          <button
+            key={sec.id}
+            type="button"
+            className={"page-tab" + (sec.id === mTab ? " on" : "")}
+            aria-current={sec.id === mTab ? "page" : undefined}
+            onClick={() => setMTab(sec.id)}
+          >
+            {sec.label}
+          </button>
+        ))}
+      </nav>
+      <p className="m set-note">
+        {(MEMBERS_SECTIONS.find((s) => s.id === mTab) || MEMBERS_SECTIONS[0]).note}
+      </p>
+      {mTab === "team" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card title="Team">
+              <Table
+                cols={["Name", "Email", "Role", "Status", "Actions"]}
+                rows={members.map((m) => {
+                  const roleVal =
+                    m.role === "custom" ? "custom|" + (m.customRole || "custom") : m.role;
+                  const suspended = m.status === "suspended";
+                  return [
+                    <span key="n" style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+                      <Avatar u={ctx.userByName(m.userId)} /> {ctx.userByName(m.userId).name}
+                    </span>,
+                    ctx.userByName(m.userId).email,
+                    <select
+                      key="r"
+                      value={roleVal}
+                      style={{ width: 190 }}
+                      onChange={(e) => {
+                        const v = e.target.value;
+                        if (v.startsWith("custom|"))
+                          ctx.changeRole(pid, m.id, "custom", v.split("|")[1]);
+                        else ctx.changeRole(pid, m.id, v);
                       }}
                     >
-                      Suspend
-                    </Btn>
-                  )}
-                  <Btn
-                    className="danger"
-                    onClick={() => {
-                      if (
-                        confirm(
-                          "Remove " + ctx.userByName(m.userId).name + " from " + proj.name + "?",
-                        )
-                      )
-                        ctx.removeMember(pid, m.id);
-                    }}
-                  >
-                    Remove
-                  </Btn>
-                </span>,
-              ];
-            })}
-          />
-          <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-            Suspended members keep their history but cannot sign in to this project. The last Owner
-            cannot be suspended, demoted or removed - transfer ownership first (Project settings).
-          </p>
-        </Card>
-        <Card title="Invite member">
-          <F label="Email" value={email} onChange={setEmail} placeholder="dev@company.com" />
-          <Sel
-            label="Role at invite time"
-            value={role}
-            onChange={setRole}
-            options={[...BUILTIN_ROLES.map((r) => r.name), ...customRoles.map((c) => c.name)]}
-          />
-          <div className="row">
-            <Btn
-              kind="pri"
-              onClick={async () => {
-                const want = email;
-                const out = await ctx.inviteMember(pid, want, role);
-                if (out?.token)
-                  setLastInvite({
-                    email: want,
-                    role,
-                    token: out.token,
-                    emailed: !!out.emailed,
-                    link: `${location.origin}/invite/${out.token}`,
-                  });
-                setEmail("");
-              }}
-            >
-              Create invite
-            </Btn>
-            <Btn
-              onClick={() => {
-                const l = ctx.copyInviteLink(pid, email);
-                if (l)
-                  setLastInvite({
-                    email: email || "invitee",
-                    role,
-                    token: l.split("/").pop(),
-                    emailed: false,
-                    link: l,
-                  });
-              }}
-            >
-              Copy link for last invite
-            </Btn>
-          </div>
-          {lastInvite && (
-            <div
-              style={{
-                border: "1px solid var(--line)",
-                borderRadius: 12,
-                padding: 12,
-                margin: "10px 0",
-              }}
-            >
-              <p style={{ fontSize: 13, marginBottom: 6 }}>
-                Invite for <b>{lastInvite.email}</b> as <b>{lastInvite.role}</b>
-                {lastInvite.emailed ? " was emailed." : " is ready - send them this link:"}
-              </p>
-              <code style={{ fontSize: 12, wordBreak: "break-all" }}>{lastInvite.link}</code>
-              <div className="row" style={{ marginTop: 8 }}>
-                <Btn
-                  onClick={() =>
-                    navigator.clipboard?.writeText(lastInvite.link).then(
-                      () => ctx.say("Invite link copied"),
-                      () => ctx.say("Copy failed", true),
-                    )
-                  }
-                >
-                  Copy invite link
-                </Btn>
-                <a className="btnlink" href={lastInvite.link} target="_blank" rel="noreferrer">
-                  Open invite page
-                </a>
-                <Btn onClick={() => setLastInvite(null)}>Dismiss</Btn>
-              </div>
-              {!lastInvite.emailed && (
-                <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-                  No mailer is configured on this deployment, so the invite is a link you share
-                  yourself. Once SMTP is set up the same button emails it automatically.
-                </p>
-              )}
-            </div>
-          )}
-          <TA
-            label="Or invite several people at once - one email per line, same role as above"
-            value={bulk}
-            onChange={setBulk}
-            placeholder={"ana@company.com\nben@company.com"}
-          />
-          <Btn
-            onClick={async () => {
-              const list = [
-                ...new Set(
-                  bulk
-                    .split(/[\s,;]+/)
-                    .map((e) => e.trim().toLowerCase())
-                    .filter((e) => e.includes("@")),
-                ),
-              ];
-              if (!list.length) return ctx.say("Paste at least one email address", true);
-              for (const e of list) await ctx.inviteMember(pid, e, role);
-              setBulk("");
-            }}
-          >
-            Invite everyone in the box
-          </Btn>
-          <p className="m" style={{ marginTop: 8, fontSize: 12 }}>
-            Invites expire in 7 days. The invitee signs up or signs in with that exact email and
-            opens the link. If a mailer is configured the invite is emailed too; otherwise share the
-            link directly.
-          </p>
-          {!!pending.length && (
-            <>
-              <hr className="sep" />
-              <Table
-                cols={["Email", "Role", "Expires", "Link", ""]}
-                rows={pending.map((i) => [
-                  i.email || "Join link",
-                  i.role,
-                  new Date(i.expiresAt).toLocaleDateString("en-GB"),
-                  <Btn
-                    key="b"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(`${location.origin}/invite/${i.token}`);
-                      ctx.say("Link copied");
-                    }}
-                  >
-                    Copy
-                  </Btn>,
-                  <Btn
-                    key="r"
-                    className="danger"
-                    onClick={() => {
-                      if (
-                        confirm(
-                          "Revoke the invite for " +
-                            (i.email || "this join link") +
-                            "? The link stops working at once.",
-                        )
-                      )
-                        ctx.revokeInvite(i.id);
-                    }}
-                  >
-                    Revoke
-                  </Btn>,
-                ])}
-              />
-            </>
-          )}
-        </Card>
-        {joinPolicy === "request" && (
-          <Card title="Join requests" className="wide">
-            {requests.length ? (
-              <Table
-                cols={["Who", "Requested role", "Requested", "Actions"]}
-                rows={requests.map((r) => {
-                  const who = ctx.userByName(r.userId);
-                  return [
-                    <span key="w">
-                      {who.name || r.userId}
-                      <span className="m" style={{ fontSize: 12 }}>
-                        {who.email ? " - " + who.email : ""}
-                      </span>
+                      {BUILTIN_ROLES.map((r) => (
+                        <option key={r.name}>{r.name}</option>
+                      ))}
+                      {customRoles.map((cr) => (
+                        <option key={cr.id} value={"custom|" + cr.name}>
+                          {cr.name} (custom)
+                        </option>
+                      ))}
+                    </select>,
+                    <span key="s" className={suspended ? "p High" : "p"}>
+                      {suspended ? "Suspended" : "Active"}
                     </span>,
-                    r.role,
-                    new Date(r.at).toLocaleDateString("en-GB"),
                     <span key="a" className="row">
-                      <Btn kind="pri" onClick={() => ctx.approveJoinRequest(r.id)}>
-                        Approve
-                      </Btn>
+                      {suspended ? (
+                        <Btn onClick={() => ctx.setMemberStatus(m.id, "active")}>Reactivate</Btn>
+                      ) : (
+                        <Btn
+                          disabled={m.userId === ctx.user.id}
+                          title={
+                            m.userId === ctx.user.id
+                              ? "You cannot suspend yourself"
+                              : "Pause their access without removing them"
+                          }
+                          onClick={() => {
+                            if (
+                              confirm(
+                                "Suspend " +
+                                  ctx.userByName(m.userId).name +
+                                  "? They lose access until reactivated; their work stays.",
+                              )
+                            )
+                              ctx.setMemberStatus(m.id, "suspended");
+                          }}
+                        >
+                          Suspend
+                        </Btn>
+                      )}
                       <Btn
                         className="danger"
                         onClick={() => {
-                          if (confirm("Reject the request from " + (who.name || r.userId) + "?"))
-                            ctx.rejectJoinRequest(r.id);
+                          if (
+                            confirm(
+                              "Remove " +
+                                ctx.userByName(m.userId).name +
+                                " from " +
+                                proj.name +
+                                "?",
+                            )
+                          )
+                            ctx.removeMember(pid, m.id);
                         }}
                       >
-                        Reject
+                        Remove
                       </Btn>
                     </span>,
                   ];
                 })}
               />
-            ) : (
-              <p className="m" style={{ fontSize: 13 }}>
-                No pending join requests. People signed in who open this project can ask to join,
-                and the request lands here.
+              <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+                Suspended members keep their history but cannot sign in to this project. The last
+                Owner cannot be suspended, demoted or removed - transfer ownership first (Project
+                settings).
               </p>
-            )}
-            <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-              Join requests give no access until you approve them. Anyone who can manage members can
-              approve or reject.
-            </p>
-          </Card>
-        )}
-        <Card title="How people can join">
-          <p className="m" style={{ fontSize: 13, marginBottom: 10 }}>
-            {joinSummary(access)}
-          </p>
-          {joinPolicy === "link" ? (
-            <>
+            </Card>
+          </div>
+        </section>
+      )}
+      {mTab === "invite" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card title="Invite member">
+              <F label="Email" value={email} onChange={setEmail} placeholder="dev@company.com" />
               <Sel
-                label="Role given to anyone who joins with the link"
+                label="Role at invite time"
                 value={role}
                 onChange={setRole}
-                options={[
-                  ...BUILTIN_ROLES.map((r) => r.name).filter((r) => r !== "Owner"),
-                  ...customRoles.map((c) => c.name),
-                ]}
+                options={[...BUILTIN_ROLES.map((r) => r.name), ...customRoles.map((c) => c.name)]}
               />
               <div className="row">
                 <Btn
                   kind="pri"
                   onClick={async () => {
-                    const out = await ctx.createJoinLink(
-                      pid,
-                      role === "Owner" ? "Developer" : role,
-                    );
-                    if (out?.token) setJoinLink(`${location.origin}/invite/${out.token}`);
+                    const want = email;
+                    const out = await ctx.inviteMember(pid, want, role);
+                    if (out?.token)
+                      setLastInvite({
+                        email: want,
+                        role,
+                        token: out.token,
+                        emailed: !!out.emailed,
+                        link: `${location.origin}/invite/${out.token}`,
+                      });
+                    setEmail("");
                   }}
                 >
-                  Create join link
+                  Create invite
+                </Btn>
+                <Btn
+                  onClick={() => {
+                    const l = ctx.copyInviteLink(pid, email);
+                    if (l)
+                      setLastInvite({
+                        email: email || "invitee",
+                        role,
+                        token: l.split("/").pop(),
+                        emailed: false,
+                        link: l,
+                      });
+                  }}
+                >
+                  Copy link for last invite
                 </Btn>
               </div>
-              {joinLink && (
+              {lastInvite && (
                 <div
                   style={{
                     border: "1px solid var(--line)",
@@ -391,37 +263,76 @@ export function Members({ param }) {
                   }}
                 >
                   <p style={{ fontSize: 13, marginBottom: 6 }}>
-                    Join link ready - anyone signed in who opens it joins as <b>{role}</b>.
+                    Invite for <b>{lastInvite.email}</b> as <b>{lastInvite.role}</b>
+                    {lastInvite.emailed ? " was emailed." : " is ready - send them this link:"}
                   </p>
-                  <code style={{ fontSize: 12, wordBreak: "break-all" }}>{joinLink}</code>
+                  <code style={{ fontSize: 12, wordBreak: "break-all" }}>{lastInvite.link}</code>
                   <div className="row" style={{ marginTop: 8 }}>
                     <Btn
                       onClick={() =>
-                        navigator.clipboard?.writeText(joinLink).then(
-                          () => ctx.say("Join link copied"),
+                        navigator.clipboard?.writeText(lastInvite.link).then(
+                          () => ctx.say("Invite link copied"),
                           () => ctx.say("Copy failed", true),
                         )
                       }
                     >
-                      Copy join link
+                      Copy invite link
                     </Btn>
-                    <Btn onClick={() => setJoinLink(null)}>Dismiss</Btn>
+                    <a className="btnlink" href={lastInvite.link} target="_blank" rel="noreferrer">
+                      Open invite page
+                    </a>
+                    <Btn onClick={() => setLastInvite(null)}>Dismiss</Btn>
                   </div>
+                  {!lastInvite.emailed && (
+                    <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+                      No mailer is configured on this deployment, so the invite is a link you share
+                      yourself. Once SMTP is set up the same button emails it automatically.
+                    </p>
+                  )}
                 </div>
               )}
-              {!!joinLinks.length && (
+              <TA
+                label="Or invite several people at once - one email per line, same role as above"
+                value={bulk}
+                onChange={setBulk}
+                placeholder={"ana@company.com\nben@company.com"}
+              />
+              <Btn
+                onClick={async () => {
+                  const list = [
+                    ...new Set(
+                      bulk
+                        .split(/[\s,;]+/)
+                        .map((e) => e.trim().toLowerCase())
+                        .filter((e) => e.includes("@")),
+                    ),
+                  ];
+                  if (!list.length) return ctx.say("Paste at least one email address", true);
+                  for (const e of list) await ctx.inviteMember(pid, e, role);
+                  setBulk("");
+                }}
+              >
+                Invite everyone in the box
+              </Btn>
+              <p className="m" style={{ marginTop: 8, fontSize: 12 }}>
+                Invites expire in 7 days. The invitee signs up or signs in with that exact email and
+                opens the link. If a mailer is configured the invite is emailed too; otherwise share
+                the link directly.
+              </p>
+              {!!pending.length && (
                 <>
                   <hr className="sep" />
                   <Table
-                    cols={["Role", "Expires", "Link", ""]}
-                    rows={joinLinks.map((i) => [
+                    cols={["Email", "Role", "Expires", "Link", ""]}
+                    rows={pending.map((i) => [
+                      i.email || "Join link",
                       i.role,
                       new Date(i.expiresAt).toLocaleDateString("en-GB"),
                       <Btn
                         key="b"
                         onClick={() => {
                           navigator.clipboard?.writeText(`${location.origin}/invite/${i.token}`);
-                          ctx.say("Join link copied");
+                          ctx.say("Link copied");
                         }}
                       >
                         Copy
@@ -430,7 +341,13 @@ export function Members({ param }) {
                         key="r"
                         className="danger"
                         onClick={() => {
-                          if (confirm("Revoke this join link? It stops working at once."))
+                          if (
+                            confirm(
+                              "Revoke the invite for " +
+                                (i.email || "this join link") +
+                                "? The link stops working at once.",
+                            )
+                          )
                             ctx.revokeInvite(i.id);
                         }}
                       >
@@ -440,82 +357,243 @@ export function Members({ param }) {
                   />
                 </>
               )}
-              <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-                Join links are not tied to an email. Each one works once; create a fresh link for
-                each person you invite.
-              </p>
-            </>
-          ) : joinPolicy === "request" ? (
-            <p className="m" style={{ fontSize: 12.5 }}>
-              People can ask to join from the project page. Approve or reject the requests above.
-              Email invites still work as usual.
-            </p>
-          ) : (
-            <p className="m" style={{ fontSize: 12.5 }}>
-              Invite only: send an email invite below. Nobody can add themselves to this project.
-            </p>
-          )}
-          <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-            Change this in <a href={`/rules/${pid}`}>Project settings</a> under “How people join”.
-          </p>
-        </Card>
-        <Card title="Create custom role">
-          <Sel
-            label="Start from a built-in role"
-            value={tpl}
-            onChange={(v) => {
-              setTpl(v);
-              setRp(BUILTIN_ROLES.find((r) => r.name === v)?.perms || ["view"]);
-            }}
-            options={BUILTIN_ROLES.map((r) => r.name)}
-          />
-          <F label="Role name" value={rn} onChange={setRn} />
-          <div
-            style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 12 }}
-          >
-            {PERMS.map((p) => (
-              <ChkOne
-                key={p}
-                label={PERM_LABELS[p]}
-                checked={rp.includes(p)}
-                onChange={(on) => setRp(rp.includes(p) ? rp.filter((x) => x !== p) : [...rp, p])}
-              />
-            ))}
+            </Card>
           </div>
-          <Btn
-            kind="pri"
-            onClick={() => {
-              ctx.createCustomRole(pid, { name: rn, perms: rp });
-              setRn("");
-              setRp(["view"]);
-            }}
-          >
-            Save role
-          </Btn>
-          <p className="m" style={{ marginTop: 8, fontSize: 12 }}>
-            Custom roles must include “View project” and can only grant the permissions listed here
-            - the server enforces the same list on every request.
-          </p>
-          {customRoles.map((cr) => (
-            <CustomRoleEditor key={cr.id} pid={pid} role={cr} />
-          ))}
-        </Card>
-        <Card title="Built-in roles and permissions" className="wide">
-          <Table
-            cols={["Permission", ...BUILTIN_ROLES.map((r) => r.name)]}
-            rows={PERMS.map((p) => [
-              PERM_LABELS[p],
-              ...BUILTIN_ROLES.map((r) => (r.perms.includes(p) ? "✓" : "-")),
-            ])}
-          />
-          <List items={BUILTIN_ROLES.map((r) => `${r.name} - ${ROLE_DESCS[r.name]}`)} />
-          <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-            New built-ins: Security Lead (triage and approvals), QA / Retester (verifies fixes),
-            DevOps (integrations and backups), Auditor (read-only with the full log) and Client
-            (follows findings and exports). Owner is the only built-in that can delete reports.
-          </p>
-        </Card>
-      </Grid>
+        </section>
+      )}
+      {mTab === "join" && (
+        <section className="dsec">
+          <div className="dgrid">
+            {joinPolicy === "request" && (
+              <Card title="Join requests" className="wide">
+                {requests.length ? (
+                  <Table
+                    cols={["Who", "Requested role", "Requested", "Actions"]}
+                    rows={requests.map((r) => {
+                      const who = ctx.userByName(r.userId);
+                      return [
+                        <span key="w">
+                          {who.name || r.userId}
+                          <span className="m" style={{ fontSize: 12 }}>
+                            {who.email ? " - " + who.email : ""}
+                          </span>
+                        </span>,
+                        r.role,
+                        new Date(r.at).toLocaleDateString("en-GB"),
+                        <span key="a" className="row">
+                          <Btn kind="pri" onClick={() => ctx.approveJoinRequest(r.id)}>
+                            Approve
+                          </Btn>
+                          <Btn
+                            className="danger"
+                            onClick={() => {
+                              if (
+                                confirm("Reject the request from " + (who.name || r.userId) + "?")
+                              )
+                                ctx.rejectJoinRequest(r.id);
+                            }}
+                          >
+                            Reject
+                          </Btn>
+                        </span>,
+                      ];
+                    })}
+                  />
+                ) : (
+                  <p className="m" style={{ fontSize: 13 }}>
+                    No pending join requests. People signed in who open this project can ask to
+                    join, and the request lands here.
+                  </p>
+                )}
+                <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+                  Join requests give no access until you approve them. Anyone who can manage members
+                  can approve or reject.
+                </p>
+              </Card>
+            )}
+          </div>
+        </section>
+      )}
+      {mTab === "roles" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card title="How people can join">
+              <p className="m" style={{ fontSize: 13, marginBottom: 10 }}>
+                {joinSummary(access)}
+              </p>
+              {joinPolicy === "link" ? (
+                <>
+                  <Sel
+                    label="Role given to anyone who joins with the link"
+                    value={role}
+                    onChange={setRole}
+                    options={[
+                      ...BUILTIN_ROLES.map((r) => r.name).filter((r) => r !== "Owner"),
+                      ...customRoles.map((c) => c.name),
+                    ]}
+                  />
+                  <div className="row">
+                    <Btn
+                      kind="pri"
+                      onClick={async () => {
+                        const out = await ctx.createJoinLink(
+                          pid,
+                          role === "Owner" ? "Developer" : role,
+                        );
+                        if (out?.token) setJoinLink(`${location.origin}/invite/${out.token}`);
+                      }}
+                    >
+                      Create join link
+                    </Btn>
+                  </div>
+                  {joinLink && (
+                    <div
+                      style={{
+                        border: "1px solid var(--line)",
+                        borderRadius: 12,
+                        padding: 12,
+                        margin: "10px 0",
+                      }}
+                    >
+                      <p style={{ fontSize: 13, marginBottom: 6 }}>
+                        Join link ready - anyone signed in who opens it joins as <b>{role}</b>.
+                      </p>
+                      <code style={{ fontSize: 12, wordBreak: "break-all" }}>{joinLink}</code>
+                      <div className="row" style={{ marginTop: 8 }}>
+                        <Btn
+                          onClick={() =>
+                            navigator.clipboard?.writeText(joinLink).then(
+                              () => ctx.say("Join link copied"),
+                              () => ctx.say("Copy failed", true),
+                            )
+                          }
+                        >
+                          Copy join link
+                        </Btn>
+                        <Btn onClick={() => setJoinLink(null)}>Dismiss</Btn>
+                      </div>
+                    </div>
+                  )}
+                  {!!joinLinks.length && (
+                    <>
+                      <hr className="sep" />
+                      <Table
+                        cols={["Role", "Expires", "Link", ""]}
+                        rows={joinLinks.map((i) => [
+                          i.role,
+                          new Date(i.expiresAt).toLocaleDateString("en-GB"),
+                          <Btn
+                            key="b"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(
+                                `${location.origin}/invite/${i.token}`,
+                              );
+                              ctx.say("Join link copied");
+                            }}
+                          >
+                            Copy
+                          </Btn>,
+                          <Btn
+                            key="r"
+                            className="danger"
+                            onClick={() => {
+                              if (confirm("Revoke this join link? It stops working at once."))
+                                ctx.revokeInvite(i.id);
+                            }}
+                          >
+                            Revoke
+                          </Btn>,
+                        ])}
+                      />
+                    </>
+                  )}
+                  <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+                    Join links are not tied to an email. Each one works once; create a fresh link
+                    for each person you invite.
+                  </p>
+                </>
+              ) : joinPolicy === "request" ? (
+                <p className="m" style={{ fontSize: 12.5 }}>
+                  People can ask to join from the project page. Approve or reject the requests
+                  above. Email invites still work as usual.
+                </p>
+              ) : (
+                <p className="m" style={{ fontSize: 12.5 }}>
+                  Invite only: send an email invite below. Nobody can add themselves to this
+                  project.
+                </p>
+              )}
+              <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+                Change this in <a href={`/rules/${pid}`}>Project settings</a> under “How people
+                join”.
+              </p>
+            </Card>
+            <Card title="Create custom role">
+              <Sel
+                label="Start from a built-in role"
+                value={tpl}
+                onChange={(v) => {
+                  setTpl(v);
+                  setRp(BUILTIN_ROLES.find((r) => r.name === v)?.perms || ["view"]);
+                }}
+                options={BUILTIN_ROLES.map((r) => r.name)}
+              />
+              <F label="Role name" value={rn} onChange={setRn} />
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: 6,
+                  marginBottom: 12,
+                }}
+              >
+                {PERMS.map((p) => (
+                  <ChkOne
+                    key={p}
+                    label={PERM_LABELS[p]}
+                    checked={rp.includes(p)}
+                    onChange={(on) =>
+                      setRp(rp.includes(p) ? rp.filter((x) => x !== p) : [...rp, p])
+                    }
+                  />
+                ))}
+              </div>
+              <Btn
+                kind="pri"
+                onClick={() => {
+                  ctx.createCustomRole(pid, { name: rn, perms: rp });
+                  setRn("");
+                  setRp(["view"]);
+                }}
+              >
+                Save role
+              </Btn>
+              <p className="m" style={{ marginTop: 8, fontSize: 12 }}>
+                Custom roles must include “View project” and can only grant the permissions listed
+                here - the server enforces the same list on every request.
+              </p>
+              {customRoles.map((cr) => (
+                <CustomRoleEditor key={cr.id} pid={pid} role={cr} />
+              ))}
+            </Card>
+            <Card title="Built-in roles and permissions" className="wide">
+              <Table
+                cols={["Permission", ...BUILTIN_ROLES.map((r) => r.name)]}
+                rows={PERMS.map((p) => [
+                  PERM_LABELS[p],
+                  ...BUILTIN_ROLES.map((r) => (r.perms.includes(p) ? "✓" : "-")),
+                ])}
+              />
+              <List items={BUILTIN_ROLES.map((r) => `${r.name} - ${ROLE_DESCS[r.name]}`)} />
+              <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+                New built-ins: Security Lead (triage and approvals), QA / Retester (verifies fixes),
+                DevOps (integrations and backups), Auditor (read-only with the full log) and Client
+                (follows findings and exports). Owner is the only built-in that can delete reports.
+              </p>
+            </Card>
+          </div>
+        </section>
+      )}
     </>
   );
 }
@@ -1483,30 +1561,39 @@ export function Audit({ param }) {
         String(a.item).toLowerCase().includes(s),
     );
   }
+  const shown = entries.slice(0, 60);
   return (
     <>
       <Head
         title="Audit log"
+        muted={`${entries.length} entr${entries.length === 1 ? "y" : "ies"}`}
         actions={
           <>
-            <Btn onClick={() => ctx.exportAuditLog(pid, "csv")}>Export full log (CSV)</Btn>
-            <Btn onClick={() => ctx.exportAuditLog(pid, "json")}>Export full log (JSON)</Btn>
+            <Btn onClick={() => ctx.exportAuditLog(pid, "csv")}>Export CSV</Btn>
+            <Btn onClick={() => ctx.exportAuditLog(pid, "json")}>Export JSON</Btn>
           </>
         }
       />
-      <Grid>
-        <Card className="wide">
-          <F label="Filter by member, report or action" value={q} onChange={setQ} />
-          <p className="m" style={{ fontSize: 12, marginBottom: 10 }}>
-            Showing {Math.min(60, entries.length)} of {entries.length} loaded entries, newest first.
-            The export buttons download the complete log for this project straight from the server.
-          </p>
-          <Table
-            cols={["When", "Who", "Action", "Item"]}
-            rows={entries.slice(0, 60).map((a) => {
-              const who = ctx.userByName(a.who);
-              return [
-                <span key="w">
+      <input
+        className="audit-filter"
+        placeholder="Filter by member, report or action"
+        aria-label="Filter the audit log"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+      <p className="m" style={{ fontSize: 12, margin: "8px 0 12px" }}>
+        Showing {shown.length} of {entries.length} loaded entries, newest first. The export buttons
+        download the complete log for this project straight from the server.
+      </p>
+      {shown.length === 0 ? (
+        <p className="m">No entries match that filter.</p>
+      ) : (
+        <div className="audit-rows">
+          {shown.map((a, i) => {
+            const who = ctx.userByName(a.who);
+            return (
+              <div className="audit-row" key={i}>
+                <span className="audit-time">
                   <span className="mono">
                     {new Date(a.at).toLocaleString("en-GB", {
                       day: "numeric",
@@ -1516,25 +1603,21 @@ export function Audit({ param }) {
                       minute: "2-digit",
                     })}
                   </span>
-                  <br />
                   <TimeAgo iso={a.at} />
-                </span>,
-                <span key="u">
-                  {who.name}
-                  {who.email ? (
-                    <>
-                      <br />
-                      <span className="m">{who.email}</span>
-                    </>
-                  ) : null}
-                </span>,
-                a.action,
-                a.item,
-              ];
-            })}
-          />
-        </Card>
-      </Grid>
+                </span>
+                <span className="audit-who">
+                  <b>{who.name}</b>
+                  {who.email ? <span className="m">{who.email}</span> : null}
+                </span>
+                <span className="audit-action">
+                  {a.action}
+                  {a.item ? <span className="m"> · {a.item}</span> : null}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }
@@ -1546,33 +1629,37 @@ export function Notifications() {
     <>
       <Head
         title="Notifications"
+        muted={mine.length ? `${mine.filter((n) => !n.read).length} unread` : ""}
         actions={<Btn onClick={() => ctx.markAllRead()}>Mark all read</Btn>}
       />
-      <Grid>
-        <Card className="wide">
-          {mine.length === 0 ? (
-            <p className="m">Nothing here yet - activity on your projects will appear.</p>
-          ) : (
-            <Table
-              cols={["Event", "Report", "When", "Read"]}
-              rows={mine.map((n) => [
-                n.text,
-                n.reportId ? ctx.reports.find((r) => r.id === n.reportId)?.refId || "-" : "-",
-                <TimeAgo key="t" iso={n.at} />,
-                n.read ? "yes" : "NEW",
-              ])}
-              onRow={(x) => {
-                const n = mine[mine.findIndex((m) => m.text === x[0])];
-                if (n) {
+      {mine.length === 0 ? (
+        <Empty
+          title="Nothing here yet"
+          note="Activity on your projects - comments, status changes, invites - lands here."
+        />
+      ) : (
+        <div className="list-rows">
+          {mine.map((n) => {
+            const rep = n.reportId ? ctx.reports.find((r) => r.id === n.reportId) : null;
+            return (
+              <button
+                type="button"
+                key={n.id}
+                className={"list-row notif-row" + (n.read ? "" : " unread")}
+                onClick={() => {
                   ctx.markRead(n.id);
-                  const rep = ctx.reports.find((r) => r.id === n.reportId);
                   if (rep) ctx.nav("report/" + rep.id);
-                }
-              }}
-            />
-          )}
-        </Card>
-      </Grid>
+                }}
+              >
+                <span className="dot" aria-hidden="true" />
+                <span className="grow">{n.text}</span>
+                {rep && <span className="mono m">{rep.refId}</span>}
+                <TimeAgo iso={n.at} />
+              </button>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }
@@ -1705,12 +1792,22 @@ const SETTINGS_SECTIONS = [
   {
     id: "personal",
     label: "Personal",
-    note: "Where sign-in lands, what gets emailed to you, appearance, quiet hours and your notification switches.",
+    note: "Where sign-in lands, your appearance and your notification switches.",
+  },
+  {
+    id: "notifications",
+    label: "Notifications",
+    note: "Per-kind switches, quiet hours and the advanced notification settings.",
   },
   {
     id: "account",
     label: "Account & security",
-    note: "Sessions, connected sign-in providers, security signals, login history and activity.",
+    note: "Sessions and the sign-in providers you can use.",
+  },
+  {
+    id: "activity",
+    label: "Security & activity",
+    note: "Security signals, login history and your recent activity.",
   },
   {
     id: "storage",
@@ -1718,9 +1815,19 @@ const SETTINGS_SECTIONS = [
     note: "What attachments use, what happens when the space runs out, and your own backup destination.",
   },
   {
-    id: "integrations",
-    label: "API, webhooks & backups",
-    note: "API keys, outbound webhooks, the CVE connector and backup destinations.",
+    id: "api",
+    label: "API keys",
+    note: "Create and revoke the mtg_ keys that call the API for you.",
+  },
+  {
+    id: "webhooks",
+    label: "Webhooks & connectors",
+    note: "Outbound webhooks and the CVE connector.",
+  },
+  {
+    id: "backups",
+    label: "Backups",
+    note: "Destinations your data can be backed up to.",
   },
   {
     id: "data",
@@ -1734,14 +1841,28 @@ const SETTINGS_SECTIONS = [
   },
 ];
 
+// Old deep links kept working: an earlier link to a section that has been
+// split points at the closest surviving one.
+const SETTINGS_ALIASES = {
+  integrations: "api",
+  system: "system",
+};
+
 const SETTINGS_KEY = "mitigo-settings-section";
+
+function resolveSettingsSection(id) {
+  if (!id) return "";
+  if (SETTINGS_SECTIONS.some((s) => s.id === id)) return id;
+  const alias = SETTINGS_ALIASES[id];
+  return alias && SETTINGS_SECTIONS.some((s) => s.id === alias) ? alias : "";
+}
 
 function initialSettingsSection() {
   try {
-    const fromUrl = new URLSearchParams(window.location.search).get("tab");
-    if (fromUrl && SETTINGS_SECTIONS.some((s) => s.id === fromUrl)) return fromUrl;
-    const saved = window.localStorage.getItem(SETTINGS_KEY);
-    if (saved && SETTINGS_SECTIONS.some((s) => s.id === saved)) return saved;
+    const fromUrl = resolveSettingsSection(new URLSearchParams(window.location.search).get("tab"));
+    if (fromUrl) return fromUrl;
+    const saved = resolveSettingsSection(window.localStorage.getItem(SETTINGS_KEY));
+    if (saved) return saved;
   } catch {
     /* storage or URL unavailable: fall through to the first section */
   }
@@ -1823,6 +1944,10 @@ export function Settings() {
             </p>
           </Card>
           <AppearanceCard />
+        </Grid>
+      )}
+      {section === "notifications" && (
+        <Grid>
           <AdvancedUserCard />
         </Grid>
       )}
@@ -1830,12 +1955,16 @@ export function Settings() {
         <Grid>
           <SecurityCard />
           <AccountsCard />
+        </Grid>
+      )}
+      {section === "activity" && (
+        <Grid>
           <SecuritySignalsCard />
           <LoginHistoryCard />
           <ActivityCard />
         </Grid>
       )}
-      {section === "integrations" && (
+      {section === "api" && (
         <Grid>
           <Card title="API keys">
             <F label="Key name" value={keyName} onChange={setKeyName} />
@@ -1896,7 +2025,12 @@ export function Settings() {
                 ])}
               />
             )}
-            <hr className="sep" />
+          </Card>
+        </Grid>
+      )}
+      {section === "webhooks" && (
+        <Grid>
+          <Card title="Outbound webhooks">
             <F
               label="Webhook URL"
               value={hookUrl}
@@ -1985,6 +2119,10 @@ export function Settings() {
             </p>
           </Card>
           <ConnectorsCard />
+        </Grid>
+      )}
+      {section === "backups" && (
+        <Grid>
           <BackupConnectionsCard />
         </Grid>
       )}
@@ -2358,7 +2496,7 @@ function ActivityCard() {
 
 export function Search() {
   const ctx = useApp();
-  const q = (ctx.searchQ || "").toLowerCase();
+  const q = (ctx.searchQ || "").trim().toLowerCase();
   const rs = q
     ? ctx.reports.filter(
         (r) =>
@@ -2374,33 +2512,69 @@ export function Search() {
         (u) => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q),
       )
     : [];
+  const total = rs.length + assets.length + members.length;
   return (
     <>
-      <Head title="Search results" muted={`“${ctx.searchQ || ""}”`} />
-      <Grid>
-        <Card title="Reports" className="wide">
-          {rs.length ? (
-            <Table
-              cols={["ID", "Title", "Severity", "Status"]}
-              rows={rs.map((r) => [
-                refCell(r),
-                r.title,
-                <SevPill key="s" sev={r.severity} />,
-                <StPill key="st" status={r.status} />,
-              ])}
-              onRow={(x) => ctx.nav("report/" + x[0].props["data-id"])}
-            />
-          ) : (
-            <p className="m">No reports match.</p>
+      <Head title="Search" muted={q ? `“${ctx.searchQ}”` : "type in the box at the top right"} />
+      <p className="m" style={{ fontSize: 12.5, marginBottom: 14 }}>
+        Searching reports by title, type, CWE and reference; assets by name; people by name and
+        email. Press Enter in the top search box to search again.
+      </p>
+      {!q ? (
+        <p className="m">Nothing to show yet - enter a term in the top search box.</p>
+      ) : total === 0 ? (
+        <p className="m">No reports, assets or people match “{ctx.searchQ}”.</p>
+      ) : (
+        <>
+          {rs.length > 0 && (
+            <section className="dsec">
+              <h2>Reports</h2>
+              <div className="list-rows">
+                {rs.map((r) => (
+                  <button
+                    type="button"
+                    key={r.id}
+                    className="list-row search-row"
+                    onClick={() => ctx.nav("report/" + r.id)}
+                  >
+                    <span className="mono m">{r.refId}</span>
+                    <span className="grow">{r.title}</span>
+                    <SevPill sev={r.severity} />
+                    <StPill status={r.status} />
+                  </button>
+                ))}
+              </div>
+            </section>
           )}
-        </Card>
-        <Card title="Assets and members">
-          <List
-            items={[...assets.map((a) => a.name), ...members.map((m) => `${m.name}, ${m.jobRole}`)]}
-          />
-          {!assets.length && !members.length && <p className="m">No assets or members match.</p>}
-        </Card>
-      </Grid>
+          {assets.length > 0 && (
+            <section className="dsec">
+              <h2>Assets</h2>
+              <div className="list-rows">
+                {assets.map((a) => (
+                  <div className="list-row" key={a.id}>
+                    <span className="grow">{a.name}</span>
+                    <span className="m">{a.type}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+          {members.length > 0 && (
+            <section className="dsec">
+              <h2>People</h2>
+              <div className="list-rows">
+                {members.map((m) => (
+                  <div className="list-row" key={m.id}>
+                    <Avatar u={m} />
+                    <span className="grow">{m.name}</span>
+                    <span className="m">{m.jobRole || m.email}</span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </>
+      )}
     </>
   );
 }

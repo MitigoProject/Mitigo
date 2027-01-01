@@ -76,7 +76,6 @@ describe("left sections drawer", () => {
       "People",
       "Notifications",
       "Audit log",
-      "Search",
       "Settings",
       "Profile",
       "API & health",

@@ -119,14 +119,18 @@ afterEach(() => {
 });
 
 describe("Settings section strip", () => {
-  it("groups the page into the six panels", async () => {
+  it("groups the page into the ten panels", async () => {
     await mount(() => <Settings />);
     const labels = tabLabels();
-    expect(labels.length).toBe(6);
+    expect(labels.length).toBe(10);
     expect(labels.join(" | ")).toMatch(/Personal/);
+    expect(labels.join(" | ")).toMatch(/Notifications/);
     expect(labels.join(" | ")).toMatch(/Account/);
-    expect(labels.join(" | ")).toMatch(/^Storage$|Storage/);
-    expect(labels.join(" | ")).toMatch(/API, webhooks/);
+    expect(labels.join(" | ")).toMatch(/Security/);
+    expect(labels.join(" | ")).toMatch(/Storage/);
+    expect(labels.join(" | ")).toMatch(/API keys/);
+    expect(labels.join(" | ")).toMatch(/Webhooks/);
+    expect(labels.join(" | ")).toMatch(/Backups/);
     expect(labels.join(" | ")).toMatch(/Data/);
     expect(labels.join(" | ")).toMatch(/System/);
   });
@@ -151,9 +155,15 @@ describe("Settings section strip", () => {
   });
 
   it("a ?tab= in the address opens that section on load", async () => {
+    window.history.replaceState(null, "", "/settings?tab=webhooks");
+    await mount(() => <Settings />);
+    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/Webhooks/);
+  });
+
+  it("an old integrations deep link lands on the API keys panel", async () => {
     window.history.replaceState(null, "", "/settings?tab=integrations");
     await mount(() => <Settings />);
-    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/API, webhooks/);
+    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/API keys/);
   });
 
   it("a reload keeps the section picked last time when the address has no tab", async () => {
