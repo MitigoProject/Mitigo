@@ -575,7 +575,7 @@ Settings → **Backup destinations** sends a complete JSON backup of everything 
 ## Destination types
 
 - **HTTPS endpoint** - any server that accepts a PUT (your VPS, a tiny script, n8n, a serverless webhook)
-- **S3-compatible** - AWS S3, MinIO on your VPS, Cloudflare R2, Backblaze B2, Tigris (SigV4-signed PUT)
+- **S3-compatible** - AWS S3, MinIO on your VPS, Cloudflare R2, Backblaze B2, Tigris, Filebase (SigV4-signed PUT)
 - **WebDAV** - Nextcloud, rclone serve, Apache/Nginx WebDAV on a VPS
 
 ## What a backup contains
@@ -621,7 +621,7 @@ Mitigo sends header \`X-Mitigo-Backup: 1\`. Filenames are \`mitigo-backup-<times
         slug: "backup-s3",
         title: "S3-compatible backups",
         body: `
-Works with AWS S3, MinIO (great on a VPS), Cloudflare R2, Backblaze B2 and Tigris.
+Works with AWS S3, MinIO (great on a VPS), Cloudflare R2, Backblaze B2, Tigris and Filebase.
 
 ## Configure
 
@@ -729,6 +729,31 @@ Send \`{"projectIds": ["…"]}\` to scope a run; omit or empty for all your expo
 ## Verification
 
 Each run updates the destination card (last run, status, error) and writes per-project audit entries - your cron success check can watch the UI or the audit API.
+`,
+      },
+      {
+        slug: "backup-database",
+        title: "Database backups to Filebase (nightly)",
+        body: `
+In-app backups export what a user can see. The **database itself** (users, profiles, projects, findings, audit log, API keys) needs its own nightly copy, and Supabase Free has none built in.
+
+## How it works
+
+The repository ships a scheduled GitHub Actions workflow (\`.github/workflows/db-backup.yml\`) that runs at 03:17 UTC daily. It installs the Postgres client, dumps the database with \`pg_dump\` in custom format, verifies the file with \`pg_restore --list\`, optionally encrypts it, and uploads it to a **private Filebase bucket** (S3-compatible, 5 GB free tier) with a small SigV4 signer (\`scripts/db-backup-put.mjs\`, no AWS CLI needed). The newest eight files are kept and older ones pruned.
+
+## What the operator sets up
+
+- A private Filebase bucket and an access key pair
+- The Supabase **Session pooler** connection string (port 5432). The direct \`db.\` host is IPv6-only and unreachable from GitHub runners, and the transaction pooler on 6543 cannot run \`pg_dump\`
+- GitHub secrets: \`SUPABASE_DB_URL\`, \`FILEBASE_KEY_ID\`, \`FILEBASE_SECRET_KEY\`, \`FILEBASE_BUCKET\` and (recommended) \`BACKUP_PASSPHRASE\`
+
+## What you get back
+
+Run the workflow by hand once from the Actions tab, then let the schedule run. To restore, download the file, decrypt it when a passphrase was set, and \`pg_restore\` it into a new Supabase project. The dump covers every public table and \`auth.users\`, but never attachment bytes: those live in Backblaze B2 / Tigris and the \`files\` rows still point at them.
+
+## The limits
+
+Backups live in a different provider from the database, and the passphrase lives in your password manager, not beside the bucket. A restore drill into a throwaway project is the only proof the backup works. Full steps are in the operator guide, \`docs/DATABASE-BACKUP.md\`.
 `,
       },
       {

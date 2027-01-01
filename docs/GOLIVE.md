@@ -136,6 +136,31 @@ npm run qa          # guest, collab and security QA scripts (dev server running)
 `npm run qa` expects `npm run dev` on port 5173. There is no deployed-check
 script any more; the hosting targets it verified were removed.
 
+## Database backups and restore
+
+Supabase Free projects have no automatic backups and no point-in-time
+recovery, so the operator owns the safety net. `.github/workflows/db-backup.yml`
+closes that gap: it runs at 03:17 UTC daily (and on demand from the Actions
+tab), dumps the Postgres database with `pg_dump` in custom format, encrypts the
+file when a passphrase is set, uploads it to a private Filebase bucket
+(S3-compatible, 5 GB free tier, path-style URLs, region `auto`), and keeps the
+newest 8 files.
+
+The full setup, the restore steps and what the dump does and does not cover
+are in [`docs/DATABASE-BACKUP.md`](DATABASE-BACKUP.md). In short:
+
+1. Create a private bucket and an access key pair at
+   <https://console.filebase.com>.
+2. Copy the Supabase **Session pooler** connection string (Connect -> Session
+   pooler, port 5432). The direct `db.<ref>` host is IPv6-only and unreachable
+   from GitHub runners; the transaction pooler (6543) cannot run `pg_dump`.
+3. Add repository secrets: `SUPABASE_DB_URL`, `FILEBASE_KEY_ID`,
+   `FILEBASE_SECRET_KEY`, `FILEBASE_BUCKET` and (recommended)
+   `BACKUP_PASSPHRASE`. Optional: `FILEBASE_ENDPOINT`, `FILEBASE_PREFIX`,
+   variable `DB_BACKUP_KEEP`.
+4. Run **Database backup** by hand once and confirm the file appears in the
+   bucket. Then let the schedule take over.
+
 Then work through the manual boxes below (they mirror `todo.md` section 4).
 Tick each box in `todo.md` as you complete it.
 

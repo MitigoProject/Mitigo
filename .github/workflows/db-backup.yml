@@ -1,0 +1,143 @@
+name: Database backup
+
+# Nightly logical backup of the Supabase Postgres database, pushed to a private
+# Filebase bucket (S3-compatible, 5 GB free tier). Supabase Free projects have
+# no automatic backups and no point-in-time recovery, so this workflow is the
+# whole safety net.
+#
+# Required repository secrets (Settings -> Secrets and variables -> Actions):
+#   SUPABASE_DB_URL        the SESSION pooler connection string from Supabase
+#                          (Connect -> Session pooler, port 5432, user
+#                          postgres.<project-ref>). The direct db.<ref> host is
+#                          IPv6-only and GitHub runners are IPv4-only; the
+#                          transaction pooler (6543) cannot run pg_dump.
+#   FILEBASE_KEY_ID        Filebase access key id
+#   FILEBASE_SECRET_KEY    Filebase secret access key
+#   FILEBASE_BUCKET        Filebase bucket name (keep the bucket private)
+# Optional:
+#   FILEBASE_ENDPOINT      default https://s3.filebase.io
+#   FILEBASE_PREFIX        default mitigo-db (folder inside the bucket)
+#   BACKUP_PASSPHRASE      when set, the dump is encrypted with openssl
+#                          AES-256-CBC + PBKDF2 before upload. Keep it in a
+#                          password manager: no passphrase means no restore.
+#   DB_BACKUP_KEEP         how many backups to keep, default 8 (about a week of
+#                          nightly runs). Set to 0 to keep everything.
+#
+# The workflow only reads the database and writes to the bucket; it never
+# changes the database. Run it by hand from Actions -> Database backup -> Run
+# workflow. The upload helper is scripts/db-backup-put.mjs (no npm install
+# needed: it signs with node:crypto).
+
+on:
+  schedule:
+    # 03:17 UTC daily. Off the hour so it does not collide with GitHub's
+    # busiest cron minute.
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # pg_dump must be at least the server's major version or it refuses to
+      # run. Supabase defaults new projects to Postgres 17; bump this to 18 if
+      # the project is ever upgraded.
+      PG_CLIENT_MAJOR: "17"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Install the Postgres client
+        run: |
+          set -euo pipefail
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+            https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
+            | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "postgresql-client-${PG_CLIENT_MAJOR}"
+
+      - name: Dump the database
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_DB_URL:-}" ]; then
+            echo "SUPABASE_DB_URL is not set. Add it under Settings -> Secrets and variables -> Actions using the Supabase Session pooler string (port 5432)." >&2
+            exit 1
+          fi
+          case "$SUPABASE_DB_URL" in
+            *":6543/"*)
+              echo "SUPABASE_DB_URL points at the transaction pooler (port 6543), which cannot run pg_dump. Use the Session pooler string on port 5432." >&2
+              exit 1
+              ;;
+            *"@db."*".supabase.co"*)
+              echo "SUPABASE_DB_URL uses the direct db.<ref> host, which is IPv6-only on the Free plan and unreachable from GitHub runners. Use the Session pooler string instead." >&2
+              exit 1
+              ;;
+            postgres://*|postgresql://*) ;;
+            *)
+              echo "SUPABASE_DB_URL does not look like a Postgres connection string (it should start with postgresql://)." >&2
+              exit 1
+              ;;
+          esac
+          stamp="$(date -u +%Y-%m-%dT%H%M%SZ)"
+          echo "BACKUP_STAMP=$stamp" >> "$GITHUB_ENV"
+          dump="mitigo-db-${stamp}.dump"
+          pg_dump --format=custom --compress=9 --no-owner --no-privileges \
+            --dbname "$SUPABASE_DB_URL" --file "$dump"
+          # A dump that lists is at least structurally readable, which catches a
+          # truncated or half-written file before it becomes the only copy.
+          pg_restore --list "$dump" > /dev/null
+          bytes="$(wc -c < "$dump")"
+          echo "Dump: ${bytes} bytes (${dump})"
+          echo "BACKUP_FILE=$dump" >> "$GITHUB_ENV"
+          echo "BACKUP_BYTES=$bytes" >> "$GITHUB_ENV"
+
+      - name: Encrypt the dump (when BACKUP_PASSPHRASE is set)
+        env:
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "${BACKUP_PASSPHRASE:-}" ]; then
+            echo "BACKUP_PASSPHRASE is not set: the dump is stored unencrypted in the private bucket."
+            exit 0
+          fi
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt \
+            -in "$BACKUP_FILE" -out "${BACKUP_FILE}.enc" -pass env:BACKUP_PASSPHRASE
+          rm -f "$BACKUP_FILE"
+          echo "BACKUP_FILE=${BACKUP_FILE}.enc" >> "$GITHUB_ENV"
+
+      - name: Upload to Filebase
+        env:
+          FILEBASE_BUCKET: ${{ secrets.FILEBASE_BUCKET }}
+          FILEBASE_KEY_ID: ${{ secrets.FILEBASE_KEY_ID }}
+          FILEBASE_SECRET_KEY: ${{ secrets.FILEBASE_SECRET_KEY }}
+          FILEBASE_ENDPOINT: ${{ secrets.FILEBASE_ENDPOINT }}
+          FILEBASE_PREFIX: ${{ secrets.FILEBASE_PREFIX }}
+          DB_BACKUP_KEEP: ${{ vars.DB_BACKUP_KEEP }}
+        run: |
+          set -euo pipefail
+          node scripts/db-backup-put.mjs \
+            --file "$BACKUP_FILE" \
+            --key "$BACKUP_FILE" \
+            --prune-keep "${DB_BACKUP_KEEP:-8}"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Database backup"
+            echo ""
+            [ -n "${BACKUP_BYTES:-}" ] && echo "- Dump size: ${BACKUP_BYTES} bytes"
+            echo "- Stored file: ${BACKUP_FILE:-not produced}"
+            echo "- Restore steps: docs/GOLIVE.md, section \"Database backups and restore\""
+          } >> "$GITHUB_STEP_SUMMARY"
