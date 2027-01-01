@@ -75,6 +75,7 @@ const directUpload = async (refId, file) => {
     if (!res.ok) throw new Error("Upload failed - try again or use a smaller file");
     return send("POST", `/api/reports/${refId}/files/register`, {
       path: ticket.path,
+      driver: ticket.driver,
       name: file.name,
       mime: file.type || "application/octet-stream",
     });

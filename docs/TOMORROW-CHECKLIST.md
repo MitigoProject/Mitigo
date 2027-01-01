@@ -178,3 +178,12 @@ Do these in order. Each one is a single check, not a project.
 - [ ] Click through the Settings section strip (6 sections) and the Project settings strip (5 sections) in the deployed preview; check a reload keeps the section (Settings keeps it in `?tab=`)
 - [ ] Read `GET /api/limits` signed in and confirm `used` / `remaining` match the caps
 - [ ] Docs topics "Fair-use ceilings" and "Settings, one section at a time" render at `/docs`
+
+## B2 + Tigris stack (two buckets, one ceiling)
+
+- [ ] Apply migration `0014_file_storage_driver.sql` (adds `files.storage_driver` and its index); the file row now records which bucket holds it
+- [ ] `MITIGO_STORAGE_DRIVER=b2` plus the four `TIGRIS_*` values are set in Vercel (production + preview); the four keys are `sensitive`, never let them leak into a `VITE_` name
+- [ ] `https://mitigo-seven.vercel.app/api/health` shows `storage: { driver: "b2", stack: ["b2", "tigris"] }` and no `overflowIncomplete`
+- [ ] Upload a file over 2 MB: it lands in the B2 bucket (web console -> `mitigo-attachments`) and downloads again
+- [ ] The Tigris bucket `mitigo-attachments-tigris` has the CORS rule (origin `https://mitigo-seven.vercel.app`, PUT/GET/HEAD/DELETE, expose `etag`) - the spill-over UI cannot upload to it until then
+- [ ] The Settings -> Storage card shows the whole stack and the summed ceiling

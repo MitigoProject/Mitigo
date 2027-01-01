@@ -15,7 +15,8 @@ here as manual steps.
    `0006_webhook_signing_secret.sql`, `0007_indexes.sql`,
    `0008_feature_tables.sql`, `0009_columns.sql`,
    `0010_go_live_columns.sql`, `0011_account_activity.sql`,
-   `0012_rls_lockdown.sql`, `0013_file_storage.sql`.
+   `0012_rls_lockdown.sql`, `0013_file_storage.sql`,
+   `0014_file_storage_driver.sql`.
    The app degrades gracefully without 0007-0011, but 0012 (RLS lockdown on
    the tables added after the original grant loop) should always be applied:
    without it the browser publishable key can reach those tables through
@@ -64,6 +65,16 @@ here as manual steps.
      - **Backblaze B2**: `MITIGO_STORAGE_DRIVER=b2` together with `B2_KEY_ID`,
        `B2_APP_KEY`, `B2_BUCKET`, `B2_ENDPOINT` and `B2_REGION`, using a
        bucket-scoped application key (never a master key).
+     - **Both together (recommended)**: set `MITIGO_STORAGE_DRIVER=b2` and
+       also fill in the four `TIGRIS_*` settings. B2 is then the primary and
+       Tigris is the overflow bucket: new uploads go to B2 until it has used
+       its allowance (9000 MB), then spill into Tigris (another 5120 MB), for
+       a 14.1 GB deployment ceiling. Each file records the bucket that holds
+       it (`files.storage_driver`, migration `0014_file_storage_driver.sql`), so
+       reads and deletes always go to the right store. Nothing is moved between
+       buckets and the per-project / per-owner ceilings do not change. The
+       public health endpoint shows the stack
+       (`storage: { driver: "b2", stack: ["b2","tigris"] }`).
        A driver only activates when all of its settings are present; until then
        uploads keep using the legacy Supabase Storage bucket, and
        `/api/public/health` names the missing settings. Only new uploads go to
