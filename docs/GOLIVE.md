@@ -69,10 +69,38 @@ here as manual steps.
        `/api/public/health` names the missing settings. Only new uploads go to
        the object store; attachments already in Supabase Storage stay readable
        where they are. Before switching on, add a bucket CORS rule allowing
-       `s3_put,s3_get,s3_head,s3_delete` from the app origin (the exact
-       `b2 bucket update --cors-rules ...` command is in the pull request that
-       added the B2 driver), and confirm one test upload works. Restart the dev
-       server after any env change.
+       `s3_put,s3_get,s3_head,s3_delete` from the app origin, then confirm one
+       test upload works. Restart the dev server after any env change.
+
+       In the Backblaze web console: **Buckets** -> the bucket ->
+       **Bucket Settings** -> **CORS Rules** -> **Custom CORS Rules**, paste
+       the JSON below, and set **Apply CORS rules to** to **S3 Compatible API**
+       (or **Both**). Rules saved only for the B2 Native API do not cover the
+       S3 presigned PUT the browser makes. Changes take about a minute.
+
+       ```json
+       [
+         {
+           "corsRuleName": "mitigo-browser-upload",
+           "allowedOrigins": ["https://mitigo-seven.vercel.app", "http://localhost:5173"],
+           "allowedOperations": ["s3_put", "s3_get", "s3_head", "s3_delete"],
+           "allowedHeaders": ["*"],
+           "exposeHeaders": ["etag"],
+           "maxAgeSeconds": 3600
+         }
+       ]
+       ```
+
+       The same rule from a terminal, using the Backblaze `b2` CLI:
+
+       ```
+       b2 bucket update --cors-rules '[{"corsRuleName":"mitigo-browser-upload","allowedOrigins":["https://mitigo-seven.vercel.app","http://localhost:5173"],"allowedOperations":["s3_put","s3_get","s3_head","s3_delete"],"allowedHeaders":["*"],"exposeHeaders":["etag"],"maxAgeSeconds":3600}]' mitigo-attachments allPrivate
+       ```
+
+       The web console's one-origin shortcut is enough for production alone
+       (pick "Share everything in this bucket with exactly one origin" and enter
+       `https://mitigo-seven.vercel.app`); the custom JSON is what adds
+       `localhost` for development.
 3. **Supabase Auth** (Dashboard → Authentication):
    - Site URL = `http://localhost:5173`; redirect URLs include
      `http://localhost:5173/auth/callback` and `http://localhost:5173/invite/*`.
