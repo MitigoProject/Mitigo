@@ -42,7 +42,20 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   - **Guide questions and troubleshooting.** The guide's Ask box answers from
     the shipped documentation, cites only the slugs it was sent, and falls back
     to the matching topics when no key is configured.
-  - `src/mitigo/ai-guard.js` and `src/test/ai-guard.test.ts` (40 tests) are new;
+  - **Migi in the bottom-right corner of every signed-in page.** One button,
+    pinned bottom-right (a full-width sheet on a phone), opens a panel with two
+    tabs: **Ask about the guide** (the same `/api/docs/ask` answers the Guide
+    page gives, and the matching topics when no key is configured) and **Write
+    a report** (paste a proof of concept, get report fields, press **Copy
+    fields** to put them on the clipboard for the editor). The panel adds no
+    route, no database write and no form: applying a draft stays in the editor,
+    and the suggested title is left out of the copied text unless the reporter
+    ticks the box, because the panel cannot see a title that already exists on
+    a report. Closes with the button, the Escape key or a tap outside it, and it
+    does not render on the public pages (login, landing, terms, privacy,
+    status, share).
+  - `src/mitigo/ai-guard.js`, `src/test/ai-guard.test.ts` (40 tests) and
+    `src/test/migi-panel.test.tsx` (6 tests) are new;
     the `ai-assistance` guide topic was rewritten to document Migi, the proposal
     rules, the refusals and the error mapping.
 

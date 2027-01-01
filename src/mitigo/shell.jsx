@@ -4,6 +4,7 @@ import { useApp } from "./store.jsx";
 import { Toast, Btn, Avatar } from "./comps.jsx";
 import { Icon } from "./icons.jsx";
 import { Skeleton, Retry } from "./auth-ui.jsx";
+import { MigiPanel } from "./ai-cards.jsx";
 
 /* The section menu, grouped the way it reads: what you work on, the team
    around it, then your account and the reference material. Each entry carries
@@ -506,21 +507,40 @@ export function Shell() {
   // gets instead. Pages stay in the same place either way.
   const signedIn =
     !!(ctx.user && ctx.data) && !["login", "auth", "onboarding"].includes(ctx.route.page);
+  // Migi rides in the bottom-right corner of every signed-in page, so the
+  // assistant is one click away from wherever the reporter is working. The
+  // public pages (landing, login, terms, privacy, status, share) keep their
+  // own layout and no assistant.
+  const [migiOpen, setMigiOpen] = useState(false);
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key === "Escape") setMigiOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+  // A panel left open on one page should not follow to the next one; the
+  // bottom-right button is always there when it is wanted again.
+  const page = ctx.route.page;
+  useEffect(() => {
+    setMigiOpen(false);
+  }, [page]);
   return (
     <div id="root" className={signedIn ? "with-side" : ""}>
       <Header />
       <div className="shell-body">
-        {signedIn ? <SideNav unread={ctx.unread} page={ctx.route.page} nav={ctx.nav} /> : null}
+        {signedIn ? <SideNav unread={ctx.unread} page={page} nav={ctx.nav} /> : null}
         <div className="shell-main">
           <AnnouncementBar />
           {/* Page kind rides on <main> so a page can style itself against the
               flat (non-boxed) default without every component knowing. The
               dashboard is the one page that keeps its boxed cards. */}
-          <main className={"page-" + (ctx.route.page || "page")}>
+          <main className={"page-" + (page || "page")}>
             <Outlet />
           </main>
         </div>
       </div>
+      {signedIn ? <MigiPanel open={migiOpen} onToggle={setMigiOpen} page={page} /> : null}
       <Toast />
     </div>
   );

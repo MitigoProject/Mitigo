@@ -5513,3 +5513,224 @@ video {
     white-space: nowrap;
   }
 }
+
+/* Migi, bottom-right: the assistant is one button on every signed-in page.
+   The panel is a fixed sheet that opens above it, and the button is the only
+   thing on the page with the brand glow. It sits under the toast (z-index 60)
+   so a refusal that explains a limit is never hidden behind the panel, and it
+   clears the phone home indicator with the safe-area inset. */
+.migi-fab {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: 18px;
+  z-index: 47;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 46px;
+  padding: 0 18px;
+  border-radius: 99px;
+  border: 1px solid var(--line2);
+  background: var(--card);
+  color: var(--txt);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  transition:
+    transform 0.16s ease,
+    border-color 0.16s ease,
+    background 0.16s ease;
+}
+.migi-fab:hover {
+  transform: translateY(-2px);
+  border-color: var(--pur);
+}
+.migi-fab.on {
+  background: var(--pur);
+  border-color: var(--pur);
+  color: #fff;
+}
+.migi-fab .ic {
+  color: var(--pur);
+}
+.migi-fab.on .ic {
+  color: #fff;
+}
+.migi-fab:focus-visible {
+  outline: 2px solid var(--pur);
+  outline-offset: 2px;
+}
+.migi-fab-label {
+  white-space: nowrap;
+}
+
+/* The scrim only exists while the panel is open, and it is invisible: it does
+   not dim the page, it only catches the tap that closes the panel - so the
+   dashboard stays readable behind it. */
+.migi-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 46;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  cursor: default;
+}
+
+.migi-panel {
+  position: fixed;
+  right: max(18px, env(safe-area-inset-right));
+  bottom: calc(18px + 46px + 12px);
+  z-index: 47;
+  width: min(410px, calc(100vw - 24px));
+  max-height: min(70vh, 620px);
+  display: none;
+  flex-direction: column;
+  background: var(--card);
+  border: 1px solid var(--line2);
+  border-radius: 18px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+.migi-panel.on {
+  display: flex;
+  animation: pop 0.18s ease;
+}
+.migi-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  flex: 0 0 auto;
+}
+.migi-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 650;
+}
+.migi-title .ic {
+  color: var(--pur);
+}
+.migi-state {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--mut);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 45%;
+}
+.migi-x {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 99px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--mut);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.migi-x:hover {
+  border-color: var(--line2);
+  color: var(--txt);
+}
+.migi-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 14px 0;
+  flex: 0 0 auto;
+}
+.migi-tab {
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--mut);
+  border-radius: 99px;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  font-weight: 550;
+  cursor: pointer;
+}
+.migi-tab.on {
+  color: var(--txt);
+  border-color: var(--pur);
+  background: rgba(124, 58, 237, 0.14);
+}
+.migi-body {
+  padding: 12px 14px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  flex: 1 1 auto;
+  overscroll-behavior: contain;
+}
+.migi-pane label {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--mut);
+}
+.migi-pane input,
+.migi-pane textarea {
+  width: 100%;
+  margin-top: 6px;
+  font-size: 14px;
+}
+.migi-answer {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.migi-answer p:first-child {
+  margin-top: 0;
+}
+.migi-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  flex: 0 0 auto;
+}
+.migi-foot a {
+  color: var(--txt);
+  text-decoration: underline;
+  text-decoration-color: var(--line2);
+}
+.migi-foot a:hover {
+  text-decoration-color: var(--pur);
+}
+
+@media (max-width: 640px) {
+  .migi-fab {
+    height: 44px;
+    padding: 0 15px;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+  }
+  .migi-panel {
+    /* Full-width sheet pinned to the bottom on a phone, so the input is not
+       squeezed into a 300px column behind the keyboard. */
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-width: none;
+    max-height: 82dvh;
+    border-radius: 18px 18px 0 0;
+    border-left: 0;
+    border-right: 0;
+    border-bottom: 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .migi-body {
+    max-height: none;
+  }
+}
