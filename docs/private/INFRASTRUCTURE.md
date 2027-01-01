@@ -215,7 +215,7 @@ the `.enc` files cannot be decrypted. There is no way to recover it from GitHub.
 
 | Property          | Value                                                                                                                   |
 | ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Repository        | `github.com/alham-rizvi/Mitigo` (public, proprietary licence since PR #88)                                              |
+| Repository        | `github.com/MitigoProject/Mitigo` (public, proprietary licence since PR #88)                                              |
 | CI                | `.github/workflows/ci.yml` - lint, typecheck, route-catalog check, tests, production build on push to `main` and on PRs |
 | CodeQL            | `.github/workflows/codeql.yml` - push, PR, weekly cron                                                                  |
 | Dependabot        | npm weekly, GitHub Actions weekly                                                                                       |

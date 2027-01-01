@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/alham-rizvi/Mitigo/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/alham-rizvi/Mitigo/actions/workflows/ci.yml/badge.svg" /></a>
+  <a href="https://github.com/MitigoProject/Mitigo/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/MitigoProject/Mitigo/actions/workflows/ci.yml/badge.svg" /></a>
   <a href="LICENSE"><img alt="License: Proprietary" src="https://img.shields.io/badge/license-proprietary-red.svg" /></a>
   <a href="CHANGELOG.md"><img alt="Changelog" src="https://img.shields.io/badge/changelog-keep%20a%20changelog-blue" /></a>
 </p>
@@ -71,10 +71,17 @@ settings decide who may move a finding at each step.
 - **Integrations**: API keys with scopes and expiry, signed webhooks for Slack,
   Teams and Discord, backups to S3, WebDAV or your own server, audit log,
   health and status page, OpenAPI document.
+- **Migi, the assistant**: optional and off until you add a free provider key.
+  Paste a Burp request, a curl command or a terminal transcript and it drafts the
+  report; ask it about the guide and it answers from the shipped docs. It only
+  proposes (empty fields fill, a change to a written field is a struck-through
+  diff you accept), never renames a finding, never saves, and refuses prompt
+  injection, jailbreaks and any request to print a secret. `npm run qa:ai` runs
+  the adversarial harness.
 - **Guest mode**: try a workspace with no account at all. Everything stays in
   your browser.
 
-The app ships with a **165 topic guide** at `/docs`.
+The app ships with a **170 topic guide** at `/docs`.
 
 ## Quick start
 
@@ -84,7 +91,7 @@ public hosting is required or shipped.
 Requires **Node 20+** (22 recommended).
 
 ```sh
-git clone https://github.com/alham-rizvi/Mitigo.git
+git clone https://github.com/MitigoProject/Mitigo.git
 cd Mitigo
 cp .env.example .env     # fill in your own Supabase project values
 npm install
@@ -126,13 +133,13 @@ scripts/       Checks and QA helpers
 
 ## Scripts
 
-| Command         | Purpose                               |
-| --------------- | ------------------------------------- |
-| `npm run dev`   | Development server                    |
-| `npm run build` | Production build                      |
-| `npm test`      | Test suite                            |
-| `npm run lint`  | Lint                                  |
-| `npm run qa`    | Guest, collab and security QA scripts |
+| Command         | Purpose                                             |
+| --------------- | --------------------------------------------------- |
+| `npm run dev`   | Development server                                  |
+| `npm run build` | Production build                                    |
+| `npm test`      | Test suite                                          |
+| `npm run lint`  | Lint                                                |
+| `npm run qa`    | Guest, collab, security and AI-injection QA scripts |
 
 `make install`, `make dev`, `make build` and `make test` wrap the same commands.
 

@@ -271,8 +271,8 @@ function LegalPage({ doc, kind }) {
           )}
           <p className="m" style={{ fontSize: 12, marginTop: 14 }}>
             Source and issue tracker:{" "}
-            <a href="https://github.com/alham-rizvi/Mitigo" target="_blank" rel="noreferrer">
-              github.com/alham-rizvi/Mitigo
+            <a href="https://github.com/MitigoProject/Mitigo" target="_blank" rel="noreferrer">
+              github.com/MitigoProject/Mitigo
             </a>
             . Read the <a href="/docs">guide</a> for how the product works.
           </p>

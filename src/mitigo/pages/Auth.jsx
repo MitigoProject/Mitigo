@@ -16,7 +16,7 @@ import { buildGraphData } from "../tracker-data.js";
 import { RecentVulnsCard } from "../connectors.jsx";
 import { api } from "../api.js";
 
-const REPO_URL = "https://github.com/alham-rizvi/Mitigo";
+const REPO_URL = "https://github.com/MitigoProject/Mitigo";
 const FORK_URL = REPO_URL + "/fork";
 const ISSUES_URL = REPO_URL + "/issues/new";
 const ISSUES_LIST_URL = REPO_URL + "/issues";

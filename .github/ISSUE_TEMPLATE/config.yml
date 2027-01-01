@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: Security reporting
-    url: https://github.com/alham-rizvi/Mitigo/security/advisories/new
+    url: https://github.com/MitigoProject/Mitigo/security/advisories/new
     about: Report vulnerabilities privately - never in a public issue.
   - name: Documentation
-    url: https://github.com/alham-rizvi/Mitigo/blob/main/deployment.md
+    url: https://github.com/MitigoProject/Mitigo/blob/main/deployment.md
     about: Deployment and setup answers live in deployment.md and the in-app guide at /docs.

@@ -12,8 +12,24 @@ npm test            # vitest: 44 files, 290 tests
 npm run qa:guest    # 51 checks - single guest account flows
 npm run qa:collab   # 57 checks - two accounts, invitations, roles
 npm run qa:security # 15 checks - two-account isolation, invites, sessions
-npm run qa          # all three QA scripts, against a running dev server
+npm run qa:ai       # 13 checks - Migi vs prompt injection, jailbreak, exfiltration
+npm run qa          # all four QA scripts, against a running dev server
 ```
+
+## The assistant (Migi) cannot be jailbroken
+
+Signal: `src/test/ai-guard.test.ts`, `src/test/ai-whole.test.ts`,
+`src/test/ai-routes.test.ts`, `scripts/qa-ai-injection.mjs`.
+
+| Area                                                                  | Where it is proven                                                               |
+| --------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Instruction overrides, role play, delimiter escapes are detected      | `src/test/ai-guard.test.ts`, `scripts/qa-ai-injection.mjs`                       |
+| A refused payload costs zero provider calls and is never echoed back  | `scripts/qa-ai-injection.mjs`                                                    |
+| No secret, finding title or provider error body reaches the client    | `scripts/qa-ai-injection.mjs`, `src/test/ai-routes.test.ts`                      |
+| A pasted key is redacted before it is sent to the provider            | `src/test/ai-whole.test.ts`, `scripts/qa-ai-injection.mjs`                       |
+| A reply that reads like an instruction fills nothing                  | `scripts/qa-ai-injection.mjs`                                                    |
+| Only empty fields are filled; a change to a written field is a diff   | `src/test/ai-whole.test.ts`, `scripts/qa-ai-injection.mjs`                       |
+| A finding with a title is never renamed, and no AI route writes a row | `src/test/ai-whole.test.ts`, `src/test/ai-routes.test.ts`, `qa-ai-injection.mjs` |
 
 ## Two-account isolation (the confidentiality brief)
 

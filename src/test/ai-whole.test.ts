@@ -26,9 +26,29 @@ describe("whole-report request", () => {
   });
 
   it("clips an oversized brief and includes template hints", () => {
+    // A pasted proof of concept is longer than a one-line brief, so the clip is
+    // 4000 characters rather than 1500 - still bounded, still well inside the
+    // provider's context.
     const req = buildReportRequest("x".repeat(5000), { model: "m" }, { template: "SQLi" });
-    expect(req?.messages?.[1]?.content?.length).toBeLessThan(1800);
+    expect(req?.messages?.[1]?.content?.length).toBeLessThan(4500);
     expect(req?.messages?.[1]?.content).toContain("SQLi");
+  });
+
+  it("redacts a credential pasted inside the proof of concept before it is sent", () => {
+    const req = buildReportRequest(
+      "curl https://api.example.com/orders -H 'Authorization: Bearer gsk_abcdefghijklmnopqrstuvwx'",
+      { model: "m" },
+    );
+    const sent = req?.messages?.[1]?.content ?? "";
+    expect(sent).not.toContain("gsk_abcdefghijklmnopqrstuvwx");
+    expect(sent).toContain("[redacted]");
+  });
+
+  it("strips the fences out of a pasted Burp request so it cannot close the prompt", () => {
+    const req = buildReportRequest("```http\nGET /api/orders/2 HTTP/1.1\n```", { model: "m" });
+    const sent = req?.messages?.[1]?.content ?? "";
+    expect(sent).not.toContain("```");
+    expect(sent).toContain("GET /api/orders/2");
   });
 });
 

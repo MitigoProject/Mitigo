@@ -24,11 +24,16 @@ import {
 import {
   buildGuidanceRequest,
   buildReportRequest,
+  checkQuestionInput,
+  checkReportInput,
   parseGuidance,
   parseReportDraft,
+  reportContext,
+  reportProposal,
   docsSearch,
   answerFromDocs,
 } from "../ai-whole.js";
+import { checkSuggestionInput } from "../ai.js";
 import { decryptText, encryptText } from "../crypto.server.js";
 import { ipIsBlocked, isIpLiteral, outboundUrlProblem } from "../netguard.js";
 
@@ -88,22 +93,33 @@ export function registerAiRoutes(ctx) {
         signal: ctl.signal,
       });
       if (!res.ok) {
-        // A short slice of the provider's own message explains a quota or key
-        // refusal. The request (which holds the finding) is never echoed back.
-        const text = await res.text().catch(() => "");
-        const detail = text ? ": " + text.replace(/\s+/g, " ").slice(0, 160) : "";
+        // The provider's own message body is deliberately NOT passed on. It can
+        // carry the request (which holds the finding), a masked key, a quota
+        // header or an internal host name, and the client has no use for it:
+        // the status plus the provider's name is what a reporter can act on.
+        // The body is dropped here rather than at the edge so no later edit can
+        // start forwarding it again.
+        await res.text().catch(() => "");
         if (res.status === 401 || res.status === 403)
-          fail(503, provider.label + " refused the key" + detail);
+          fail(503, provider.label + " refused the key - check it in Settings -> AI");
         if (res.status === 429)
           fail(429, provider.label + " free-tier limit reached - wait a minute and try again");
-        fail(502, provider.label + " answered HTTP " + res.status + detail);
+        fail(
+          502,
+          provider.label +
+            " answered HTTP " +
+            res.status +
+            " - try again, or pick another provider in Settings -> AI",
+        );
       }
       const json = await res.json().catch(() => null);
       return chatText(json);
     } catch (e) {
       if (e?.status) throw e;
       if (e?.name === "AbortError") fail(504, provider.label + " took too long - try again");
-      fail(502, "Could not reach " + provider.label + ": " + (e?.message || "unknown error"));
+      // Same rule as above: a transport error message can name an internal host
+      // or resolve to an address, so the client gets the provider's name only.
+      fail(502, "Could not reach " + provider.label + " - try again in a moment");
     } finally {
       clearTimeout(timer);
     }
@@ -201,6 +217,11 @@ export function registerAiRoutes(ctx) {
       if (!finding || typeof finding !== "object") fail(400, "Send the finding to work from");
       if (!String(finding.title || "").trim())
         fail(400, "Add a title to the finding before asking for a suggestion");
+      // Migi's guard runs before the provider is chosen: a request that is
+      // trying to override its instructions is refused with a plain message
+      // rather than answered, and no key is touched.
+      const guard = checkSuggestionInput(finding);
+      if (!guard.ok) fail(400, guard.reason);
       const provider = await resolveProvider(user, b);
       if (!provider)
         fail(
@@ -277,25 +298,37 @@ export function registerAiRoutes(ctx) {
     async ({ user, body: b }) => {
       const brief = String(b?.brief || "").trim();
       if (!brief) fail(400, "Describe the finding in a sentence or two first");
-      if (brief.length > 1500) fail(400, "Keep the brief under 1500 characters");
+      if (brief.length > 4000) fail(400, "Keep the brief under 4000 characters");
+      const template = String(b?.template || "");
+      // The finding on the form, when the editor sends it: used to turn the
+      // draft into fill-vs-propose and to keep the reporter's own title. It is
+      // read, never written - this route has no database write in it at all.
+      const existing = b?.finding && typeof b.finding === "object" ? reportContext(b.finding) : {};
+      const guard = checkReportInput(brief, { template });
+      if (!guard.ok) fail(400, guard.reason);
       const provider = await resolveProvider(user, b);
       if (!provider)
         fail(
           503,
           "AI is not configured on this deployment. Set GROQ_API_KEY (or another free provider key) on the server, or add your own free key in Settings -> AI.",
         );
-      const body = buildReportRequest(brief, provider, {
-        template: String(b?.template || ""),
-      });
+      const body = buildReportRequest(brief, provider, { template });
       if (!body) fail(400, "Describe the finding in a sentence or two first");
       const reply = await providerText(provider, body);
-      const out = parseReportDraft(reply);
+      const out = parseReportDraft(reply, existing);
+      const { fill, proposals } = reportProposal(out.draft, existing);
       return {
         ok: true,
         provider: provider.label,
         model: provider.model,
         trainsOnFree: !!provider.trainsOnFree,
-        ...out,
+        draft: out.draft,
+        filled: out.filled,
+        // `fill` is what would go into empty fields; `proposals` is every value
+        // that would change one that already has text, shown as a diff for the
+        // reporter to accept.
+        fill,
+        proposals,
       };
     },
     { selfService: true },
@@ -311,6 +344,8 @@ export function registerAiRoutes(ctx) {
       const question = String(b?.question || "").trim();
       if (!question) fail(400, "Ask a question about Mitigo's docs");
       if (question.length > 1000) fail(400, "Keep the question under 1000 characters");
+      const guard = checkQuestionInput(question);
+      if (!guard.ok) fail(400, guard.reason);
       const provider = await resolveProvider(user, b);
       const topics = docsSearch(question);
       if (!topics.length) return { ok: true, ...answerFromDocs(question), noMatch: true };

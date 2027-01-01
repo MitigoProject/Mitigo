@@ -3173,6 +3173,11 @@ export async function guestRequest(method, url, body = {}) {
     if (!finding || typeof finding !== "object") fail("Send the finding to work from");
     if (!String(finding.title || "").trim())
       fail("Add a title to the finding before asking for a suggestion");
+    // Same guard as the server route (ai-guard.js): a request that is trying to
+    // override Migi's instructions is refused with a plain message before any
+    // key is used or any provider is called.
+    const guard = m.checkSuggestionInput(finding);
+    if (!guard.ok) fail(guard.reason);
     const saved = guestAiKey();
     if (!saved)
       fail(
@@ -3194,10 +3199,19 @@ export async function guestRequest(method, url, body = {}) {
         signal: ctl.signal,
       });
       if (!r.ok) {
-        if (r.status === 401 || r.status === 403) fail(provider.label + " refused the key");
+        // The provider's body is dropped, never forwarded: it can carry the
+        // request, a masked key or an internal host. Same rule as the server.
+        await r.text().catch(() => "");
+        if (r.status === 401 || r.status === 403)
+          fail(provider.label + " refused the key - check it in Settings -> AI");
         if (r.status === 429)
           fail(provider.label + " free-tier limit reached - wait a minute and try again");
-        fail(provider.label + " answered HTTP " + r.status);
+        fail(
+          provider.label +
+            " answered HTTP " +
+            r.status +
+            " - try again, or pick another provider in Settings -> AI",
+        );
       }
       reply = m.chatText(await r.json().catch(() => null));
     } catch (e) {
@@ -3205,7 +3219,7 @@ export async function guestRequest(method, url, body = {}) {
       fail(
         "Could not reach " +
           provider.label +
-          (e?.name === "AbortError" ? " - it took too long" : ""),
+          (e?.name === "AbortError" ? " - it took too long" : " - try again in a moment"),
       );
     } finally {
       clearTimeout(timer);
@@ -3257,7 +3271,14 @@ export async function guestRequest(method, url, body = {}) {
     const m = await import("./ai-whole.js");
     const brief = String(b?.brief || "").trim();
     if (!brief) fail("Describe the finding in a sentence or two first");
-    if (brief.length > 1500) fail("Keep the brief under 1500 characters");
+    if (brief.length > 4000) fail("Keep the brief under 4000 characters");
+    const template = String(b?.template || "");
+    // The finding on the form, when the editor sends it: used to split the
+    // draft into fill-vs-propose and to keep the reporter's own title. Read
+    // only - this path writes nothing to the guest blob.
+    const existing = b?.finding && typeof b.finding === "object" ? m.reportContext(b.finding) : {};
+    const guard = m.checkReportInput(brief, { template });
+    if (!guard.ok) fail(guard.reason);
     const saved = guestAiKey();
     if (!saved)
       fail(
@@ -3269,7 +3290,7 @@ export async function guestRequest(method, url, body = {}) {
       accountId: saved.accountId,
     });
     if (!provider) fail("Unknown AI provider");
-    const body = m.buildReportRequest(brief, provider, { template: String(b?.template || "") });
+    const body = m.buildReportRequest(brief, provider, { template });
     if (!body) fail("Describe the finding in a sentence or two first");
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 25000);
@@ -3282,10 +3303,17 @@ export async function guestRequest(method, url, body = {}) {
         signal: ctl.signal,
       });
       if (!r.ok) {
-        if (r.status === 401 || r.status === 403) fail(provider.label + " refused the key");
+        await r.text().catch(() => "");
+        if (r.status === 401 || r.status === 403)
+          fail(provider.label + " refused the key - check it in Settings -> AI");
         if (r.status === 429)
           fail(provider.label + " free-tier limit reached - wait a minute and try again");
-        fail(provider.label + " answered HTTP " + r.status);
+        fail(
+          provider.label +
+            " answered HTTP " +
+            r.status +
+            " - try again, or pick another provider in Settings -> AI",
+        );
       }
       reply = mod.chatText(await r.json().catch(() => null));
     } catch (e) {
@@ -3293,18 +3321,22 @@ export async function guestRequest(method, url, body = {}) {
       fail(
         "Could not reach " +
           provider.label +
-          (e?.name === "AbortError" ? " - it took too long" : ""),
+          (e?.name === "AbortError" ? " - it took too long" : " - try again in a moment"),
       );
     } finally {
       clearTimeout(timer);
     }
-    const out = m.parseReportDraft(reply);
+    const out = m.parseReportDraft(reply, existing);
+    const { fill, proposals } = m.reportProposal(out.draft, existing);
     return {
       ok: true,
       provider: provider.label,
       model: provider.model,
       trainsOnFree: !!provider.trainsOnFree,
-      ...out,
+      draft: out.draft,
+      filled: out.filled,
+      fill,
+      proposals,
     };
   }
 
@@ -3315,6 +3347,8 @@ export async function guestRequest(method, url, body = {}) {
     const question = String(b?.question || "").trim();
     if (!question) fail("Ask a question about Mitigo's docs");
     if (question.length > 1000) fail("Keep the question under 1000 characters");
+    const guard = m.checkQuestionInput(question);
+    if (!guard.ok) fail(guard.reason);
     const saved = guestAiKey();
     const topics = m.docsSearch(question);
     if (!topics.length) return { ok: true, ...m.answerFromDocs(question), noMatch: true };
@@ -3338,10 +3372,17 @@ export async function guestRequest(method, url, body = {}) {
         signal: ctl.signal,
       });
       if (!r.ok) {
-        if (r.status === 401 || r.status === 403) fail(provider.label + " refused the key");
+        await r.text().catch(() => "");
+        if (r.status === 401 || r.status === 403)
+          fail(provider.label + " refused the key - check it in Settings -> AI");
         if (r.status === 429)
           fail(provider.label + " free-tier limit reached - wait a minute and try again");
-        fail(provider.label + " answered HTTP " + r.status);
+        fail(
+          provider.label +
+            " answered HTTP " +
+            r.status +
+            " - try again, or pick another provider in Settings -> AI",
+        );
       }
       reply = mod.chatText(await r.json().catch(() => null));
     } catch (e) {
@@ -3349,7 +3390,7 @@ export async function guestRequest(method, url, body = {}) {
       fail(
         "Could not reach " +
           provider.label +
-          (e?.name === "AbortError" ? " - it took too long" : ""),
+          (e?.name === "AbortError" ? " - it took too long" : " - try again in a moment"),
       );
     } finally {
       clearTimeout(timer);

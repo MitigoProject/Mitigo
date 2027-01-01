@@ -2,8 +2,8 @@ Mitigo - vulnerability tracker
 Report, fix, retest, close.
 
 Maintainer: Alham Rizvi and contributors
-Repository: https://github.com/alham-rizvi/Mitigo
-Security reports: https://github.com/alham-rizvi/Mitigo/security/advisories/new
+Repository: https://github.com/MitigoProject/Mitigo
+Security reports: https://github.com/MitigoProject/Mitigo/security/advisories/new
 
 Built with:
   TanStack Start + React 19 + Vite

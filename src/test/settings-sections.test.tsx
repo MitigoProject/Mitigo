@@ -191,8 +191,10 @@ describe("Settings section strip", () => {
     window.history.replaceState(null, "", "/settings?tab=ai");
     await mount(() => <Settings />);
     expect(current()).toMatch(/AI assistant/);
+    // The assistant is named Migi in the panel copy, and it is still off by
+    // default: nothing leaves the deployment until a key is configured.
     expect(
-      screen.getByText(/AI is off\. Nothing in Mitigo sends your findings anywhere/),
+      screen.getByText(/is off\. Nothing in Mitigo sends your findings anywhere/),
     ).toBeTruthy();
     // the guest key never leaves this browser, so say so
     expect(screen.getByText(/keeps the key in this browser/)).toBeTruthy();
