@@ -581,7 +581,7 @@ Attach screenshots, short videos, logs and request/response dumps directly to th
 
 ## How large files stay cheap
 
-Files up to 2 MB are sent inside the API request as base64. Anything bigger goes **straight from the browser to private object storage** - Tigris (5 GB free tier) or Backblaze B2 - with a short-lived signed ticket, and only the metadata row is saved in the database. Supabase holds the database and the user data, not the attachment bytes. That keeps the database small, and \`GET /api/files/:id\` answers with a one-minute signed URL so the bytes never pass through the app server.
+Files up to 2 MB are sent inside the API request as base64. Anything bigger goes **straight from the browser to private object storage** - Backblaze B2, Tigris (5 GB free tier) or IDrive e2 - with a short-lived signed ticket, and only the metadata row is saved in the database. Supabase holds the database and the user data, not the attachment bytes. That keeps the database small, and \`GET /api/files/:id\` answers with a one-minute signed URL so the bytes never pass through the app server.
 
 ## What travels with exports
 

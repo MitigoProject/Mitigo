@@ -40,7 +40,7 @@ import { buildEvidencePack, evidencePackCsv } from "./compliance.js";
 import { buildProjectDigest, buildUserDigest } from "./digest.js";
 import { detectAnomalies } from "./detect.js";
 import { apiKeyDenial } from "./api-key-policy.js";
-import { storageCaps, storageCapsSummary } from "./storage-caps.js";
+import { PROJECT_FILE_DEFAULTS, storageCaps, storageCapsSummary } from "./storage-caps.js";
 import {
   abuseCaps,
   abuseWindowStart,
@@ -59,6 +59,7 @@ import {
   uploadDriverStack,
 } from "./storage-stack.js";
 import { tigrisDeleteObject, tigrisHeadObject, tigrisPresign } from "./tigris.server.js";
+import { idriveDeleteObject, idriveHeadObject, idrivePresign } from "./idrive.server.js";
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -182,9 +183,9 @@ const defaultRules = () => ({
   revalCooldownDays: 2,
   slaWarn: true,
   slaWarnDays: 2,
-  maxFileSizeMb: 25,
-  maxFilesPerReport: 10,
-  storageQuotaMb: 0,
+  maxFileSizeMb: PROJECT_FILE_DEFAULTS.maxFileSizeMb,
+  maxFilesPerReport: PROJECT_FILE_DEFAULTS.maxFilesPerReport,
+  storageQuotaMb: PROJECT_FILE_DEFAULTS.storageQuotaMb,
   allowApiKeys: true,
   allowWebhooks: true,
   retentionDays: 0,
@@ -3133,7 +3134,10 @@ const deploymentStorageBytes = async () => {
 const storageUsage = async (pid) => {
   const rules = await rulesFor(pid);
   const usedMb = Math.round(((await projectStorageBytes(pid)) / (1024 * 1024)) * 100) / 100;
-  const quotaMb = Number(rules.storageQuotaMb) > 0 ? Number(rules.storageQuotaMb) : 0;
+  const quotaMb =
+    Number(rules.storageQuotaMb) > 0
+      ? Number(rules.storageQuotaMb)
+      : PROJECT_FILE_DEFAULTS.storageQuotaMb;
   return {
     usedMb,
     quotaMb,
@@ -3156,10 +3160,18 @@ const storageUsage = async (pid) => {
  */
 const storageProblem = async (projectId, extraBytes) => {
   const rules = await rulesFor(projectId);
-  const maxMb = Math.min(25, Number(rules.maxFileSizeMb) > 0 ? Number(rules.maxFileSizeMb) : 25);
+  const maxMb = Math.min(
+    PROJECT_FILE_DEFAULTS.maxFileSizeMb,
+    Number(rules.maxFileSizeMb) > 0
+      ? Number(rules.maxFileSizeMb)
+      : PROJECT_FILE_DEFAULTS.maxFileSizeMb,
+  );
   if (extraBytes > maxMb * 1024 * 1024) return `Files must be under ${maxMb} MB (project setting)`;
   const usedProject = await projectStorageBytes(projectId);
-  const quotaMb = Number(rules.storageQuotaMb) > 0 ? Number(rules.storageQuotaMb) : 0;
+  const quotaMb =
+    Number(rules.storageQuotaMb) > 0
+      ? Number(rules.storageQuotaMb)
+      : PROJECT_FILE_DEFAULTS.storageQuotaMb;
   if (quotaMb && usedProject + extraBytes > quotaMb * 1024 * 1024) {
     return storageFullMessage(
       `This project has ${quotaMb} MB of storage and ${(Math.max(0, quotaMb * 1024 * 1024 - usedProject) / 1048576).toFixed(1)} MB is left. Raise the storage quota in Project settings or delete old files.`,
@@ -3245,7 +3257,10 @@ const withStorageLock = async (key, fn) => {
 on("POST", "/api/reports/:ref/files", async ({ user, params, body: b }) => {
   const r = await loadReport(params.ref, user.id, "comment", { projectId: user.keyProject });
   const rules = await rulesFor(r.project_id);
-  const maxFiles = Number(rules.maxFilesPerReport) > 0 ? Number(rules.maxFilesPerReport) : 10;
+  const maxFiles =
+    Number(rules.maxFilesPerReport) > 0
+      ? Number(rules.maxFilesPerReport)
+      : PROJECT_FILE_DEFAULTS.maxFilesPerReport;
   const bytes = Buffer.from(String(b.b64 || "").replace(/^data:[^,]*,/, ""), "base64");
   if (!bytes.length) fail(400, "Empty file");
   const fileId = uid("f");
@@ -3303,6 +3318,31 @@ on("POST", "/api/reports/:ref/files", async ({ user, params, body: b }) => {
 //              is never left behind
 const ATTACHMENT_BUCKET = "attachments";
 const activeDriver = () => storageDriver(process.env);
+
+// One table for the three object stores: what to call it in a message, and the
+// three calls the API makes against it (sign a URL, read the real size, delete).
+// Everything that is not listed here is the legacy Supabase Storage path.
+const OBJECT_STORE = {
+  b2: {
+    label: "Backblaze B2",
+    presign: b2Presign,
+    head: b2HeadObject,
+    del: b2DeleteObject,
+  },
+  tigris: {
+    label: "Tigris",
+    presign: tigrisPresign,
+    head: tigrisHeadObject,
+    del: tigrisDeleteObject,
+  },
+  idrive: {
+    label: "IDrive e2",
+    presign: idrivePresign,
+    head: idriveHeadObject,
+    del: idriveDeleteObject,
+  },
+};
+const isObjectDriver = (d) => Object.prototype.hasOwnProperty.call(OBJECT_STORE, d);
 // The drivers that can hold a given row's object, most specific first.
 const rowDrivers = (row) => {
   const named = String(row?.storage_driver || "");
@@ -3323,7 +3363,10 @@ on("POST", "/api/reports/:ref/files/ticket", async ({ user, params, body: b }) =
   const size = Number(b.size || 0);
   if (!Number.isFinite(size) || size <= 0) fail(400, "Empty file");
   const rules = await rulesFor(r.project_id);
-  const maxFiles = Number(rules.maxFilesPerReport) > 0 ? Number(rules.maxFilesPerReport) : 10;
+  const maxFiles =
+    Number(rules.maxFilesPerReport) > 0
+      ? Number(rules.maxFilesPerReport)
+      : PROJECT_FILE_DEFAULTS.maxFilesPerReport;
   const problem = await storageProblem(r.project_id, size);
   if (problem) fail(400, problem);
   if ((await q(T("files").select("id").eq("report_id", r.id))).length >= maxFiles)
@@ -3333,9 +3376,9 @@ on("POST", "/api/reports/:ref/files/ticket", async ({ user, params, body: b }) =
   // allowance is used, then the overflow bucket. The chosen driver goes back to
   // the browser and is written on the row at register time.
   const driver = await uploadDriverFor(size);
-  if (driver === "b2" || driver === "tigris") {
-    const label = driver === "b2" ? "Backblaze B2" : "Tigris";
-    const sign = driver === "b2" ? b2Presign : tigrisPresign;
+  if (isObjectDriver(driver)) {
+    const label = OBJECT_STORE[driver].label;
+    const sign = OBJECT_STORE[driver].presign;
     let signedUrl = "";
     try {
       signedUrl = await sign("PUT", path, { expires: 900 });
@@ -3389,8 +3432,8 @@ on("POST", "/api/reports/:ref/files/register", async ({ user, params, body: b })
   // number than the bytes it stored.
   let size = 0,
     mime = "";
-  if (driver === "b2" || driver === "tigris") {
-    const head = driver === "b2" ? await b2HeadObject(path) : await tigrisHeadObject(path);
+  if (isObjectDriver(driver)) {
+    const head = await OBJECT_STORE[driver].head(path);
     if (head) {
       size = head.size;
       mime = head.mime;
@@ -3408,7 +3451,10 @@ on("POST", "/api/reports/:ref/files/register", async ({ user, params, body: b })
   }
   if (!size) fail(400, "The upload did not reach storage - try again");
   const rules = await rulesFor(r.project_id);
-  const maxFiles = Number(rules.maxFilesPerReport) > 0 ? Number(rules.maxFilesPerReport) : 10;
+  const maxFiles =
+    Number(rules.maxFilesPerReport) > 0
+      ? Number(rules.maxFilesPerReport)
+      : PROJECT_FILE_DEFAULTS.maxFilesPerReport;
   const id = path.split("/").pop().split("-")[0] || uid("f");
   const late = await withStorageLock(r.project_id, async () => {
     const problem = await storageProblem(r.project_id, size);
@@ -3458,10 +3504,11 @@ on("POST", "/api/reports/:ref/files/register", async ({ user, params, body: b })
 async function removeStoredObject(path, driver = "") {
   if (!path) return;
   const named = String(driver || "");
-  const tryB2 = named ? named === "b2" : uploadDriverStack(process.env).includes("b2");
-  const tryTigris = named ? named === "tigris" : uploadDriverStack(process.env).includes("tigris");
-  if (tryB2) await b2DeleteObject(path).catch(() => false);
-  if (tryTigris) await tigrisDeleteObject(path).catch(() => false);
+  const targets = named ? [named] : uploadDriverStack(process.env).filter((d) => isObjectDriver(d));
+  for (const d of targets) {
+    if (!isObjectDriver(d)) continue;
+    await OBJECT_STORE[d].del(path).catch(() => false);
+  }
   // A row with a named object store has no Supabase copy, but a legacy object
   // may still sit there under the same path; the remove is a cheap no-op when
   // it is not.
@@ -3496,31 +3543,25 @@ on("GET", "/api/files/:id", async ({ user, params }) => {
 // an old attachment still downloads wherever it lives.
 async function signedAttachmentUrl(path, driver = "") {
   const named = String(driver || "");
-  // A named object store is authoritative: if the object is gone there, do not
-  // fall through to a different bucket that may share the same key format.
-  if (named === "b2" || named === "tigris") {
-    const present = named === "b2" ? await b2HeadObject(path) : await tigrisHeadObject(path);
+  const presignFrom = async (d) => {
+    const store = OBJECT_STORE[d];
+    if (!store) return "";
+    const present = await store.head(path);
     if (!present) return "";
     try {
-      return named === "b2"
-        ? await b2Presign("GET", path, { expires: 60 })
-        : await tigrisPresign("GET", path, { expires: 60 });
+      return await store.presign("GET", path, { expires: 60 });
     } catch {
       return "";
     }
-  }
+  };
+  // A named object store is authoritative: if the object is gone there, do not
+  // fall through to a different bucket that may share the same key format.
+  if (isObjectDriver(named)) return presignFrom(named);
   if (!named) {
     for (const d of uploadDriverStack(process.env)) {
-      if (d !== "b2" && d !== "tigris") continue;
-      const present = d === "b2" ? await b2HeadObject(path) : await tigrisHeadObject(path);
-      if (!present) continue;
-      try {
-        return d === "b2"
-          ? await b2Presign("GET", path, { expires: 60 })
-          : await tigrisPresign("GET", path, { expires: 60 });
-      } catch {
-        return "";
-      }
+      if (!isObjectDriver(d)) continue;
+      const url = await presignFrom(d);
+      if (url) return url;
     }
   }
   const { data, error } = await supabaseAdmin.storage
@@ -3577,11 +3618,21 @@ on("PATCH", "/api/projects/:pid/rules", async ({ user, params: { pid }, body: b 
   if (b.revalCooldownDays !== undefined)
     next.revalCooldownDays = num(b.revalCooldownDays, 0, 365, 0);
   if (b.slaWarnDays !== undefined) next.slaWarnDays = num(b.slaWarnDays, 0, 90, 2);
-  if (b.maxFileSizeMb !== undefined) next.maxFileSizeMb = num(b.maxFileSizeMb, 0, 25, 25);
+  if (b.maxFileSizeMb !== undefined)
+    next.maxFileSizeMb = num(
+      b.maxFileSizeMb,
+      0,
+      PROJECT_FILE_DEFAULTS.maxFileSizeMb,
+      PROJECT_FILE_DEFAULTS.maxFileSizeMb,
+    );
   if (b.storageQuotaMb !== undefined)
-    next.storageQuotaMb = Math.round(num(b.storageQuotaMb, 0, 10240, 0));
+    next.storageQuotaMb = Math.round(
+      num(b.storageQuotaMb, 0, 10240, PROJECT_FILE_DEFAULTS.storageQuotaMb),
+    );
   if (b.maxFilesPerReport !== undefined)
-    next.maxFilesPerReport = Math.round(num(b.maxFilesPerReport, 0, 50, 10));
+    next.maxFilesPerReport = Math.round(
+      num(b.maxFilesPerReport, 0, 50, PROJECT_FILE_DEFAULTS.maxFilesPerReport),
+    );
   if (b.retentionDays !== undefined)
     next.retentionDays = Math.round(num(b.retentionDays, 0, 3650, 0));
   if (b.staleFixedWarnDays !== undefined)
@@ -4845,8 +4896,14 @@ const missingServerEnv = () =>
 const DRIVER_ENV = {
   b2: ["B2_KEY_ID", "B2_APP_KEY", "B2_BUCKET", "B2_ENDPOINT"],
   tigris: ["TIGRIS_ACCESS_KEY_ID", "TIGRIS_SECRET_ACCESS_KEY", "TIGRIS_BUCKET"],
+  idrive: [
+    "IDRIVE_E2_ACCESS_KEY_ID",
+    "IDRIVE_E2_SECRET_ACCESS_KEY",
+    "IDRIVE_E2_BUCKET",
+    "IDRIVE_E2_ENDPOINT",
+  ],
 };
-const DRIVER_LABEL = { b2: "Backblaze B2", tigris: "Tigris" };
+const DRIVER_LABEL = { b2: "Backblaze B2", tigris: "Tigris", idrive: "IDrive e2" };
 const misconfigNote = () => {
   const missing = missingServerEnv();
   // Attachment storage: report the active driver and, when an object store is
@@ -4868,6 +4925,16 @@ const misconfigNote = () => {
       !/^https:\/\/[^/\s]+$/i.test(String(process.env["B2_ENDPOINT"] || "").trim())
     )
       need.push("B2_ENDPOINT (must be an https:// host)");
+    if (want === "idrive") {
+      // Unlike B2's endpoint, IDrive's is per-bucket cluster host and has no
+      // default, so an unset one is already named as missing; a malformed one
+      // gets its own line.
+      if (
+        !need.includes("IDRIVE_E2_ENDPOINT") &&
+        !/^https:\/\/[^/\s]+$/i.test(String(process.env["IDRIVE_E2_ENDPOINT"] || "").trim())
+      )
+        need.push("IDRIVE_E2_ENDPOINT (must be an https:// host)");
+    }
     if (want === "tigris") {
       // The endpoint has a working default (https://t3.storage.dev), so an
       // unset one is fine; a malformed one is not.
@@ -5666,9 +5733,14 @@ on("GET", "/api/state", async ({ user, profile }) => {
             bytes: files
               .filter((f) => reports.some((r) => r.id === f.report_id && r.project_id === pid))
               .reduce((n, f) => n + Number(f.size || 0), 0),
-            quotaMb: Number(rules[pid]?.storageQuotaMb) > 0 ? Number(rules[pid].storageQuotaMb) : 0,
+            quotaMb:
+              Number(rules[pid]?.storageQuotaMb) > 0
+                ? Number(rules[pid].storageQuotaMb)
+                : PROJECT_FILE_DEFAULTS.storageQuotaMb,
             maxFileSizeMb:
-              Number(rules[pid]?.maxFileSizeMb) > 0 ? Number(rules[pid].maxFileSizeMb) : 25,
+              Number(rules[pid]?.maxFileSizeMb) > 0
+                ? Number(rules[pid].maxFileSizeMb)
+                : PROJECT_FILE_DEFAULTS.maxFileSizeMb,
           },
         ]),
       ),
@@ -5894,6 +5966,29 @@ const json = (body, status = 200) =>
   });
 
 // The path alone, for logging: query strings can carry a share token.
+// A short id for one request, echoed in the response of a 500 so a user can
+// quote it and the log line can be found. No secret, no token, no body.
+const requestIdOf = (request) => {
+  try {
+    const h = request?.headers?.get?.("x-request-id");
+    if (h) return String(h).slice(0, 64);
+  } catch {
+    /* ignore */
+  }
+  return Math.random().toString(36).slice(2, 10);
+};
+
+/**
+ * Log one server-side failure: method, path, id and the error's own code and
+ * message. Never the request body and never a header value, so a log line can
+ * be shared while debugging without leaking a token or a password.
+ */
+const logServerError = (request, e, requestId) => {
+  console.error(
+    `[Mitigo] api error id=${requestId} ${request.method} ${pathOf(request)} code=${e?.code || ""} message=${e?.message || ""}`,
+  );
+};
+
 const pathOf = (request) => {
   try {
     return new URL(request.url).pathname;
@@ -6134,9 +6229,10 @@ export async function handleApi(request) {
     return out instanceof Response ? out : json(out);
   } catch (e) {
     if (e instanceof HttpError) return json({ error: e.message }, e.status);
-    // Log the method and path (never the body or a token) so a production
-    // failure can be traced from the host's logs to the one route that broke.
-    console.error("API error", request.method, pathOf(request), e?.code || "", e?.message);
-    return json({ error: "Server error - please try again" }, 500);
+    const requestId = requestIdOf(request);
+    logServerError(request, e, requestId);
+    const res = json({ error: "Server error - please try again", requestId, retryable: true }, 500);
+    res.headers.set("X-Request-Id", requestId);
+    return res;
   }
 }

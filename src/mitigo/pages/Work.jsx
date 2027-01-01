@@ -29,6 +29,7 @@ import { CveLookup } from "../connectors.jsx";
 import { CONFIDENTIALITY_LABELS, VISIBILITY_LABELS, accessOf } from "../access.js";
 import { duplicateSuggestions } from "../metrics.js";
 import { POC_LINK_HELP, pocLinkList } from "../poc-links.js";
+import { PROJECT_FILE_DEFAULTS } from "../storage-caps.js";
 
 export const REPORT_TEMPLATES = {
   Blank: {},
@@ -1051,10 +1052,14 @@ function EditorView({ param }) {
   const onFiles = async (e) => {
     const list = [];
     const maxFiles =
-      Number(projRules.maxFilesPerReport) > 0 ? Number(projRules.maxFilesPerReport) : 10;
+      Number(projRules.maxFilesPerReport) > 0
+        ? Number(projRules.maxFilesPerReport)
+        : PROJECT_FILE_DEFAULTS.maxFilesPerReport;
     const maxMb = Math.min(
       25,
-      Number(projRules.maxFileSizeMb) > 0 ? Number(projRules.maxFileSizeMb) : 25,
+      Number(projRules.maxFileSizeMb) > 0
+        ? Number(projRules.maxFileSizeMb)
+        : PROJECT_FILE_DEFAULTS.maxFileSizeMb,
     );
     for (const file of [...e.target.files].slice(0, maxFiles)) {
       if (file.size > maxMb * 1024 * 1024) {
@@ -1276,7 +1281,9 @@ function EditorView({ param }) {
             Or attach files (screenshots, video, a small poc.zip - max{" "}
             {Math.min(
               25,
-              Number(projRules.maxFileSizeMb) > 0 ? Number(projRules.maxFileSizeMb) : 25,
+              Number(projRules.maxFileSizeMb) > 0
+                ? Number(projRules.maxFileSizeMb)
+                : PROJECT_FILE_DEFAULTS.maxFileSizeMb,
             )}{" "}
             MB each). A large file is better shared as a Google Drive or OneDrive link above.
             <input type="file" multiple onChange={onFiles} />

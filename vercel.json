@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "routes": [
+    {
+      "src": "/api/auth/signup-check",
+      "has": [
+        {
+          "type": "header",
+          "key": "user-agent",
+          "value": "(?i)(bot|crawl|spider|slurp|curl|wget|python|go-http|httpclient|java/|node-fetch|axios|okhttp|scrapy|headless)"
+        }
+      ],
+      "mitigate": { "action": "deny" }
+    }
+  ]
+}

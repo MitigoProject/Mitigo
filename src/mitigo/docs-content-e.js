@@ -453,7 +453,7 @@ Uploads refuse when they cross project limits (defaults: 25 MB each, 10 per find
 - “This project has N MB of storage and X MB is left” - delete old attachments or raise the storage quota in Project settings
 - “Attachment storage is full for this project ...” - the operator ceiling of 50 MB per project (a server setting, a project manager cannot raise it); delete a file, or share a link instead (below)
 - “Attachment storage is full for this account ...” - the operator ceiling of 100 MB across every project the account created
-- “Attachment storage is full on this deployment ...” - the operator ceiling of 900 MB for the whole install (5120 MB with Tigris storage, 9000 MB with Backblaze storage)
+- “Attachment storage is full on this deployment ...” - the operator ceiling of 900 MB for the whole install (5120 MB with Tigris storage, 9000 MB with Backblaze storage, 10000 MB with IDrive e2 storage, or the sum when several are configured)
 
 Those three refusals deliberately do not print the numbers: the message names what ran out and what to do, and the numbers are the table above. A refusal that comes from a quota a project manager set does print its own MB, because that is a setting they chose and can change.
 - “Max N files per report” - remove old files (uploader or managers can delete) or consolidate evidence into fewer, better files

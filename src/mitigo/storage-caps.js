@@ -9,7 +9,8 @@
 //                              summed over the projects that owner owns
 //   MITIGO_STORAGE_TOTAL_MB    the whole deployment   (default 900; 9000 while
 //                              the Backblaze B2 driver is active, 5120 while
-//                              the Tigris driver is active)
+//                              the Tigris driver is active, 10000 while the
+//                              IDrive e2 driver is active)
 //
 // Values are read on every call, so changing the environment and redeploying
 // takes effect without a database change. A missing, unparseable or
@@ -19,6 +20,16 @@
 
 export const STORAGE_MB = 1024 * 1024;
 
+// Per-project upload defaults. They are project settings (a project manager can
+// change them in Project settings) with these built-in values, written once
+// here and imported by the API, guest mode and the project settings UI so a
+// change lands everywhere.
+export const PROJECT_FILE_DEFAULTS = {
+  maxFileSizeMb: 25,
+  maxFilesPerReport: 10,
+  storageQuotaMb: 0,
+};
+
 export const STORAGE_CAP_DEFAULTS = {
   projectMb: 50,
   ownerMb: 100,
@@ -26,6 +37,8 @@ export const STORAGE_CAP_DEFAULTS = {
   b2TotalMb: 9000,
   // Tigris free tier: 5 GiB of storage, no egress charge.
   tigrisTotalMb: 5120,
+  // IDrive e2 free tier: 10 GB of storage.
+  idriveTotalMb: 10000,
 };
 
 const positiveMb = (raw, fallback) => {
@@ -36,8 +49,9 @@ const positiveMb = (raw, fallback) => {
 /**
  * The storage ceilings for this deployment, in MB and in bytes.
  * `driver` names the active object-store driver, which lifts only the default
- * deployment total to that provider's allowance: 'b2' (9000 MB) or 'tigris'
- * (5120 MB). Any other value keeps the Supabase-era 900 MB default.
+ * deployment total to that provider's allowance: 'b2' (9000 MB), 'tigris'
+ * (5120 MB) or 'idrive' (10000 MB). Any other value keeps the Supabase-era
+ * 900 MB default.
  */
 export function storageCaps(env = process.env, driver = "supabase") {
   const totalDefault =
@@ -45,7 +59,9 @@ export function storageCaps(env = process.env, driver = "supabase") {
       ? STORAGE_CAP_DEFAULTS.b2TotalMb
       : driver === "tigris"
         ? STORAGE_CAP_DEFAULTS.tigrisTotalMb
-        : STORAGE_CAP_DEFAULTS.totalMb;
+        : driver === "idrive"
+          ? STORAGE_CAP_DEFAULTS.idriveTotalMb
+          : STORAGE_CAP_DEFAULTS.totalMb;
   const projectMb = positiveMb(env["MITIGO_STORAGE_PROJECT_MB"], STORAGE_CAP_DEFAULTS.projectMb);
   const ownerMb = positiveMb(env["MITIGO_STORAGE_OWNER_MB"], STORAGE_CAP_DEFAULTS.ownerMb);
   const totalMb = positiveMb(env["MITIGO_STORAGE_TOTAL_MB"], totalDefault);

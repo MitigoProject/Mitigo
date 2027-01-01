@@ -51,12 +51,12 @@ export const downloadFile = async (file) => {
 // functions reject bodies over 4.5 MB, and base64 adds a third again. Anything
 // bigger goes straight from the browser to attachment storage with a signed
 // ticket, and the API only stores the metadata row. The ticket says which
-// driver is active: a presigned PUT URL for the object stores (Tigris or
-// Backblaze B2), or a token for Supabase Storage's uploadToSignedUrl (the
+// driver is active: a presigned PUT URL for the object stores (Tigris,
+// Backblaze B2 or IDrive e2), or a token for Supabase Storage's uploadToSignedUrl (the
 // legacy driver, used until an object store is configured).
 export const DIRECT_UPLOAD_OVER = 2_000_000;
 // Drivers whose ticket carries a presigned PUT URL instead of a Supabase token.
-const PRESIGNED_DRIVERS = new Set(["b2", "tigris"]);
+const PRESIGNED_DRIVERS = new Set(["b2", "tigris", "idrive"]);
 const directUpload = async (refId, file) => {
   const ticket = await send("POST", `/api/reports/${refId}/files/ticket`, {
     name: file.name,

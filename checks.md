@@ -5,7 +5,7 @@
 Run the workflow:
 
 ```bash
-npm test                 # unit tests (must be 290/290 or current count, 0 failures)
+npm test                 # unit tests (must be 0 failures; the count grows, so never pin a number here)
 npm run build            # production build must succeed
 npm run qa:guest         # guest-mode end-to-end
 npm run qa:collab        # two accounts collaborating
@@ -19,7 +19,8 @@ Server for local runs: `npm run dev` (port 5173). The QA scripts in
 
 ## 1. Automated gates
 
-- [ ] `npm test` — all suites pass, 0 failures (docs-content rules included: no em/en dashes in topics).
+- [ ] `npm test` — all suites pass, 0 failures (docs-content rules included: no em/en dashes in topics). Do not pin a test count here: the source of truth is the number in the run's own summary.
+- [ ] Storage boxes below checked when touching attachment storage: the active driver and stack show on `/api/public/health`, a small upload and one over 2 MB both land and download, and a file uploaded before a driver change still downloads.
 - [ ] `npm run build` succeeds.
 - [ ] All YAML/JSON config touched parses (workflows, package.json).
 - [ ] GitHub CI on the PR: test-and-build ✅, CodeQL ✅.

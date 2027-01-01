@@ -287,6 +287,15 @@ export function LoginPage({ next }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: String(addr || "").trim() }),
       });
+      if (r.status === 429) {
+        // An edge rule (vercel.json firewall) counts the same attempts before the
+        // API sees them, so the message is the same one the API sends.
+        return {
+          ok: false,
+          error:
+            "Too many new accounts from this address. Try again later, or sign in if you already have an account.",
+        };
+      }
       if (!r.ok) return { ok: true };
       const out = await r.json();
       if (out && out.allowed === false)

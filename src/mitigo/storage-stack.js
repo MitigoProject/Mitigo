@@ -1,13 +1,14 @@
 // The attachment storage stack: which buckets hold files, in which order, and
 // how an upload spills over when the primary is full.
 //
-// MITIGO_STORAGE_DRIVER names the primary bucket ("b2" or "tigris"; anything
-// else keeps the legacy Supabase Storage path). Any other configured object
-// store joins the stack as an overflow bucket, so a deployment with both
-// Backblaze B2 and Tigris has B2 as the primary and Tigris behind it: new
-// uploads fill B2 first and spill into Tigris once B2 has used its own
-// allowance. The combined live budget is the sum of the stack's allowances
-// (10 GB B2 + 5 GB Tigris = 15 GB with both configured).
+// MITIGO_STORAGE_DRIVER names the primary bucket ("b2", "tigris" or "idrive";
+// anything else keeps the legacy Supabase Storage path). Any other configured
+// object store joins the stack as an overflow bucket, so a deployment with
+// Backblaze B2, Tigris and IDrive e2 has B2 as the primary and the others
+// behind it: new uploads fill B2 first and spill into the next bucket once B2
+// has used its own allowance. The combined live budget is the sum of the
+// stack's allowances (9000 MB B2 + 5120 MB Tigris + 10000 MB IDrive e2 = 24 GB
+// with all three configured).
 //
 // A file's band is recorded on its row (files.storage_driver, migration 0014),
 // so a later read or delete goes to the bucket that actually holds it, even
@@ -18,25 +19,37 @@
 // per-project, per-owner and deployment ceilings still apply as before, with
 // the deployment ceiling now summed over the stack.
 
+import { idriveConfig } from "./idrive.server.js";
 import { storageCaps, STORAGE_CAP_DEFAULTS } from "./storage-caps.js";
 import { b2Config, storageDriver } from "./storage.server.js";
 import { tigrisConfig } from "./tigris.server.js";
 
 /** Drivers that can hold objects directly (presigned PUT/GET), in priority order. */
-export const OBJECT_DRIVERS = ["b2", "tigris"];
+export const OBJECT_DRIVERS = ["b2", "tigris", "idrive"];
 
 /** The free-tier allowance of one object driver, in MB. */
 export const DRIVER_ALLOWANCE_MB = {
   b2: STORAGE_CAP_DEFAULTS.b2TotalMb,
   tigris: STORAGE_CAP_DEFAULTS.tigrisTotalMb,
+  idrive: STORAGE_CAP_DEFAULTS.idriveTotalMb,
   supabase: STORAGE_CAP_DEFAULTS.totalMb,
+};
+
+/**
+ * One object driver's settings, or null when it is not configured. The three
+ * drivers differ only in the names of their environment variables, so every
+ * caller that needs "the settings for driver X" goes through this one table.
+ */
+export const DRIVER_CONFIG = {
+  b2: (env) => b2Config(env),
+  tigris: (env) => tigrisConfig(env),
+  idrive: (env) => idriveConfig(env),
 };
 
 /** Whether one object driver is completely configured, without the master switch. */
 export function objectDriverReady(driver, env = process.env) {
-  if (driver === "b2") return b2Config(env).complete;
-  if (driver === "tigris") return tigrisConfig(env).complete;
-  return false;
+  const read = DRIVER_CONFIG[driver];
+  return read ? read(env).complete : false;
 }
 
 /**

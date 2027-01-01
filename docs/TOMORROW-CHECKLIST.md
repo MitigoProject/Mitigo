@@ -28,7 +28,7 @@ Vercel at `https://<your-deployment>`.
 Do these in order. Each one is a single check, not a project.
 
 - [ ] **Create the Tigris bucket.** In the Tigris console (or `fly storage
-    create`), create one private bucket for attachments. **The bucket name
+  create`), create one private bucket for attachments. **The bucket name
       must not contain a dot** - Tigris addresses buckets in the hostname
       (`https://<bucket>.t3.storage.dev`, path-style URLs are rejected with a
       403), and a dot breaks the TLS wildcard.
@@ -42,29 +42,29 @@ Do these in order. Each one is a single check, not a project.
       headers `*`, expose `etag`.
 
       ```json
-          [
-            {
-              "AllowedOrigins": ["https://<your-deployment>", "http://localhost:5173"],
-              "AllowedMethods": ["PUT", "GET", "HEAD", "DELETE"],
-              "AllowedHeaders": ["*"],
-              "ExposeHeaders": ["ETag"],
-              "MaxAgeSeconds": 3600
-            }
-          ]
-          ```
+              [
+                {
+                  "AllowedOrigins": ["https://<your-deployment>", "http://localhost:5173"],
+                  "AllowedMethods": ["PUT", "GET", "HEAD", "DELETE"],
+                  "AllowedHeaders": ["*"],
+                  "ExposeHeaders": ["ETag"],
+                  "MaxAgeSeconds": 3600
+                }
+              ]
+              ```
 
 - [ ] **Add the Vercel env vars** (Project -> Settings -> Environment
       Variables, Production and Preview, then redeploy):
 
       ```
-          MITIGO_STORAGE_DRIVER=tigris
-          TIGRIS_ACCESS_KEY_ID=tid_...
-          TIGRIS_SECRET_ACCESS_KEY=tsec_...
-          TIGRIS_BUCKET=<your bucket>
-          TIGRIS_ENDPOINT=https://t3.storage.dev
-          ```
+              MITIGO_STORAGE_DRIVER=tigris
+              TIGRIS_ACCESS_KEY_ID=tid_...
+              TIGRIS_SECRET_ACCESS_KEY=tsec_...
+              TIGRIS_BUCKET=<your bucket>
+              TIGRIS_ENDPOINT=https://t3.storage.dev
+              ```
 
-          None of them may carry a `VITE_` prefix: they are server-only.
+              None of them may carry a `VITE_` prefix: they are server-only.
 
 - [ ] **Health check on the live URL.**
       `https://<your-deployment>/api/health` must show
@@ -174,7 +174,7 @@ Do these in order. Each one is a single check, not a project.
   - 4 new accounts per client address per rolling 24 h (POST `/api/auth/signup-check` returns `allowed: false`; a returning email is always allowed)
   - 3 guest workspaces per browser (a fourth create AND a fourth resume both refuse)
   - storage-full refusals name the ceiling, keep existing files downloadable, and point at Google Drive / OneDrive links
-- [ ] Optional: add the Vercel Firewall rule on `POST /api/auth/signup-check` (4 per 24 h per IP) described in `docs/GOLIVE.md`
+- [ ] Optional: add the dashboard rate limit on `POST /api/auth/signup-check` (4 per 24 h per IP) described in `docs/GOLIVE.md`; the bot deny rule already ships in `vercel.json`
 - [ ] Optional: set `MITIGO_DAILY_REPORTS_PER_USER`, `MITIGO_SIGNUPS_PER_IP_PER_DAY`, `MITIGO_REPORT_CAP_ALLOWLIST`, `MITIGO_SIGNUP_ALLOWLIST` in the Vercel project env
 - [ ] Click through the Settings section strip (6 sections) and the Project settings strip (5 sections) in the deployed preview; check a reload keeps the section (Settings keeps it in `?tab=`)
 - [ ] Read `GET /api/limits` signed in and confirm `used` / `remaining` match the caps

@@ -30,6 +30,27 @@ the password manager and the provider dashboards.
    - `https://mitigo-seven.vercel.app/api/public/health` - `operational`
    - one real sign-in, one finding open, one attachment download.
 
+### Edge firewall (`vercel.json` + one dashboard rule)
+
+- `vercel.json` carries one WAF route: it **denies** `/api/auth/signup-check`
+  for automated clients (a `user-agent` regex on bot/crawl/curl/wget/python/
+  node-fetch/axios/okhttp/scrapy/headless). It ships with the deployment, so a
+  revert is a commit; nothing else in the app is matched.
+- Vercel's `vercel.json` only supports the `deny` and `challenge` actions. The
+  **count** limit (4 per 24 h per IP) is a single dashboard rule, which is
+  editable without a deploy: Firewall -> Custom rules -> path is
+  `/api/auth/signup-check` -> Rate limit -> 24 h / 4 requests / key IP ->
+  action Deny (or the default 429).
+- If the dashboard rule is set to Deny, the API never runs for the fifth
+  attempt and the browser gets a bare 403; the sign-in form still shows its
+  generic "try again later" line. Set it to the default **429** instead and the
+  form shows the same plain message the API produces.
+- A blocked attempt is not a sign-in problem: returning accounts are still
+  refused by the edge rule if their IP is over the count, so raise the limit or
+  add an allowlist entry (`MITIGO_SIGNUP_ALLOWLIST`) before a team launch.
+- Delete the `routes` entry in `vercel.json` to remove the bot deny; delete the
+  dashboard rule to remove the count.
+
 ### Rolling back
 
 - Any previous commit can be re-deployed from the Vercel dashboard
@@ -126,11 +147,22 @@ backup.
   `MITIGO_STORAGE_TOTAL_MB` only if the underlying buckets really have room.
 - There is no rebalancing between B2 and Tigris. Deleting a file frees its
   bucket's allowance by the size of that row (`files.size`).
-- To add another bucket later: implement a new driver in
-  `src/mitigo/storage-stack.js` (`DRIVER_ALLOWANCE_MB`, `uploadDriverStack`,
-  `objectDriverReady`), add its env names to `.env.example`, and add its origin
-  to the CSP in `src/server.ts`. (IDrive e2 is the candidate: 10 GB free,
-  S3-compatible, endpoint per region.)
+- IDrive e2 is the third bucket and is **wired in code already**
+  (`src/mitigo/idrive.server.js`, driver name `idrive`, 10000 MB allowance).
+  To switch it on: add the four `IDRIVE_E2_*` vars to the Vercel project
+  (Production + Preview) and redeploy; the stack becomes
+  `["b2", "tigris", "idrive"]` and the ceiling 24120 MB.
+  - `IDRIVE_E2_ENDPOINT` is the cluster host from the e2 console
+    (Access Keys -> Endpoint), for example `https://<cluster>.idrivee2-31.com`.
+  - Add a bucket CORS rule for the app origin (`GET`/`PUT`/`HEAD`/`DELETE`,
+    headers `*`, expose `ETag`) before the first upload spills there.
+  - Remove the vars to go back to two buckets; nothing needs migrating because
+    each row already records which bucket holds it.
+- To add a fourth bucket later: copy `idrive.server.js`, register it in
+  `DRIVER_CONFIG`/`OBJECT_DRIVERS`/`DRIVER_ALLOWANCE_MB` in
+  `src/mitigo/storage-stack.js`, add its entry to `OBJECT_STORE` and
+  `DRIVER_ENV` in `src/mitigo/api.server.js`, add its env names to
+  `.env.example`, and add its origin to the CSP in `src/server.ts` + `vite.config.ts`.
 
 ### 5.2 An upload fails in the browser
 
