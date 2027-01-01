@@ -89,7 +89,13 @@ export function Projects() {
   const [orgId, setOrgId] = useState("");
   const [busy, setBusy] = useState(false);
   const [showNew, setShowNew] = useState(false);
-  const exportable = ctx.projects.filter((p) => ctx.can("export", p.id)).map((p) => p.id);
+  const [trash, setTrash] = useState(false);
+  const exportable = ctx.projects
+    .filter((p) => !p.deletedAt && ctx.can("export", p.id))
+    .map((p) => p.id);
+  const live = ctx.projects;
+  const trashed = ctx.trashedProjects || [];
+  const shown = trash ? trashed : live;
   const create = async () => {
     if (!name.trim()) return ctx.say("Give the project a name first", true);
     setBusy(true);
@@ -100,42 +106,64 @@ export function Projects() {
     setOrgId("");
     setShowNew(false);
   };
+  const remove = (p) => {
+    if (
+      !confirm(
+        `Move "${p.name}" to the trash? Findings, assets and members stay attached and only the Owner can restore it.`,
+      )
+    )
+      return;
+    ctx.deleteProject(p.id);
+  };
   return (
     <>
       <Head
         title="Projects"
+        muted={trash ? `${trashed.length} in trash` : `${live.length} active`}
         actions={
           <>
+            {trashed.length > 0 && (
+              <Btn kind={trash ? "pri" : ""} onClick={() => setTrash((v) => !v)}>
+                <Icon name="trash" size={15} />
+                {trash ? "Back to projects" : `Trash (${trashed.length})`}
+              </Btn>
+            )}
             <Btn kind="pri" onClick={() => setShowNew(true)}>
               <Icon name="plus" size={15} />
               New project
             </Btn>
-            {exportable.length > 0 && <DownloadBar projectIds={exportable} />}
+            {!trash && exportable.length > 0 && <DownloadBar projectIds={exportable} />}
           </>
         }
       />
-      {ctx.projects.length === 0 ? (
+      {shown.length === 0 ? (
         <Empty
-          title="No projects yet"
-          note="Create your first project - you become its Project Manager. Or open an invite link you received."
-          cta="New project"
-          onCta={() => setShowNew(true)}
+          title={trash ? "Nothing in the trash" : "No projects yet"}
+          note={
+            trash
+              ? "Projects you delete land here and stay restorable until you restore them."
+              : "Create your first project - you become its Project Manager. Or open an invite link you received."
+          }
+          cta={trash ? undefined : "New project"}
+          onCta={trash ? undefined : () => setShowNew(true)}
         />
       ) : (
-        <div className="proj-grid">
-          {ctx.projects.map((p) => {
+        <ul className="rowlist proj-list">
+          {shown.map((p) => {
             const open = ctx
               .reportsIn(p.id)
               .filter(
                 (r) =>
+                  !r.deletedAt &&
                   !["Closed", "Risk Accepted", "Duplicate", "False Positive", "Draft"].includes(
                     r.status,
                   ),
               ).length;
             const members = ctx.projectMembers(p.id).length;
             const acc = accessOf(ctx.rulesFor(p.id));
+            const isOwner = p.ownerId === ctx.user?.id;
             return (
-              <div className="proj-card" key={p.id}>
+              <li className="rowitem proj-row" key={p.id}>
                 <span className="proj-tile" aria-hidden="true">
                   {(p.name || "?")
                     .split(/\s+/)
@@ -144,39 +172,58 @@ export function Projects() {
                     .slice(0, 2)
                     .toUpperCase()}
                 </span>
-                <div className="proj-body">
-                  <h3 title={p.name}>{p.name}</h3>
-                  <p className="m">
+                <div className="proj-row-main">
+                  <button
+                    type="button"
+                    className="rowtitle"
+                    onClick={() => ctx.openProject(p.id)}
+                    title={p.name}
+                  >
+                    {p.name}
+                  </button>
+                  <p className="m rowmeta">
                     {members} member{members === 1 ? "" : "s"} · {open} open finding
-                    {open === 1 ? "" : "s"}
+                    {open === 1 ? "" : "s"} · {VISIBILITY_LABELS[acc.visibility]} ·{" "}
+                    {CONFIDENTIALITY_LABELS[acc.confidentiality]}
+                    {p.orgId
+                      ? " · " +
+                        ((ctx.organizations || []).find((o) => o.id === p.orgId)?.name ||
+                          "Organisation")
+                      : ""}
                   </p>
-                  <div className="pills">
-                    <span className="p">{VISIBILITY_LABELS[acc.visibility]}</span>
-                    <span className="p">{CONFIDENTIALITY_LABELS[acc.confidentiality]}</span>
-                    {p.orgId && (
-                      <span className="p">
-                        {(ctx.organizations || []).find((o) => o.id === p.orgId)?.name ||
-                          "Organisation"}
-                      </span>
-                    )}
-                    {p.deletedAt && <span className="p on">Trashed</span>}
-                  </div>
-                  {p.description ? (
-                    <p className="m" style={{ fontSize: 12.5 }}>
-                      {p.description}
-                    </p>
-                  ) : null}
-                  <div className="proj-actions">
-                    <Btn kind="pri" onClick={() => ctx.openProject(p.id)}>
-                      Open
-                      <Icon name="arrowRight" size={15} style={{ marginLeft: 6, marginRight: 0 }} />
-                    </Btn>
-                  </div>
+                  {p.description ? <p className="m rowsay">{p.description}</p> : null}
                 </div>
-              </div>
+                <div className="rowacts">
+                  {trash ? (
+                    isOwner && (
+                      <Btn kind="pri" onClick={() => ctx.restoreProject(p.id)}>
+                        <Icon name="history" size={15} />
+                        Restore
+                      </Btn>
+                    )
+                  ) : (
+                    <>
+                      <Btn onClick={() => ctx.openProject(p.id)}>
+                        Open
+                        <Icon
+                          name="arrowRight"
+                          size={15}
+                          style={{ marginLeft: 6, marginRight: 0 }}
+                        />
+                      </Btn>
+                      {isOwner && (
+                        <Btn className="danger" onClick={() => remove(p)} title="Move to trash">
+                          <Icon name="trash" size={15} />
+                          Delete
+                        </Btn>
+                      )}
+                    </>
+                  )}
+                </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
       {showNew && (
         <Modal title="New project" onClose={() => setShowNew(false)}>
@@ -751,6 +798,38 @@ function ReportsView({ param }) {
     ctx.say(`Bulk update: ${ok} ok${bad ? `, ${bad} failed (permissions?)` : ""}`, bad > 0);
     if (ctx.refetch) ctx.refetch();
   };
+  const canDelete = ctx.can("delete_report", pid);
+  const rowAct = (r) =>
+    showTrash ? (
+      <Btn
+        key="act"
+        kind="pri"
+        onClick={(e) => {
+          e.stopPropagation();
+          ctx.restoreReport(r);
+        }}
+      >
+        Restore
+      </Btn>
+    ) : canDelete ? (
+      <Btn
+        key="act"
+        className="danger"
+        title="Move to trash"
+        onClick={(e) => {
+          e.stopPropagation();
+          if (
+            confirm(
+              `Move ${r.refId} to trash? It can be restored from the Trash view; its files, comments and history stay attached.`,
+            )
+          )
+            ctx.deleteReport(r);
+        }}
+      >
+        <Icon name="trash" size={15} />
+        Delete
+      </Btn>
+    ) : null;
   const row = (r) => [
     <input
       key="cb"
@@ -761,21 +840,7 @@ function ReportsView({ param }) {
       aria-label="Select report"
     />,
     refCell(r),
-    showTrash ? (
-      <span key="tt">
-        {r.title}{" "}
-        <Btn
-          onClick={(e) => {
-            e.stopPropagation();
-            ctx.restoreReport(r);
-          }}
-        >
-          Restore
-        </Btn>
-      </span>
-    ) : (
-      r.title
-    ),
+    r.title,
     <SevPill key="s" sev={r.severity} />,
     <StPill key="st" status={r.status} />,
     ctx.userByName(r.assigneeId || "u0").name,
@@ -786,6 +851,7 @@ function ReportsView({ param }) {
     ) : (
       slaDaysLeft(r, ctx.rulesFor(pid)).left + " days"
     ),
+    rowAct(r),
   ];
   return (
     <>
@@ -891,7 +957,7 @@ function ReportsView({ param }) {
             <p className="m">No findings match these filters.</p>
           ) : (
             <Table
-              cols={["", "ID", "Title", "Severity", "Status", "Assignee", "SLA"]}
+              cols={["", "ID", "Title", "Severity", "Status", "Assignee", "SLA", "Actions"]}
               rows={rs.map(row)}
               onRow={(r) => ctx.nav("report/" + r[1].props["data-id"])}
             />

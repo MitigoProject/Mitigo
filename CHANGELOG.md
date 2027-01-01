@@ -8,6 +8,19 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Delete and restore a project.** `DELETE /api/projects/:pid` moves a project
+  to the trash and `POST /api/projects/:pid/restore` brings it back - soft
+  delete, so the row and every child table stay in Postgres. Only the project's
+  Owner of record may do either, both are refused to API keys, and both write
+  an audit row. The Projects page gained a Trash view, and Project settings got
+  a "Delete this project" block for the Owner. A trashed project drops out of
+  `ctx.projects` (so it stops appearing in filters, switchers and dashboard
+  metrics) and is exposed on `ctx.trashedProjects` for the trash list.
+- **Delete from the Reports list.** The findings table has an Actions column
+  now: trash a finding (restorable from the Trash view) if the viewer has the
+  delete right, or restore it when already trashed. Previously the only delete
+  lived inside a single report's detail page.
+
 - IDrive e2 as the third attachment bucket: `MITIGO_STORAGE_DRIVER=idrive`
   (allowance 10000 MB) or simply configure `IDRIVE_E2_*` behind B2/Tigris and
   the stack spills into it (B2 -> Tigris -> IDrive e2, 24120 MB combined).
@@ -19,6 +32,21 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   so a report can be matched to the log line.
 
 ### Changed
+
+- **Section pickers instead of pill strips.** Analytics, Explore, API & health,
+  Members, Settings and Project settings no longer open with a strip of section
+  pills that wrapped onto two lines and crowded the header. Each page has one
+  compact dropdown beside its title (native `<select>`, so keyboard and screen
+  readers work), and the note line below it still describes the selected
+  section. Project settings sections also got distinct icons instead of five
+  identical list glyphs.
+- **Flat pages outside the dashboard.** `.card` is now a heading plus a hairline
+  on every page except the dashboard, which keeps its boxed cards; the empty
+  state stays the one bordered block. Kanban columns keep their container box.
+- The Projects page is a flat row list (title is the link, hairline between
+  rows, actions on the right) instead of a grid of project cards.
+- Dashboard: the duplicated "Open by severity" card in Trends was renamed
+  "Severity mix" so two cards no longer share a title.
 
 - **Round-3 UI pass: real font weights, an icon sidebar, and a first-run wizard.**
   Nohemi now ships as four real files (`nohemi-regular/medium/semibold/bold.woff2`)

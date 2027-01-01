@@ -104,23 +104,14 @@ export function Members({ param }) {
     <>
       <Head
         title="Members and roles"
-        muted={(MEMBERS_SECTIONS.find((s) => s.id === mTab) || MEMBERS_SECTIONS[0]).label}
+        section={{
+          sections: MEMBERS_SECTIONS,
+          value: mTab,
+          onChange: setMTab,
+          label: "Members sections",
+        }}
         actions={<Btn onClick={() => ctx.nav("overview/" + pid)}>{proj.name}</Btn>}
       />
-      <nav className="page-tabs" aria-label="Members sections">
-        {MEMBERS_SECTIONS.map((sec) => (
-          <button
-            key={sec.id}
-            type="button"
-            className={"page-tab" + (sec.id === mTab ? " on" : "")}
-            aria-current={sec.id === mTab ? "page" : undefined}
-            onClick={() => setMTab(sec.id)}
-          >
-            <Icon name={sec.icon} size={15} />
-            {sec.label}
-          </button>
-        ))}
-      </nav>
       <p className="m set-note">
         {(MEMBERS_SECTIONS.find((s) => s.id === mTab) || MEMBERS_SECTIONS[0]).note}
       </p>
@@ -735,31 +726,31 @@ function AccessCard({ pid, access }) {
 const RULES_SECTIONS = [
   {
     id: "basics",
-    icon: "list",
+    icon: "folder",
     label: "Basics & access",
     note: "Name, description, reference prefix, organisation, who can see the project, and ownership.",
   },
   {
     id: "workflow",
-    icon: "list",
+    icon: "workflow",
     label: "Workflow & SLA",
     note: "SLA days per severity, who can report, who approves closure, uploads and the API switches.",
   },
   {
     id: "branding",
-    icon: "list",
+    icon: "palette",
     label: "Branding & digests",
     note: "Logo and colours, organisation-level settings, digest schedules and compliance preferences.",
   },
   {
     id: "advanced",
-    icon: "list",
+    icon: "settings",
     label: "Advanced rules",
     note: "Deep workflow switches, custom fields, report templates and the project administration block.",
   },
   {
     id: "sharing",
-    icon: "list",
+    icon: "link",
     label: "Share links",
     note: "Expiring read-only links for clients, plus their audit history.",
   },
@@ -790,21 +781,14 @@ export function Rules({ param }) {
       <Head
         title="Project settings"
         muted={ctx.projectOf(pid).name}
+        section={{
+          sections: RULES_SECTIONS,
+          value: section,
+          onChange: pick,
+          label: "Project settings sections",
+        }}
         actions={<Btn onClick={() => ctx.nav("overview/" + pid)}>{ctx.projectOf(pid).name}</Btn>}
       />
-      <nav className="set-tabs" aria-label="Project settings sections">
-        {RULES_SECTIONS.map((sec) => (
-          <button
-            key={sec.id}
-            type="button"
-            className={"set-tab" + (sec.id === section ? " on" : "")}
-            aria-current={sec.id === section ? "page" : undefined}
-            onClick={() => pick(sec.id)}
-          >
-            {sec.label}
-          </button>
-        ))}
-      </nav>
       <p className="m set-note">
         {(RULES_SECTIONS.find((sec) => sec.id === section) || RULES_SECTIONS[0]).note}
       </p>
@@ -870,6 +854,28 @@ export function Rules({ param }) {
                 the Owner role was transferred to. The Owner is the only built-in role that can
                 delete reports.
               </p>
+            </Card>
+          )}
+          {isOwner && (
+            <Card title="Delete this project">
+              <p className="m" style={{ fontSize: 12.5, marginBottom: 10 }}>
+                Moves the project to the trash. Findings, assets and members stay attached and you
+                can restore it from Projects → Trash at any time.
+              </p>
+              <Btn
+                className="danger"
+                onClick={() => {
+                  if (
+                    confirm(
+                      `Move project "${ctx.projectOf(pid).name}" to the trash? You can restore it from the Projects page.`,
+                    )
+                  )
+                    ctx.deleteProject(pid).then(() => ctx.nav("projects"));
+                }}
+              >
+                <Icon name="trash" size={15} />
+                Delete project
+              </Btn>
             </Card>
           )}
         </Grid>
@@ -1922,20 +1928,15 @@ export function Settings() {
   const current = SETTINGS_SECTIONS.find((s) => s.id === section) || SETTINGS_SECTIONS[0];
   return (
     <>
-      <Head title="Settings" muted={current.label} />
-      <nav className="set-tabs" aria-label="Settings sections">
-        {SETTINGS_SECTIONS.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            className={"set-tab" + (s.id === section ? " on" : "")}
-            aria-current={s.id === section ? "page" : undefined}
-            onClick={() => pick(s.id)}
-          >
-            {s.label}
-          </button>
-        ))}
-      </nav>
+      <Head
+        title="Settings"
+        section={{
+          sections: SETTINGS_SECTIONS,
+          value: section,
+          onChange: pick,
+          label: "Settings sections",
+        }}
+      />
       <p className="m set-note">{current.note}</p>
       {section === "personal" && (
         <Grid>

@@ -975,6 +975,15 @@ export default function StoreProvider({ children }) {
         archived ? "Project archived" : "Project unarchived",
       );
     },
+    deleteProject(pid) {
+      return run(
+        (a) => a.del(`/api/projects/${pid}`),
+        "Project moved to trash - restore it any time from the Projects page",
+      );
+    },
+    restoreProject(pid) {
+      return run((a) => a.post(`/api/projects/${pid}/restore`, {}), "Project restored from trash");
+    },
     createOrg(name) {
       return run((a) => a.post("/api/orgs", { name }), "Organisation created");
     },
@@ -1130,7 +1139,10 @@ export default function StoreProvider({ children }) {
       set searchQ(v) {
         searchRef.current = v;
       },
-      projects: data?.projects || [],
+      // A trashed project drops out of every list, filter and dashboard
+      // metric; the Projects page reads trashedProjects for its Trash view.
+      projects: (data?.projects || []).filter((p) => !p.deletedAt),
+      trashedProjects: (data?.projects || []).filter((p) => !!p.deletedAt),
       reports: data?.reports || [],
       assets: data?.assets || [],
       members: data?.members || [],

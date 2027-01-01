@@ -1,8 +1,8 @@
-// Settings and Project settings used to be one long scroll of cards. Now a
-// strip of section buttons swaps the panel below it. These tests pin that
-// the strip exists, that picking a section swaps the content, that the pick
-// survives a reload (Settings puts it in ?tab=), and that the Panel content
-// that used to be on the page is still reachable from a section.
+// Settings and Project settings used to be one long scroll of cards. Now one
+// section dropdown beside the title swaps the panel below it. These tests pin
+// that the dropdown lists every section, that picking one swaps the content,
+// that the pick survives a reload (Settings puts it in ?tab=), and that the
+// panel content that used to be on the page is still reachable from a section.
 //
 // Rendered inside the real store against the guest request layer, so the
 // panels see real data shapes rather than a mocked context.
@@ -105,7 +105,18 @@ async function mount(make: () => React.ReactElement) {
   return view.container;
 }
 
-const tabLabels = () => [...document.querySelectorAll(".set-tab")].map((el) => el.textContent);
+const picker = () => document.querySelector(".sec-pick select") as HTMLSelectElement;
+const tabLabels = () => [...picker().options].map((o) => o.textContent || "");
+const current = () => {
+  const sel = picker();
+  return [...sel.options].find((o) => o.value === sel.value)?.textContent || "";
+};
+const pick = async (value: string) => {
+  fireEvent.change(picker(), { target: { value } });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+};
 
 beforeEach(() => {
   localStorage.clear();
@@ -138,17 +149,14 @@ describe("Settings section strip", () => {
   it("opens on Personal with the sign-in destination card", async () => {
     await mount(() => <Settings />);
     expect(screen.getByText("Where sign-in lands")).toBeTruthy();
-    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/Personal/);
+    expect(current()).toMatch(/Personal/);
   });
 
   it("picking Storage swaps the panel and records the section in ?tab=", async () => {
     await mount(() => <Settings />);
-    fireEvent.click(screen.getByRole("button", { name: "Storage" }));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    await pick("storage");
     expect(window.location.search).toContain("tab=storage");
-    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/Storage/);
+    expect(current()).toMatch(/Storage/);
     expect(screen.queryByText("Where sign-in lands")).toBeNull();
     // the storage panel explains the full-store path to a link
     expect(screen.getByText(/Proof-of-concept file links/)).toBeTruthy();
@@ -157,25 +165,25 @@ describe("Settings section strip", () => {
   it("a ?tab= in the address opens that section on load", async () => {
     window.history.replaceState(null, "", "/settings?tab=webhooks");
     await mount(() => <Settings />);
-    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/Webhooks/);
+    expect(current()).toMatch(/Webhooks/);
   });
 
   it("an old integrations deep link lands on the API keys panel", async () => {
     window.history.replaceState(null, "", "/settings?tab=integrations");
     await mount(() => <Settings />);
-    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/API keys/);
+    expect(current()).toMatch(/API keys/);
   });
 
   it("a reload keeps the section picked last time when the address has no tab", async () => {
     localStorage.setItem("mitigo-settings-section", "data");
     await mount(() => <Settings />);
-    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/Data/);
+    expect(current()).toMatch(/Data/);
   });
 
   it("an unknown section in the address falls back to the first panel", async () => {
     window.history.replaceState(null, "", "/settings?tab=not-a-section");
     await mount(() => <Settings />);
-    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/Personal/);
+    expect(current()).toMatch(/Personal/);
   });
 });
 
@@ -194,11 +202,8 @@ describe("Project settings section strip", () => {
     expect(labels.join(" | ")).toMatch(/Share links/);
     // first panel is Basics
     expect(screen.getByText("Project basics")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Share links" }));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    await pick("sharing");
     expect(screen.queryByText("Project basics")).toBeNull();
-    expect(document.querySelector(".set-tab.on")?.textContent).toMatch(/Share links/);
+    expect(current()).toMatch(/Share links/);
   });
 });

@@ -2917,6 +2917,27 @@ export async function guestRequest(method, url, body = {}) {
       saveBlob(blob);
       return { ok: true, id };
     }
+    const pRestore = seg(/^\/api\/projects\/([^/]+)\/restore$/);
+    if (method === "POST" && pRestore) {
+      const proj = blob.projects.find((p) => p.id === pRestore[0]);
+      if (!proj) fail("Project not found");
+      if (proj.ownerId !== me) fail("Only the project Owner can restore a project");
+      if (!proj.deletedAt) fail("Project is not in the trash");
+      proj.deletedAt = null;
+      audit(proj.id, "Restored project", proj.name);
+      saveBlob(blob);
+      return { ok: true };
+    }
+    const pDelete = seg(/^\/api\/projects\/([^/]+)$/);
+    if (method === "DELETE" && pDelete) {
+      const proj = blob.projects.find((p) => p.id === pDelete[0]);
+      if (!proj) fail("Project not found");
+      if (proj.ownerId !== me) fail("Only the project Owner can delete a project");
+      proj.deletedAt = nowISO();
+      audit(proj.id, "Deleted project", proj.name);
+      saveBlob(blob);
+      return { ok: true };
+    }
     const pArchT = seg(/^\/api\/projects\/([^/]+)\/archive-toggle$/);
     if (method === "POST" && pArchT) {
       need("manage_settings", pArchT[0], "Only managers can archive a project");
