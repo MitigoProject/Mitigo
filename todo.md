@@ -94,8 +94,12 @@ Do this in your own Supabase project (supabase.com dashboard):
 
 ## 5. Ongoing maintenance
 
-- [ ] Database backups on your own schedule (Supabase free tier: export
-      regularly; Mitigo's built-in destinations help but are not a substitute).
+- [ ] Database backups on your own schedule: enable the nightly
+      `.github/workflows/db-backup.yml` (pg_dump -> private Filebase bucket).
+      Full steps in `docs/DATABASE-BACKUP.md`; add `SUPABASE_DB_URL`,
+      `FILEBASE_KEY_ID`, `FILEBASE_SECRET_KEY`, `FILEBASE_BUCKET` and
+      `BACKUP_PASSPHRASE` in GitHub Actions secrets, then run it once by hand.
+      Mitigo's built-in destinations help but are not a substitute.
 - [ ] Monthly: `npm outdated`, pull `main`, `npm install`.
 - [ ] Rotate any credential that was ever pasted into a chat, screenshot,
       issue, or commit. Service-role key + OAuth secrets especially.

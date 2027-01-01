@@ -230,7 +230,12 @@ Then the guest check:
 ## 8. Backups and disaster recovery
 
 - **Supabase:** take a manual backup / enable point-in-time recovery on a paid
-  plan. Free projects can export with `pg_dump` using `DATABASE_URL`
+  plan. Free projects have neither, so the repo ships a nightly GitHub Actions
+  backup instead: `.github/workflows/db-backup.yml` dumps the database with
+  `pg_dump` (Session pooler, port 5432), optionally encrypts it, and uploads
+  it to a private Filebase bucket (5 GB free tier). Setup, secrets, restore
+  steps and coverage limits are in [`docs/DATABASE-BACKUP.md`](DATABASE-BACKUP.md).
+  A manual `pg_dump` with `DATABASE_URL` still works for one-off exports
   (documented in `.env.example`, used by `drizzle.config.ts`).
 - **Encryption key:** back up `MITIGO_ENCRYPTION_KEY` offline. Values encrypted
   with it cannot be decrypted without it. Rotation: keep the old key running,

@@ -123,7 +123,7 @@ export function AdvancedUserCard() {
 
 const CONN_TYPES = [
   ["https", "HTTPS endpoint - your VPS or any server"],
-  ["s3", "S3-compatible storage - AWS / MinIO / R2 / Backblaze / Tigris"],
+  ["s3", "S3-compatible storage - AWS / MinIO / R2 / Backblaze / Tigris / Filebase"],
   ["webdav", "WebDAV folder - VPS, Nextcloud, rclone"],
 ];
 const destSummary = (c) =>

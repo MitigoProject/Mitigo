@@ -187,3 +187,13 @@ Do these in order. Each one is a single check, not a project.
 - [ ] Upload a file over 2 MB: it lands in the B2 bucket (web console -> `mitigo-attachments`) and downloads again
 - [ ] The Tigris bucket `mitigo-attachments-tigris` has the CORS rule (origin `https://mitigo-seven.vercel.app`, PUT/GET/HEAD/DELETE, expose `etag`) - the spill-over UI cannot upload to it until then
 - [ ] The Settings -> Storage card shows the whole stack and the summed ceiling
+
+## Database backup (pg_dump -> private Filebase bucket)
+
+- [ ] Create a private Filebase bucket (console.filebase.com -> Buckets -> Create Bucket, name `mitigo-db-backups-...`, no dots) and an access key pair (Access Keys -> Create Access Key)
+- [ ] GitHub -> Settings -> Secrets and variables -> Actions: add `SUPABASE_DB_URL` (Supabase Connect -> **Session pooler**, port 5432, user `postgres.<ref>`), `FILEBASE_KEY_ID`, `FILEBASE_SECRET_KEY`, `FILEBASE_BUCKET`
+- [ ] Recommended: add `BACKUP_PASSPHRASE` (encrypts the dump with openssl AES-256-CBC + PBKDF2 before upload; keep it in a password manager, separately)
+- [ ] Optional: variable `DB_BACKUP_KEEP` (default 8), secrets `FILEBASE_PREFIX` (default `mitigo-db`) and `FILEBASE_ENDPOINT` (default `https://s3.filebase.io`)
+- [ ] Actions -> Database backup -> Run workflow: the job greens, `pg_restore --list` passed, and the object `mitigo-db/mitigo-db-<timestamp>.dump(.enc)` is in the bucket
+- [ ] Restore drill: restore that file with `pg_restore` into a throwaway Supabase project (steps in `docs/DATABASE-BACKUP.md`), open a project and a finding, then delete the throwaway project
+- [ ] Confirm the daily 03:17 UTC run is green the next morning and that the previous night's file is still there
