@@ -1,17 +1,18 @@
-// Migi in the bottom-right corner: one button on every signed-in page, one
-// panel with two tabs, no new endpoint and no database write.
+// Migi in the corner: a chat drawer that slides in from the right (up from the
+// bottom on a phone), with one box and no mode switch.
 //
-// The panel is driven against the real guest request layer, so a broken route,
+// The drawer is driven against the real guest request layer, so a broken route,
 // a missing field or a handler that throws while rendering shows up here the
 // way it would for a user. What is pinned:
 //   * the button is on every signed-in page and NOT on the public pages;
-//   * it opens the panel, closes on the button, on Escape and on the scrim;
-//   * "Ask about the guide" answers, and says so plainly when no provider is
-//     configured (the docs-only path, which needs no key);
-//   * "Write a report" returns fields, and the title is left out unless the
-//     reporter ticks the box - the panel cannot see a title that already
-//     exists on a form, so it must not pretend to;
-//   * the panel adds no write: no report is created or changed by anything here.
+//   * the drawer opens, greets with "How can I help", and closes on Escape and
+//     on the scrim;
+//   * a question goes to the guide (/api/docs/ask) and a pasted proof of
+//     concept goes to the report drafter (/api/ai/report);
+//   * with no provider key the guide answer still comes back (docs-only) and a
+//     pasted brief is refused with a plain message, with the workspace state
+//     byte-identical afterwards - nothing here writes;
+//   * the title stays out of a copied draft unless the reporter ticks the box.
 import React from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -40,6 +41,8 @@ if (typeof window !== "undefined" && !window.matchMedia) {
 };
 
 const routerState = vi.hoisted(() => ({ path: "/dashboard" }));
+/** Optional per-test override for the guest request layer; anything it does
+ *  not answer falls through to the real guest layer. */
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({ navigate: vi.fn() }),
   useRouterState: ({ select }: any) => select({ location: { pathname: routerState.path } }),
@@ -72,15 +75,17 @@ vi.mock("@/mitigo/auth-ui.jsx", () => ({ Skeleton: () => null, Retry: () => null
 import StoreProvider from "@/mitigo/store.jsx";
 import * as guest from "@/mitigo/guest.js";
 import { Shell } from "@/mitigo/shell.jsx";
+import { looksLikeQuestion } from "@/mitigo/ai-cards.jsx";
 import { MIGI_NAME } from "@/mitigo/ai-guard.js";
 
 const fab = () => document.querySelector(".migi-fab") as HTMLButtonElement | null;
-const panel = () => document.getElementById("migi-panel") as HTMLElement | null;
+const drawer = () => document.getElementById("migi-panel") as HTMLElement | null;
+const dock = () => drawer()!.querySelector("textarea") as HTMLTextAreaElement;
 
-/** Wait for a condition to hold across the guest layer's async round trips.
- *  The guide answer imports the shipped docs on first use, so the first call
- *  can take a few hundred milliseconds; poll rather than guess a sleep. */
-async function waitFor(cond: () => boolean, ms = 5000) {
+/** Poll for a condition across the guest layer's async round trips. The guide
+ *  answer imports the shipped docs on first use, so the first call can take a
+ *  few hundred milliseconds. */
+async function waitFor(cond: () => boolean, ms = 8000) {
   const until = Date.now() + ms;
   while (Date.now() < until) {
     await act(async () => {
@@ -91,34 +96,16 @@ async function waitFor(cond: () => boolean, ms = 5000) {
   return false;
 }
 
-async function tick(rounds = 25) {
-  for (let i = 0; i < rounds; i++) {
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 10));
-    });
-  }
-}
-
-async function settle() {
-  for (let i = 0; i < 40; i++) {
-    await act(async () => {
-      await Promise.resolve();
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    if (document.querySelector(".migi-fab")) break;
-  }
-}
-
 async function mount(path = "/dashboard") {
   routerState.path = path;
   window.history.replaceState(null, "", path);
-  if (!guest.getGuestSession()) guest.createGuestSession("Migi panel tester");
+  if (!guest.getGuestSession()) guest.createGuestSession("Migi chat tester");
   const view = render(
     <StoreProvider>
       <Shell />
     </StoreProvider>,
   );
-  await settle();
+  await waitFor(() => !!fab());
   return view;
 }
 
@@ -129,6 +116,20 @@ const open = async () => {
   });
 };
 
+/** Type a message into the composer and send it. */
+const say = async (text: string) => {
+  fireEvent.change(dock(), { target: { value: text } });
+  fireEvent.submit(dock().closest("form")!);
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+};
+
+const bubbles = () => [...drawer()!.querySelectorAll(".migi-msg")];
+const replies = () =>
+  bubbles().filter((b) => b.classList.contains("migi") && !b.classList.contains("typing"));
+const lastMigi = () => replies().pop();
+
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -136,117 +137,127 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-describe("Migi in the bottom-right corner", () => {
+describe("Migi in the corner", () => {
   it("is on a signed-in page and labelled with the assistant's name", async () => {
     await mount("/dashboard");
     const btn = fab();
     expect(btn).toBeTruthy();
     expect(btn!.getAttribute("aria-label")).toContain(MIGI_NAME);
     expect(btn!.getAttribute("aria-expanded")).toBe("false");
-    expect(panel()!.className).not.toContain("on");
+    expect(drawer()!.className).not.toContain("on");
   });
 
   it("is not on a public page", async () => {
     await mount("/login");
     expect(fab()).toBeNull();
-    expect(panel()).toBeNull();
+    expect(drawer()).toBeNull();
   });
 
-  it("opens on click, and closes on Escape and on the scrim", async () => {
+  it("slides in as a drawer and opens on a greeting with starter questions", async () => {
     await mount();
     await open();
     expect(fab()!.getAttribute("aria-expanded")).toBe("true");
-    expect(panel()!.className).toContain("on");
+    expect(drawer()!.className).toContain("on");
+    expect(drawer()!.getAttribute("role")).toBe("dialog");
+    expect(drawer()!.querySelector(".migi-greet")!.textContent).toMatch(/How can I help/i);
+    const chips = [...drawer()!.querySelectorAll(".migi-chip")];
+    expect(chips.length).toBeGreaterThanOrEqual(3);
+    expect(chips.map((c) => c.textContent).join(" ")).toMatch(/\?/);
+  });
+
+  it("closes on Escape and on a tap outside it", async () => {
+    await mount();
+    await open();
     fireEvent.keyDown(document, { key: "Escape" });
-    expect(panel()!.className).not.toContain("on");
+    expect(drawer()!.className).not.toContain("on");
     await open();
     fireEvent.click(document.querySelector(".migi-scrim")!);
-    expect(panel()!.className).not.toContain("on");
+    expect(drawer()!.className).not.toContain("on");
   });
 
   it("answers a guide question, and says so when no provider is configured", async () => {
     await mount();
     await open();
-    const input = panel()!.querySelector('input[aria-label="Your question"]') as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "restore a deleted project" } });
-    fireEvent.click(screen.getByRole("button", { name: /Ask Migi/i }));
-    await waitFor(() => !!panel()!.querySelector(".migi-answer"));
-    const answer = panel()!.querySelector(".migi-answer");
-    expect(answer).toBeTruthy();
-    // Guest mode has no provider key, so the answer is the matching guide
-    // topics and it says so rather than pretending a model wrote it.
-    expect(answer!.textContent).toMatch(/guide/i);
-    expect(answer!.textContent).toMatch(/not configured|no provider call/i);
+    await say("how do I restore a deleted project?");
+    await waitFor(() => !!lastMigi());
+    const reply = lastMigi()!;
+    // The question is echoed as the reporter's own bubble, then answered.
+    expect(bubbles()[0].textContent).toContain("restore a deleted project");
+    expect(reply.textContent).toMatch(/Mitigo|guide|topic/i);
+    // Guest mode has no provider key: the answer is the matching guide topics
+    // and it says so rather than pretending a model wrote it.
+    expect(reply.textContent).toMatch(/not configured|no provider call/i);
   });
 
-  it("drafts report fields from a pasted proof of concept without touching a report", async () => {
+  it("treats a pasted proof of concept as a brief and refuses it with no key, writing nothing", async () => {
     await mount();
     const before = JSON.stringify(await guest.guestRequest("GET", "/api/state", {}));
     await open();
-    fireEvent.click(screen.getByRole("tab", { name: /Write a report/i }));
-    const area = panel()!.querySelector("textarea") as HTMLTextAreaElement;
-    fireEvent.change(area, {
-      target: {
-        value:
-          "An IDOR on GET /api/orders/:id - any signed-in user can read another tenant's order by changing the id",
-      },
-    });
-    fireEvent.click(screen.getByRole("button", { name: /Ask Migi to write it/i }));
-    await waitFor(() => !!panel()!.querySelector('[role="alert"]'));
-    // No key in guest mode: the plain refusal message, no draft, no crash.
-    const alert = panel()!.querySelector('[role="alert"]');
+    await say(
+      "An IDOR on GET /api/orders/:id - any signed-in user can read another tenant's order by changing the id",
+    );
+    await waitFor(() => !!lastMigi());
+    const reply = lastMigi()!;
+    const alert = reply.querySelector('[role="alert"]');
     expect(alert).toBeTruthy();
     expect(alert!.textContent).toMatch(/not configured|key/i);
-    expect(panel()!.querySelector(".migi-answer")).toBeNull();
     // Nothing here writes: the guest state is exactly what it was.
     const after = JSON.stringify(await guest.guestRequest("GET", "/api/state", {}));
     expect(after).toBe(before);
   });
 
   it("keeps the title out of a copied draft unless the reporter ticks the box", async () => {
-    const { MigiPanel } = await import("@/mitigo/ai-cards.jsx");
     const copied: string[] = [];
     Object.defineProperty(navigator, "clipboard", {
       value: { writeText: async (t: string) => void copied.push(t) },
       configurable: true,
     });
-    const post = vi.spyOn(guest, "guestRequest").mockImplementation(async (m, p, b) => {
+    // Answer only the two AI calls; everything else still goes through the real
+    // guest layer, so the workspace boots and the drawer behaves as it would.
+    const realReq = guest.guestRequest.bind(guest);
+    const spy = vi.spyOn(guest, "guestRequest").mockImplementation(async (m, p, b) => {
       if (m === "POST" && p === "/api/ai/report")
         return {
           ok: true,
           provider: "Groq",
           model: "m",
-          draft: { title: "Model title", impact: "Tenant data exposed" },
-          filled: ["title", "impact"],
           fill: { title: "Model title", impact: "Tenant data exposed" },
           proposals: [],
         };
       if (m === "GET" && p === "/api/ai/status")
         return { ok: true, configured: true, providers: [] };
-      return { ok: true };
+      return realReq(m, p, b);
     });
-    routerState.path = "/dashboard";
-    if (!guest.getGuestSession()) guest.createGuestSession("Migi copy tester");
-    const onToggle = vi.fn();
-    render(
-      <StoreProvider>
-        <MigiPanel open onToggle={onToggle} page="dashboard" />
-      </StoreProvider>,
-    );
+    await mount();
+    await open();
+    await say("an idor on the orders endpoint, any tenant can read another");
+    await waitFor(() => !!drawer()!.querySelector(".migi-copy"));
+    fireEvent.click(drawer()!.querySelector(".migi-copy")!);
     await act(async () => {
       await new Promise((r) => setTimeout(r, 0));
     });
-    fireEvent.click(screen.getByRole("tab", { name: /Write a report/i }));
-    fireEvent.change(panel()!.querySelector("textarea")!, { target: { value: "an idor" } });
-    fireEvent.click(screen.getByRole("button", { name: /Ask Migi to write it/i }));
-    await waitFor(() => !!panel()!.querySelector(".migi-answer"));
-    fireEvent.click(screen.getByRole("button", { name: /Copy fields/i }));
     expect(copied[0]).toContain("impact: Tenant data exposed");
     expect(copied[0]).not.toContain("Model title");
     // Tick the box and the title is included, as the reporter asked.
-    fireEvent.click(panel()!.querySelector('input[aria-label="Include the suggested title"]')!);
-    fireEvent.click(screen.getByRole("button", { name: /Copy fields/i }));
+    fireEvent.click(drawer()!.querySelector('input[aria-label="Include the suggested title"]')!);
+    fireEvent.click(drawer()!.querySelector(".migi-copy")!);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
     expect(copied[1]).toContain("title: Model title");
-    post.mockRestore();
+    spy.mockRestore();
+  });
+});
+
+describe("one box, two jobs", () => {
+  it("reads a question as a question and a paste as a brief", () => {
+    expect(looksLikeQuestion("How do I restore a deleted project?")).toBe(true);
+    expect(looksLikeQuestion("where are backups kept")).toBe(true);
+    expect(looksLikeQuestion("can a viewer edit a report?")).toBe(true);
+    expect(looksLikeQuestion("explain the retest queue")).toBe(true);
+    expect(looksLikeQuestion("An IDOR on GET /api/orders/:id")).toBe(false);
+    expect(looksLikeQuestion("GET /api/orders/1 HTTP/1.1\nHost: target")).toBe(false);
+    expect(looksLikeQuestion("curl -X POST /api/login -d 'user=a'")).toBe(false);
+    expect(looksLikeQuestion("")).toBe(false);
   });
 });
