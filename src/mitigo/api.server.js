@@ -834,6 +834,30 @@ on("POST", "/api/projects/:pid/archive-toggle", async ({ user, params: { pid }, 
   return { ok: true };
 });
 
+// Move a project to the trash, or bring it back. Only the project's Owner of
+// record (the creator, or whoever ownership was transferred to) may do this.
+// Soft delete: the row and every child table stay in Postgres, the project
+// simply stops appearing in /api/state and its reports stop counting, and the
+// creator can restore it from the Projects page at any time.
+on("DELETE", "/api/projects/:pid", async ({ user, params: { pid } }) => {
+  const proj = await one(T("projects").select("id, name, owner_id").eq("id", pid));
+  if (!proj) fail(404, "Project not found");
+  if (proj.owner_id !== user.id) fail(403, "Only the project Owner can delete a project");
+  await q(T("projects").update({ deleted_at: now() }).eq("id", pid));
+  await audit(pid, user.id, "Deleted project", proj.name);
+  return { ok: true };
+});
+
+on("POST", "/api/projects/:pid/restore", async ({ user, params: { pid } }) => {
+  const proj = await one(T("projects").select("id, name, owner_id, deleted_at").eq("id", pid));
+  if (!proj) fail(404, "Project not found");
+  if (proj.owner_id !== user.id) fail(403, "Only the project Owner can restore a project");
+  if (!proj.deleted_at) fail(400, "Project is not in the trash");
+  await q(T("projects").update({ deleted_at: null }).eq("id", pid));
+  await audit(pid, user.id, "Restored project", proj.name);
+  return { ok: true };
+});
+
 on("GET", "/api/projects/:pid/webhooks/:id/deliveries", async ({ user, params: { pid, id } }) => {
   await needAny(
     ["manage_integrations", "manage_members"],

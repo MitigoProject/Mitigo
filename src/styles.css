@@ -4941,3 +4941,194 @@ button .ic,
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* Section picker: one small dropdown beside the page title. Replaces the strip
+   of pills that wrapped onto two lines and pushed the page content down. */
+.sec-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  position: relative;
+  padding: 0 10px;
+  height: 34px;
+  border: 1px solid var(--line2);
+  border-radius: 9px;
+  background: var(--chip);
+  color: var(--txt, inherit);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sec-pick:hover {
+  border-color: var(--lil);
+}
+.sec-pick:focus-within {
+  border-color: var(--lil);
+}
+.sec-pick select {
+  appearance: none;
+  -webkit-appearance: none;
+  border: 0;
+  outline: 0;
+  padding: 0 18px 0 0;
+  margin: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.sec-pick select option {
+  color: #111;
+  background: #fff;
+}
+.sec-pick-chev {
+  position: absolute;
+  right: 8px;
+  pointer-events: none;
+  opacity: 0.7;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.head-tools {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+/* Flat page surfaces. Outside the dashboard, a section is separated by a
+   heading and a hairline instead of a rounded box around every block - the
+   Vercel-dashboard read the user asked for. The dashboard keeps its cards. */
+main:not(.page-dashboard) .card {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  padding: 16px 0 4px;
+  overflow-x: visible;
+}
+main:not(.page-dashboard) .card:hover {
+  border-color: var(--line);
+  border-top-color: var(--line2);
+}
+main:not(.page-dashboard) .card > h2 {
+  margin: 0 0 12px;
+  padding: 0;
+  border-bottom: 0;
+  font-size: 15px;
+}
+main:not(.page-dashboard) .card > h2:after {
+  display: none;
+}
+main:not(.page-dashboard) .grid {
+  gap: 0 28px;
+}
+main:not(.page-dashboard) .dgrid {
+  gap: 0 28px;
+}
+main:not(.page-dashboard) .dsec > h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 22px 0 4px;
+}
+
+/* Flat row list: one row per project, hairline between rows, title is the
+   link. No card per item. */
+.rowlist {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+}
+.rowitem {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 14px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.rowitem:hover {
+  background: color-mix(in srgb, var(--chip) 45%, transparent);
+}
+.proj-row .proj-tile {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 36px;
+  font-size: 12.5px;
+}
+.proj-row-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.rowtitle {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--txt, inherit);
+  cursor: pointer;
+  text-align: left;
+}
+.rowtitle:hover {
+  color: var(--lime);
+}
+.rowmeta {
+  font-size: 12.5px;
+  margin-top: 3px;
+}
+.rowsay {
+  font-size: 12.5px;
+  margin-top: 4px;
+}
+.rowacts {
+  flex: 0 0 auto;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding-top: 2px;
+}
+@media (max-width: 640px) {
+  .rowitem {
+    flex-wrap: wrap;
+  }
+  .rowacts {
+    width: 100%;
+    padding-left: 50px;
+  }
+}
+
+/* The one bordered block a flat page is allowed: the empty state. It reads as
+   "nothing here yet, do this" rather than every block floating in a box. */
+main .card.empty-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 20px;
+  margin-top: 8px;
+}
+
+/* Board columns are containers, not content blocks: keep their box on every
+   page and let the flat rule above hit only ordinary cards. */
+main:not(.page-dashboard) .card.kcol {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 14px 14px 6px;
+}
+main:not(.page-dashboard) .card.kcol > h2 {
+  margin: 0 0 10px;
+  padding: 0 0 8px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}

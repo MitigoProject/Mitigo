@@ -55,6 +55,8 @@ export const API_KEY_FORBIDDEN = [
   "GET /api/projects/:pid/join",
   "POST /api/projects/:pid/transfer",
   "POST /api/projects/:pid/archive-toggle",
+  "DELETE /api/projects/:pid",
+  "POST /api/projects/:pid/restore",
   "POST /api/projects/:pid/clone",
   "POST /api/projects/:pid/roles",
   "PATCH /api/projects/:pid/roles/:id",

@@ -410,6 +410,15 @@ export const API_ROUTES: ApiRoute[] = [
     "params": []
   },
   {
+    "method": "DELETE",
+    "path": "/api/projects/:pid",
+    "key": "DELETE /api/projects/:pid",
+    "isPublic": false,
+    "params": [
+      "pid"
+    ]
+  },
+  {
     "method": "PATCH",
     "path": "/api/projects/:pid",
     "key": "PATCH /api/projects/:pid",
@@ -562,6 +571,15 @@ export const API_ROUTES: ApiRoute[] = [
     "params": [
       "pid",
       "ref"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/projects/:pid/restore",
+    "key": "POST /api/projects/:pid/restore",
+    "isPublic": false,
+    "params": [
+      "pid"
     ]
   },
   {

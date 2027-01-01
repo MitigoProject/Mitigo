@@ -427,7 +427,7 @@ export function Dashboard() {
             ]}
           />
         </Card>
-        <Card title="Open by severity" className="span4">
+        <Card title="Severity mix" className="span4">
           {m.open ? (
             <Donut items={sevItems} caption="open" />
           ) : (
@@ -725,21 +725,16 @@ export function Analytics() {
   }));
   return (
     <>
-      <Head title="Analytics" muted={current.label} actions={<Btn onClick={csv}>Export CSV</Btn>} />
-      <nav className="page-tabs" aria-label="Analytics sections">
-        {ANALYTICS_SECTIONS.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            className={"page-tab" + (s.id === tab ? " on" : "")}
-            aria-current={s.id === tab ? "page" : undefined}
-            onClick={() => pick(s.id)}
-          >
-            <Icon name={s.icon} size={15} />
-            {s.label}
-          </button>
-        ))}
-      </nav>
+      <Head
+        title="Analytics"
+        actions={<Btn onClick={csv}>Export CSV</Btn>}
+        section={{
+          sections: ANALYTICS_SECTIONS,
+          value: tab,
+          onChange: pick,
+          label: "Analytics sections",
+        }}
+      />
       <p className="m set-note">{current.note}</p>
 
       {tab === "overview" && (

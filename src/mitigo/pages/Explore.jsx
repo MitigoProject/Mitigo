@@ -238,21 +238,15 @@ export function Explore() {
 
   return (
     <>
-      <Head title="Explore" muted={current.label} />
-      <nav className="page-tabs" aria-label="Explore sections">
-        {EXPLORE_SECTIONS.map((s) => (
-          <button
-            key={s.id}
-            type="button"
-            className={"page-tab" + (s.id === tab ? " on" : "")}
-            aria-current={s.id === tab ? "page" : undefined}
-            onClick={() => setTab(s.id)}
-          >
-            <Icon name={s.icon} size={15} />
-            {s.label}
-          </button>
-        ))}
-      </nav>
+      <Head
+        title="Explore"
+        section={{
+          sections: EXPLORE_SECTIONS,
+          value: tab,
+          onChange: setTab,
+          label: "Explore sections",
+        }}
+      />
       <p className="m set-note">{current.note}</p>
 
       {tab === "posture" && (

@@ -205,7 +205,12 @@ export function ApiCenter() {
     <>
       <Head
         title="API & health"
-        muted={current.label}
+        section={{
+          sections: API_SECTIONS,
+          value: tab,
+          onChange: setTab,
+          label: "API & health sections",
+        }}
         actions={
           <>
             <Btn onClick={loadHealth}>Probe now</Btn>
@@ -220,20 +225,6 @@ export function ApiCenter() {
           {healthErr}
         </p>
       )}
-      <nav className="page-tabs" aria-label="API & health sections">
-        {API_SECTIONS.map((sec) => (
-          <button
-            key={sec.id}
-            type="button"
-            className={"page-tab" + (sec.id === tab ? " on" : "")}
-            aria-current={sec.id === tab ? "page" : undefined}
-            onClick={() => setTab(sec.id)}
-          >
-            <Icon name={sec.icon} size={15} />
-            {sec.label}
-          </button>
-        ))}
-      </nav>
       <p className="m set-note">{current.note}</p>
 
       {tab === "health" && (

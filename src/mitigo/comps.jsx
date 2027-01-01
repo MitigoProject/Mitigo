@@ -16,9 +16,27 @@ export const Card = ({ title, sub, children, wide, className = "" }) => (
     {children}
   </section>
 );
+// A page with several sections picks one from a single compact dropdown next
+// to its title instead of a strip of pills that wraps onto two lines and eats
+// the top of the screen. Native <select> so keyboard, screen readers and the
+// browser's own menu all keep working.
+export const SectionSelect = ({ sections = [], value, onChange, label = "Section" }) => (
+  <label className="sec-pick" title={label}>
+    <span className="sr-only">{label}</span>
+    <select aria-label={label} value={value} onChange={(e) => onChange && onChange(e.target.value)}>
+      {sections.map((s) => (
+        <option key={s.id} value={s.id}>
+          {s.label}
+        </option>
+      ))}
+    </select>
+    <Icon name="chevronDown" size={15} className="sec-pick-chev" />
+  </label>
+);
+
 // Page title row. The icon comes from the current route when the page does
 // not name one itself, so every section gets its line icon for free.
-export const Head = ({ title, muted, actions, icon }) => {
+export const Head = ({ title, muted, actions, icon, section }) => {
   const ctx = useApp();
   const page = ctx?.route?.page || "";
   return (
@@ -28,7 +46,10 @@ export const Head = ({ title, muted, actions, icon }) => {
         {title}
         {muted ? <span className="m"> {muted}</span> : null}
       </h1>
-      <div className="row">{actions}</div>
+      <div className="row head-tools">
+        {section ? <SectionSelect {...section} /> : null}
+        {actions}
+      </div>
     </div>
   );
 };
@@ -172,7 +193,7 @@ export const List = ({ items }) => (
 export const Empty = ({ title, note, cta, go, onCta, icon }) => {
   const page = useApp()?.route?.page || "";
   return (
-    <Card wide title={null} className="">
+    <Card wide title={null} className="empty-card">
       <div className="empty-hero">
         <span className="empty-ic" aria-hidden="true">
           <Icon name={icon || page || "sparkles"} size={26} strokeWidth={1.6} />

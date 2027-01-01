@@ -448,7 +448,10 @@ export function Shell() {
         {signedIn ? <SideNav unread={ctx.unread} page={ctx.route.page} nav={ctx.nav} /> : null}
         <div className="shell-main">
           <AnnouncementBar />
-          <main>
+          {/* Page kind rides on <main> so a page can style itself against the
+              flat (non-boxed) default without every component knowing. The
+              dashboard is the one page that keeps its boxed cards. */}
+          <main className={"page-" + (ctx.route.page || "page")}>
             <Outlet />
           </main>
         </div>

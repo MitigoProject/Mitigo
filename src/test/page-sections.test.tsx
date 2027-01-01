@@ -1,6 +1,7 @@
 // Analytics, Explore and API & health used to be one long wall of cards. Each
-// now has a strip of section buttons at the top and shows one section at a
-// time. These tests pin that the strips exist and that picking a button swaps
+// now has one section dropdown beside the title and shows one section at a
+// time (a strip of pills wrapped onto two lines and crowded the header). These
+// tests pin that the dropdown lists every section and that picking one swaps
 // the content instead of stacking every card on one page.
 import React from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -98,7 +99,14 @@ async function mount(make: () => React.ReactElement) {
   await settle();
   return view.container;
 }
-const strip = () => [...document.querySelectorAll(".page-tab")].map((el) => el.textContent);
+const picker = () => document.querySelector(".sec-pick select") as HTMLSelectElement;
+const options = () => [...picker().options].map((o) => o.textContent || "");
+const pick = async (id: string) => {
+  fireEvent.change(picker(), { target: { value: id } });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 0));
+  });
+};
 
 beforeEach(() => {
   localStorage.clear();
@@ -113,7 +121,7 @@ afterEach(() => {
 describe("Analytics section strip", () => {
   it("splits the page into four panels instead of one long grid", async () => {
     await mount(() => <Analytics />);
-    const labels = strip();
+    const labels = options();
     expect(labels.length).toBe(4);
     expect(labels.join(" | ")).toMatch(/Overview/);
     expect(labels.join(" | ")).toMatch(/Trends/);
@@ -124,10 +132,7 @@ describe("Analytics section strip", () => {
   it("picking Trends replaces the overview cards", async () => {
     await mount(() => <Analytics />);
     expect(screen.getByText("Time to fix")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Trends" }));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    await pick("trends");
     expect(screen.queryByText("Time to fix")).toBeNull();
     expect(screen.getByText(/Mean time to close by month/)).toBeTruthy();
     expect(window.location.search).toContain("tab=trends");
@@ -137,7 +142,7 @@ describe("Analytics section strip", () => {
 describe("Explore section strip", () => {
   it("groups posture, CVE lookup, recent CVEs, connectors and limits", async () => {
     await mount(() => <Explore />);
-    const labels = strip();
+    const labels = options();
     expect(labels.length).toBe(5);
     expect(labels.join(" | ")).toMatch(/Workspace posture/);
     expect(labels.join(" | ")).toMatch(/CVE lookup/);
@@ -150,10 +155,7 @@ describe("Explore section strip", () => {
     await mount(() => <Explore />);
     expect(screen.getAllByText("Workspace posture").length).toBeGreaterThan(0);
     expect(screen.queryByText(/Look up a CVE/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /CVE lookup/ }));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    await pick("cve");
     expect(screen.getByText(/Look up a CVE/)).toBeTruthy();
     expect(screen.queryByText("Assets with stored credentials")).toBeNull();
   });
@@ -162,7 +164,7 @@ describe("Explore section strip", () => {
 describe("API & health section strip", () => {
   it("splits health, keys, backups, public API, playground and examples", async () => {
     await mount(() => <ApiCenter />);
-    const labels = strip();
+    const labels = options();
     expect(labels.length).toBe(6);
     expect(labels.join(" | ")).toMatch(/Service health/);
     expect(labels.join(" | ")).toMatch(/API keys/);
@@ -175,10 +177,7 @@ describe("API & health section strip", () => {
   it("opens on Service health and swaps to Public API", async () => {
     await mount(() => <ApiCenter />);
     expect(screen.getAllByText("Service health").length).toBeGreaterThan(0);
-    fireEvent.click(screen.getByRole("button", { name: "Public API" }));
-    await act(async () => {
-      await new Promise((r) => setTimeout(r, 0));
-    });
+    await pick("public");
     expect(screen.getByText(/no key required, rate limited per IP/)).toBeTruthy();
     expect(screen.queryByText(/Bars show the last 30 probes/)).toBeNull();
   });
