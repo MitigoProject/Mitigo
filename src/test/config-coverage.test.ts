@@ -247,29 +247,36 @@ describe("public files do not leak the live instance", () => {
     "scripts",
   ];
 
-  async function readAll(dir: string, out: { path: string; text: string }[] = []) {
-    const { readFile: rf, readdir: rd, stat } = await import("node:fs/promises");
-    for (const entry of await rd(dir, { withFileTypes: true })) {
-      const p = resolve(dir, entry.name);
+  type Found = { path: string; text: string };
+
+  // No stat()-then-read() pair: CodeQL (correctly) flags check-then-use on the
+  // filesystem. Try to read as a file first; if that fails it is a directory
+  // (EISDIR) and we walk it instead.
+  async function collect(target: string, out: Found[]): Promise<void> {
+    const { readFile, readdir } = await import("node:fs/promises");
+    try {
+      const text = await readFile(target, "utf8");
+      out.push({ path: target, text });
+      return;
+    } catch (e) {
+      // EISDIR means a directory to walk; any other failure (a missing path, a
+      // permission error) is rethrown so a broken glob cannot silently pass.
+      if ((e as NodeJS.ErrnoException).code !== "EISDIR") throw e;
+    }
+    const entries = await readdir(target, { withFileTypes: true });
+    for (const entry of entries) {
       if (entry.isDirectory()) {
         if (["node_modules", "private"].includes(entry.name)) continue;
-        await readAll(p, out);
+        await collect(resolve(target, entry.name), out);
       } else if (/\.(md|ts|tsx|js|jsx|mjs|json|yml|yaml|example)$/.test(entry.name)) {
-        out.push({ path: p, text: await rf(p, "utf8") });
+        await collect(resolve(target, entry.name), out);
       }
     }
-    return out;
   }
 
   it("no production host, project ref, deployment id or bucket name in public files", async () => {
-    const { readFile, stat } = await import("node:fs/promises");
-    const files: { path: string; text: string }[] = [];
-    for (const g of PUBLIC_GLOBS) {
-      const p = resolve(ROOT, g);
-      const st = await stat(p);
-      if (st.isDirectory()) await readAll(p, files);
-      else files.push({ path: p, text: await readFile(p, "utf8") });
-    }
+    const files: Found[] = [];
+    for (const g of PUBLIC_GLOBS) await collect(resolve(ROOT, g), files);
     // Plain substring checks, not host regexes: a regex over a hostname is easy
     // to get wrong (it can match inside a longer domain) and CodeQL flags it.
     // Bucket names and the provider's own endpoint are configuration, not
