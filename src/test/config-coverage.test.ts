@@ -270,19 +270,21 @@ describe("public files do not leak the live instance", () => {
       if (st.isDirectory()) await readAll(p, files);
       else files.push({ path: p, text: await readFile(p, "utf8") });
     }
+    // Plain substring checks, not host regexes: a regex over a hostname is easy
+    // to get wrong (it can match inside a longer domain) and CodeQL flags it.
     // Bucket names and the provider's own endpoint are configuration, not
     // secrets; the instance identifiers are what must not reappear.
     const forbidden = [
-      /mitigo-seven\.vercel\.app/,
-      /jskzfuypxjoxidxigdjq/,
-      /\bdpl_[A-Za-z0-9]{20,}/,
-      /\bprj_[A-Za-z0-9]{20,}/,
-      /aws-1-eu-west-1\.pooler\.supabase\.com/,
+      "mitigo-seven.vercel.app",
+      "jskzfuypxjoxidxigdjq",
+      "aws-1-eu-west-1.pooler.supabase.com",
+      "dpl_",
+      "prj_",
     ];
     const leaks: string[] = [];
     for (const f of files) {
-      for (const re of forbidden) {
-        if (re.test(f.text)) leaks.push(`${f.path.replace(ROOT + "/", "")}: ${re}`);
+      for (const needle of forbidden) {
+        if (f.text.includes(needle)) leaks.push(`${f.path.replace(ROOT + "/", "")}: ${needle}`);
       }
     }
     expect(leaks).toEqual([]);
