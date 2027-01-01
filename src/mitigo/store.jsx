@@ -493,12 +493,12 @@ export default function StoreProvider({ children }) {
       nav("login");
       say("Guest data erased from this browser");
     },
-    completeOnboarding(profile) {
+    completeOnboarding(profile, { to = "dashboard" } = {}) {
       return run((a) => a.patch("/api/me", { ...profile, onboarded: true }), "Profile saved").then(
         (out) => {
           if (out?.user) {
             setUser(out.user);
-            nav("dashboard");
+            nav(to);
           }
         },
       );

@@ -1,7 +1,31 @@
+/* Nohemi, MIT-licensed. Four static faces, each its own weight: a single
+   thin file stretched with font-weight 100-900 is why every bold heading
+   looked washed out. 400 body, 500 UI, 600 headings, 700 emphasis. */
 @font-face {
   font-family: "Nohemi";
-  src: url("/fonts/nohemi-light.woff2") format("woff2");
-  font-weight: 100 900;
+  src: url("/fonts/nohemi-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Nohemi";
+  src: url("/fonts/nohemi-medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Nohemi";
+  src: url("/fonts/nohemi-semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+  font-style: normal;
+}
+@font-face {
+  font-family: "Nohemi";
+  src: url("/fonts/nohemi-bold.woff2") format("woff2");
+  font-weight: 700;
   font-display: swap;
   font-style: normal;
 }
@@ -315,6 +339,9 @@ header.top .right {
   margin: 4px 0 12px;
 }
 .page-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   border: 1px solid var(--line);
   background: var(--chip);
   border-radius: 999px;
@@ -323,6 +350,12 @@ header.top .right {
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
+}
+.page-tab .ic {
+  opacity: 0.75;
+}
+.page-tab.on .ic {
+  opacity: 1;
 }
 .page-tab:hover {
   border-color: var(--lil);
@@ -344,16 +377,19 @@ header.top .right {
 .grid.three {
   grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
 }
+/* Flat surface, Vercel-style: a hairline outline on the page background, no
+   shadow, no hover glow - cards should read as sections, not as floating
+   panels. Anything that needs emphasis gets an accent border instead. */
 .card {
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 18px;
-  padding: 18px;
+  border-radius: 12px;
+  padding: 18px 20px;
   overflow-x: auto;
   transition: border-color 0.15s;
 }
 .card:hover {
-  border-color: var(--lil);
+  border-color: var(--line2);
 }
 .card.wide {
   grid-column: 1/-1;
@@ -4463,4 +4499,445 @@ body[data-theme="light"] .guest-box {
 }
 .search-row .grow {
   font-weight: 500;
+}
+
+/* ---- App shell: left sidebar (desktop) + top bar ---------------------------- */
+#root.with-side {
+  max-width: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+#root.with-side > header.top {
+  margin: 0;
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  flex-wrap: nowrap;
+}
+.shell-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+}
+.shell-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.shell-main > main {
+  padding: 24px 28px 48px;
+  max-width: 1280px;
+  width: 100%;
+  margin: 0 auto;
+}
+.side-nav {
+  display: none;
+  flex-direction: column;
+  width: 232px;
+  flex: 0 0 232px;
+  border-right: 1px solid var(--line);
+  background: var(--card);
+  padding: 14px 10px 18px;
+  position: sticky;
+  top: 61px;
+  align-self: flex-start;
+  max-height: calc(100vh - 61px);
+  overflow-y: auto;
+}
+@media (min-width: 960px) {
+  .side-nav {
+    display: flex;
+  }
+  #root.with-side > header.top .nav-btn {
+    display: none;
+  }
+  #root.with-side > header.top .left .logo {
+    display: none;
+  }
+}
+.side-logo {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: none;
+  border: 0;
+  padding: 6px 8px 14px;
+  margin-bottom: 4px;
+  font-size: 16px;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.side-logo img {
+  height: 26px;
+  width: auto;
+}
+.side-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.side-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.side-group .menu-h {
+  margin: 2px 8px 4px;
+  font-size: 10.5px;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--mut);
+  font-weight: 650;
+}
+.side-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--txt, inherit);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background 0.12s,
+    border-color 0.12s;
+}
+.side-link .ic {
+  flex: 0 0 auto;
+  color: var(--mut);
+}
+.side-link:hover {
+  background: var(--chip);
+  text-decoration: none;
+}
+.side-link:hover .ic {
+  color: var(--txt, inherit);
+}
+.side-link.on {
+  background: var(--chip);
+  border-color: var(--line2);
+  font-weight: 600;
+}
+.side-link.on .ic {
+  color: var(--lime);
+}
+.side-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.side-link .pillnum {
+  flex: 0 0 auto;
+}
+@media (max-width: 959px) {
+  .shell-main > main {
+    padding: 18px 16px 40px;
+  }
+  #root.with-side > header.top {
+    padding: 10px 14px;
+  }
+}
+
+/* Icons inside buttons and links: sit on the text baseline, inherit colour. */
+.ic {
+  vertical-align: -0.14em;
+  flex: 0 0 auto;
+}
+button .ic,
+.btnlink .ic {
+  margin-right: 6px;
+}
+.head-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.head-search-wrap .head-search-ic {
+  position: absolute;
+  left: 12px;
+  color: var(--mut);
+  pointer-events: none;
+}
+.head-search-wrap .head-search {
+  padding-left: 34px;
+}
+@media (max-width: 720px) {
+  .hide-sm {
+    display: none;
+  }
+}
+
+/* ---- First-run setup wizard ------------------------------------------------ */
+.onb-wrap {
+  position: relative;
+  max-width: 860px;
+  margin: 2vh auto 40px;
+  padding: 0 4px;
+}
+.onb-bg {
+  position: absolute;
+  inset: -18vh -50vw -30vh -50vw;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: radial-gradient(120% 80% at 50% 0%, rgba(124, 58, 237, 0.16), transparent 60%);
+}
+.onb-blob {
+  position: absolute;
+  width: 620px;
+  height: 620px;
+  border-radius: 50%;
+  filter: blur(90px);
+  opacity: 0.25;
+}
+.onb-blob.a {
+  background: var(--pur);
+  top: -260px;
+  left: 12%;
+}
+.onb-blob.b {
+  background: var(--lime);
+  top: 200px;
+  right: -180px;
+  opacity: 0.12;
+}
+.onb-card {
+  position: relative;
+  z-index: 1;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  padding: 22px 24px 24px;
+  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.35);
+}
+.onb-progress {
+  display: flex;
+  gap: 6px;
+  list-style: none;
+  margin: 0 0 16px;
+  padding: 0;
+  flex-wrap: wrap;
+}
+.onb-progress li {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--mut);
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+}
+.onb-progress li.on {
+  color: var(--txt, inherit);
+  border-color: var(--line2);
+  background: var(--chip);
+  font-weight: 600;
+}
+.onb-progress li.done {
+  color: var(--lime);
+}
+.onb-dot {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--line2);
+  font-size: 11px;
+  font-weight: 600;
+}
+.onb-progress li.on .onb-dot {
+  background: var(--pur);
+  border-color: var(--pur);
+  color: #fff;
+}
+.onb-progress li.done .onb-dot {
+  border-color: var(--lime);
+  color: var(--lime);
+}
+.onb-note {
+  font-size: 12.5px;
+  margin: -4px 0 14px;
+}
+.onb-swatches {
+  margin-bottom: 4px;
+}
+.onb-info {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.onb-info-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--chip);
+}
+.onb-info-ic {
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--lime);
+}
+.onb-info-row b {
+  display: block;
+  font-size: 13.5px;
+  margin-bottom: 3px;
+}
+@media (max-width: 640px) {
+  .onb-card {
+    padding: 16px;
+  }
+  .onb-progress li {
+    font-size: 11.5px;
+  }
+  .onb-blob {
+    width: 380px;
+    height: 380px;
+  }
+}
+
+/* Page heading: the icon sits on the title line, in the accent colour, and
+   the muted note follows the title. */
+.head h1 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.head h1 .head-ic {
+  color: var(--lime);
+  flex: 0 0 auto;
+}
+.head h1 .m {
+  font-weight: 400;
+}
+
+/* Empty-state mark: a rounded icon chip above the title, the one place a
+   circle is welcome on an otherwise flat page. */
+.empty-ic {
+  display: inline-grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--chip);
+  color: var(--lime);
+}
+
+/* Sidebar filter field: same quiet chrome as the header search. */
+.side-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 10px;
+  padding: 0 10px;
+  height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--chip);
+  color: var(--mut);
+}
+.side-find input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+}
+.side-find input::placeholder {
+  color: var(--mut);
+}
+.side-find:focus-within {
+  border-color: var(--lil);
+}
+.side-empty {
+  margin: 8px 14px;
+  font-size: 12.5px;
+  color: var(--mut);
+}
+
+/* Sidebar account row, pinned to the bottom like a dashboard sidebar. */
+.side-nav {
+  display: flex;
+  flex-direction: column;
+}
+.side-groups {
+  flex: 1 1 auto;
+  overflow-y: auto;
+}
+.side-foot {
+  flex: 0 0 auto;
+  padding: 10px 10px 12px;
+  border-top: 1px solid var(--line);
+}
+.side-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.side-user:hover {
+  background: var(--chip);
+  border-color: var(--line);
+}
+.side-user-txt {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+.side-user-txt b {
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.side-user-txt em {
+  font-size: 11.5px;
+  font-style: normal;
+  color: var(--mut);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

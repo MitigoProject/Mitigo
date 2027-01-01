@@ -1,5 +1,6 @@
 import React from "react";
 import { useApp, fmtAgo, SEVS } from "./store.jsx";
+import { Icon } from "./icons.jsx";
 
 export const Grid = ({ children, three }) => (
   <div className={"grid" + (three ? " three" : "")}>{children}</div>
@@ -15,15 +16,22 @@ export const Card = ({ title, sub, children, wide, className = "" }) => (
     {children}
   </section>
 );
-export const Head = ({ title, muted, actions }) => (
-  <div className="head">
-    <h1>
-      {title}
-      {muted ? <span className="m"> {muted}</span> : null}
-    </h1>
-    <div className="row">{actions}</div>
-  </div>
-);
+// Page title row. The icon comes from the current route when the page does
+// not name one itself, so every section gets its line icon for free.
+export const Head = ({ title, muted, actions, icon }) => {
+  const ctx = useApp();
+  const page = ctx?.route?.page || "";
+  return (
+    <div className="head">
+      <h1>
+        <Icon name={icon || page} size={22} strokeWidth={1.9} className="head-ic" />
+        {title}
+        {muted ? <span className="m"> {muted}</span> : null}
+      </h1>
+      <div className="row">{actions}</div>
+    </div>
+  );
+};
 export const Btn = ({ children, onClick, kind = "", go, disabled, title }) => {
   const { nav } = useApp();
   return (
@@ -161,21 +169,27 @@ export const List = ({ items }) => (
     ))}
   </div>
 );
-export const Empty = ({ title, note, cta, go, onCta }) => (
-  <Card wide title={null} className="">
-    <div className="empty-hero">
-      <h2 style={{ fontSize: 20, marginBottom: 8 }}>{title}</h2>
-      <p className="m" style={{ marginBottom: 16 }}>
-        {note}
-      </p>
-      {cta && (
-        <Btn kind="pri" go={go} onClick={onCta}>
-          {cta}
-        </Btn>
-      )}
-    </div>
-  </Card>
-);
+export const Empty = ({ title, note, cta, go, onCta, icon }) => {
+  const page = useApp()?.route?.page || "";
+  return (
+    <Card wide title={null} className="">
+      <div className="empty-hero">
+        <span className="empty-ic" aria-hidden="true">
+          <Icon name={icon || page || "sparkles"} size={26} strokeWidth={1.6} />
+        </span>
+        <h2 style={{ fontSize: 20, marginBottom: 8 }}>{title}</h2>
+        <p className="m" style={{ marginBottom: 16 }}>
+          {note}
+        </p>
+        {cta && (
+          <Btn kind="pri" go={go} onClick={onCta}>
+            {cta}
+          </Btn>
+        )}
+      </div>
+    </Card>
+  );
+};
 export const NoProject = ({
   title = "No project yet",
   note = "Create a project to use this page - you become its Project Manager.",

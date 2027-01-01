@@ -1,6 +1,7 @@
 import { SecurityCard, AccountsCard } from "../account.jsx";
 import React, { useState } from "react";
 import { useApp, PERMS, PERM_LABELS, BUILTIN_ROLES, ROLE_DESCS } from "../store.jsx";
+import { Icon } from "../icons.jsx";
 import {
   AdvancedUserCard,
   BackupConnectionsCard,
@@ -47,19 +48,27 @@ import { StorageCard } from "../StorageCard.jsx";
 import { PROJECT_FILE_DEFAULTS } from "../storage-caps.js";
 
 const MEMBERS_SECTIONS = [
-  { id: "team", label: "Team", note: "Everyone in this project, their role and their status." },
+  {
+    id: "team",
+    icon: "users",
+    label: "Team",
+    note: "Everyone in this project, their role and their status.",
+  },
   {
     id: "invite",
+    icon: "plus",
     label: "Invite",
     note: "Send one invite, or paste a list of emails to invite together.",
   },
   {
     id: "join",
+    icon: "link",
     label: "How people join",
     note: "Whether people join by invite, by link or by request.",
   },
   {
     id: "roles",
+    icon: "shield",
     label: "Roles",
     note: "What each built-in role can do, and your own custom roles.",
   },
@@ -107,6 +116,7 @@ export function Members({ param }) {
             aria-current={sec.id === mTab ? "page" : undefined}
             onClick={() => setMTab(sec.id)}
           >
+            <Icon name={sec.icon} size={15} />
             {sec.label}
           </button>
         ))}
@@ -725,26 +735,31 @@ function AccessCard({ pid, access }) {
 const RULES_SECTIONS = [
   {
     id: "basics",
+    icon: "list",
     label: "Basics & access",
     note: "Name, description, reference prefix, organisation, who can see the project, and ownership.",
   },
   {
     id: "workflow",
+    icon: "list",
     label: "Workflow & SLA",
     note: "SLA days per severity, who can report, who approves closure, uploads and the API switches.",
   },
   {
     id: "branding",
+    icon: "list",
     label: "Branding & digests",
     note: "Logo and colours, organisation-level settings, digest schedules and compliance preferences.",
   },
   {
     id: "advanced",
+    icon: "list",
     label: "Advanced rules",
     note: "Deep workflow switches, custom fields, report templates and the project administration block.",
   },
   {
     id: "sharing",
+    icon: "list",
     label: "Share links",
     note: "Expiring read-only links for clients, plus their audit history.",
   },
@@ -1791,51 +1806,61 @@ export function Profile() {
 const SETTINGS_SECTIONS = [
   {
     id: "personal",
+    icon: "user",
     label: "Personal",
     note: "Where sign-in lands, your appearance and your notification switches.",
   },
   {
     id: "notifications",
+    icon: "bell",
     label: "Notifications",
     note: "Per-kind switches, quiet hours and the advanced notification settings.",
   },
   {
     id: "account",
+    icon: "lock",
     label: "Account & security",
     note: "Sessions and the sign-in providers you can use.",
   },
   {
     id: "activity",
+    icon: "history",
     label: "Security & activity",
     note: "Security signals, login history and your recent activity.",
   },
   {
     id: "storage",
+    icon: "storage",
     label: "Storage",
     note: "What attachments use, what happens when the space runs out, and your own backup destination.",
   },
   {
     id: "api",
+    icon: "keys",
     label: "API keys",
     note: "Create and revoke the mtg_ keys that call the API for you.",
   },
   {
     id: "webhooks",
+    icon: "webhook",
     label: "Webhooks & connectors",
     note: "Outbound webhooks and the CVE connector.",
   },
   {
     id: "backups",
+    icon: "cloud",
     label: "Backups",
     note: "Destinations your data can be backed up to.",
   },
   {
     id: "data",
+    icon: "download",
     label: "Data & export",
     note: "Take a full export, or send one to a destination you control.",
   },
   {
     id: "system",
+    icon: "settings",
     label: "System & danger zone",
     note: "How sign-in and live updates work, then sign-out and account deletion.",
   },

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useApp } from "../store.jsx";
+import { Icon } from "../icons.jsx";
 import { Card, Btn, Head, Table, SevPill, List } from "../comps.jsx";
 import { RecentVulnsCard, CveLookup } from "../connectors.jsx";
 
@@ -174,26 +175,31 @@ function StatusChip({ status }) {
 const EXPLORE_SECTIONS = [
   {
     id: "posture",
+    icon: "shield",
     label: "Workspace posture",
     note: "A quick read of what is loaded in this workspace right now.",
   },
   {
     id: "cve",
+    icon: "radar",
     label: "CVE lookup",
     note: "Look up one CVE across OSV, CISA KEV and EPSS - fetched by the server, no key needed.",
   },
   {
     id: "recent",
+    icon: "history",
     label: "Recent vulnerabilities",
     note: "Newly published CVEs straight from the NVD feed, with severity and CVSS.",
   },
   {
     id: "connectors",
+    icon: "plug",
     label: "Connectors",
     note: "What can be connected to this deployment, and what each source gives you.",
   },
   {
     id: "limits",
+    icon: "lock",
     label: "Rate limiting",
     note: "The limiter's own policy, read from the server, plus a bounded test burst.",
   },
@@ -242,6 +248,7 @@ export function Explore() {
             aria-current={s.id === tab ? "page" : undefined}
             onClick={() => setTab(s.id)}
           >
+            <Icon name={s.icon} size={15} />
             {s.label}
           </button>
         ))}

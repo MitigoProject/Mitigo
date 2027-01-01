@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useApp } from "../store.jsx";
+import { Icon } from "../icons.jsx";
 import { api } from "../api.js";
 import { Card, Grid, Btn, F, Sel, Head, Table, TimeAgo } from "../comps.jsx";
 import { RecentVulnsCard, CveLookup } from "../connectors.jsx";
@@ -163,31 +164,37 @@ export function ApiCenter() {
   const API_SECTIONS = [
     {
       id: "health",
+      icon: "activity",
       label: "Service health",
       note: "Live probes of the database and the CVE feeds, refreshed every 30 seconds.",
     },
     {
       id: "keys",
+      icon: "keys",
       label: "API keys",
       note: "mtg_ keys act as their creator and only inside their own project.",
     },
     {
       id: "backups",
+      icon: "cloud",
       label: "Backup destinations",
       note: "Delivery status of every saved backup destination.",
     },
     {
       id: "public",
+      icon: "globe",
       label: "Public API",
       note: "No key required, rate limited per IP - safe to point a monitor at.",
     },
     {
       id: "playground",
+      icon: "terminal",
       label: "API playground",
       note: "Try a GET endpoint straight from the OpenAPI document.",
     },
     {
       id: "examples",
+      icon: "terminal",
       label: "Examples",
       note: "Copy-paste curl commands for the authenticated API.",
     },
@@ -222,6 +229,7 @@ export function ApiCenter() {
             aria-current={sec.id === tab ? "page" : undefined}
             onClick={() => setTab(sec.id)}
           >
+            <Icon name={sec.icon} size={15} />
             {sec.label}
           </button>
         ))}
