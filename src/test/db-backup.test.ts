@@ -208,6 +208,28 @@ describe("db-backup-put signer", () => {
     expect(deleted).toHaveLength(1);
   });
 
+  it("decodes XML entities in list keys in a single pass (no double-unescape)", async () => {
+    const args = checkArgs(
+      parseArgs(["--file", "x", "--key", "y"], {
+        FILEBASE_BUCKET: "backups",
+        FILEBASE_KEY_ID: "id",
+        FILEBASE_SECRET_KEY: "secret",
+      }),
+    );
+    const res = await prune(args, 1, {
+      fetchImpl: async () =>
+        new Response(
+          `<ListBucketResult><IsTruncated>false</IsTruncated>` +
+            `<Key>mitigo-db/a&amp;lt;b.dump</Key><Key>mitigo-db/newest.dump</Key>` +
+            `</ListBucketResult>`,
+          { status: 200 },
+        ),
+    });
+    expect(res.kept).toEqual(["mitigo-db/newest.dump"]);
+    // "&amp;lt;" must decode to the literal "&lt;", not to "<".
+    expect(res.deleted).toEqual(["mitigo-db/a&lt;b.dump"]);
+  });
+
   it("prune with keep 0 deletes nothing", async () => {
     const args = checkArgs(
       parseArgs(["--file", "x", "--key", "y"], {

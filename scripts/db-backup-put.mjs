@@ -104,6 +104,14 @@ export function objectUrl(endpoint, bucket, key, query = {}) {
   return base + path + (qs ? "?" + qs : "");
 }
 
+// Single-pass XML entity decoding for the one program that reads XML here
+// (S3 ListObjectsV2). Decoding each entity with its own chained replace would
+// turn "&amp;lt;" into "<" instead of the literal "&lt;", so every match is
+// mapped once.
+const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const decodeXml = (text) =>
+  String(text).replace(/&(amp|lt|gt|quot|apos);/g, (_, name) => XML_ENTITIES[name]);
+
 const sha256Hex = (data) => createHash("sha256").update(data).digest("hex");
 const hmac = (key, data) => createHmac("sha256", key).update(data).digest();
 
@@ -221,16 +229,7 @@ export async function listKeys(args, { fetchImpl = fetch } = {}) {
     const res = await request(args, "GET", url, { fetchImpl });
     if (!res.ok) throw new Error(failure(res.status, "listing"));
     const xml = await res.text();
-    for (const m of xml.matchAll(/<Key>([^<]+)<\/Key>/g)) {
-      keys.push(
-        m[1]
-          .replace(/&amp;/g, "&")
-          .replace(/&lt;/g, "<")
-          .replace(/&gt;/g, ">")
-          .replace(/&quot;/g, '"')
-          .replace(/&apos;/g, "'"),
-      );
-    }
+    for (const m of xml.matchAll(/<Key>([^<]+)<\/Key>/g)) keys.push(decodeXml(m[1]));
     const next = /<NextContinuationToken>([^<]+)<\/NextContinuationToken>/.exec(xml);
     if (!/<IsTruncated>true<\/IsTruncated>/.test(xml) || !next) break;
     token = next[1];
