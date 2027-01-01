@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from "react";
 import { useApp, slaDaysLeft, SEVS } from "../store.jsx";
+import { Icon } from "../icons.jsx";
 import {
   Card,
   Grid,
@@ -614,21 +615,25 @@ export function Dashboard() {
 const ANALYTICS_SECTIONS = [
   {
     id: "overview",
+    icon: "dashboard",
     label: "Overview",
     note: "Headline numbers: severity mix, time to fix and SLA burndown.",
   },
   {
     id: "trends",
+    icon: "activity",
     label: "Trends",
     note: "How the backlog moves over time - monthly closes and the cumulative line.",
   },
   {
     id: "breakdown",
+    icon: "reports",
     label: "Breakdown",
     note: "Where findings sit: by asset, by OWASP/CWE, by person.",
   },
   {
     id: "quality",
+    icon: "shield",
     label: "Quality & aging",
     note: "Retest outcomes, dormant findings and this month vs last month.",
   },
@@ -730,6 +735,7 @@ export function Analytics() {
             aria-current={s.id === tab ? "page" : undefined}
             onClick={() => pick(s.id)}
           >
+            <Icon name={s.icon} size={15} />
             {s.label}
           </button>
         ))}

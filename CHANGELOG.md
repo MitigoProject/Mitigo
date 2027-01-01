@@ -20,6 +20,35 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **Round-3 UI pass: real font weights, an icon sidebar, and a first-run wizard.**
+  Nohemi now ships as four real files (`nohemi-regular/medium/semibold/bold.woff2`)
+  mapped to 400/500/600/700 instead of one light file stretched across 100-900, so
+  bold headings are the designed bold and not a synthesised one; the unused light
+  file is gone. The signed-in shell has a 232 px left sidebar with line icons from
+  `lucide-react` (free, MIT) for every section - Workspace / Team / Account groups -
+  and a hamburger drawer under 960 px; the header search box is now icon-led. Page
+  titles get the route's icon from `Head()`, and `New project`, `New folder`, and
+  `Export CSV` carry icons too. Retest queue (`/queue`) and Project report
+  (`/export`) were reachable but had no nav entry and now sit in the Workspace
+  group.
+- **First-run setup is a three-step wizard** instead of a single profile card:
+  1. Profile (name required, plus role, org, timezone, skills), 2. Appearance
+     (theme dark/light/system, accent colour with violet recommended, text size),
+  2. First project - which also explains where attachments go (shared cloud
+     storage with per-project caps), what happens when it's full, and that a report
+     can point at a Google Drive or OneDrive link instead of uploading. The same
+     storage note now appears in the New project modal for anyone who skips step 3.
+     `completeOnboarding()` takes an optional destination so the wizard can land on
+     the project it just created. Covered by `src/test/onboarding-wizard.test.tsx`.
+- **Flatter surfaces and icon-led tabs.** `.card` lost its rounded 18 px panel
+  look and its hover glow (now a 12 px hairline beside the page background), so
+  pages read like the Vercel dashboard instead of a grid of floating boxes. Every
+  section-tab strip (Analytics, Explore, API & health, Settings, Members, and the
+  project rules tabs) now pairs its label with a line icon; empty states get a
+  rounded icon chip above the title, reusing the route's own icon. The sidebar
+  gained a small "Find" filter field that filters the nav rows in place, and an
+  account row pinned to the bottom.
+
 - **UI pass across the app pages.** Projects is now a grid of project tiles with
   an avatar-like initials badge and a single "New project" button (the form
   opens in a modal instead of sitting under the list). Assets is a folder-group

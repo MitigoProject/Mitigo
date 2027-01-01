@@ -2,7 +2,58 @@ import React, { useEffect, useState } from "react";
 import { Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useApp } from "./store.jsx";
 import { Toast, Btn, Avatar } from "./comps.jsx";
+import { Icon } from "./icons.jsx";
 import { Skeleton, Retry } from "./auth-ui.jsx";
+
+/* The section menu, grouped the way it reads: what you work on, the team
+   around it, then your account and the reference material. Each entry carries
+   a lucide line icon so scanning the list is faster than reading it. */
+const NAV_GROUPS = [
+  {
+    label: "Workspace",
+    items: [
+      { page: "dashboard", label: "Dashboard", icon: "dashboard" },
+      { page: "reports", label: "Reports", icon: "reports" },
+      { page: "projects", label: "Projects", icon: "projects" },
+      { page: "assets", label: "Assets", icon: "assets" },
+      { page: "queue", label: "Retest queue", icon: "list" },
+      { page: "export", label: "Project report", icon: "download" },
+      { page: "analytics", label: "Analytics", icon: "analytics" },
+    ],
+  },
+  {
+    label: "Team",
+    items: [
+      { page: "members", label: "People", icon: "members" },
+      { page: "notifications", label: "Notifications", icon: "notifications", badge: "unread" },
+      { page: "audit", label: "Audit log", icon: "audit" },
+    ],
+  },
+  {
+    label: "Account",
+    items: [
+      { page: "settings", label: "Settings", icon: "settings" },
+      { page: "profile", label: "Profile", icon: "user" },
+      { page: "explore", label: "Explore", icon: "explore" },
+      { page: "api-center", label: "API & health", icon: "api-center" },
+    ],
+  },
+];
+
+function NavItem({ item, active, unread, onPick }) {
+  return (
+    <button
+      type="button"
+      className={"side-link" + (active ? " on" : "")}
+      aria-current={active ? "page" : undefined}
+      onClick={() => onPick(item.page)}
+    >
+      <Icon name={item.icon} size={17} />
+      <span className="side-label">{item.label}</span>
+      {item.badge === "unread" && unread > 0 ? <span className="pillnum">{unread}</span> : null}
+    </button>
+  );
+}
 
 function NavToggle({ open, onToggle }) {
   return (
@@ -64,6 +115,146 @@ function SectionsDrawer({ open, onClose, children }) {
   );
 }
 
+/* The always-on sidebar (narrow screens hide it and use the drawer). Same
+   grouping as the drawer, with the account chip pinned to the bottom. */
+// The sidebar keeps a small filter box the way a dashboard sidebar does:
+// typing filters the nav rows in place (no search page, no modal).
+function SideNav({ unread, page, nav }) {
+  const ctx = useApp();
+  const user = ctx.user || {};
+  const [q, setQ] = useState("");
+  const ql = q.trim().toLowerCase();
+  const groups = NAV_GROUPS.map((g) => ({
+    ...g,
+    items: ql ? g.items.filter((it) => it.label.toLowerCase().includes(ql)) : g.items,
+  })).filter((g) => g.items.length > 0);
+  return (
+    <aside className="side-nav" aria-label="Sections">
+      <button type="button" className="side-logo" onClick={() => nav("dashboard")}>
+        <img src="/logo.png" alt="" />
+        <span>Mitigo</span>
+      </button>
+      <label className="side-find">
+        <Icon name="search" size={15} />
+        <input
+          type="search"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Find"
+          aria-label="Find a section"
+        />
+      </label>
+      <nav className="side-groups">
+        {groups.map((group) => (
+          <div key={group.label} className="side-group">
+            <p className="menu-h">{group.label}</p>
+            {group.items.map((item) => (
+              <NavItem
+                key={item.page}
+                item={item}
+                active={page === item.page}
+                unread={unread}
+                onPick={nav}
+              />
+            ))}
+          </div>
+        ))}
+        {ql && groups.length === 0 && <p className="side-empty">No section matches “{q}”</p>}
+        <div className="side-group">
+          <p className="menu-h">Reference</p>
+          <NavItem
+            item={{ page: "docs", label: "Guide", icon: "docs" }}
+            active={page === "docs"}
+            onPick={nav}
+          />
+          <a className="side-link" href="/terms">
+            <Icon name="scroll" size={17} />
+            <span className="side-label">Terms</span>
+          </a>
+          <a className="side-link" href="/privacy">
+            <Icon name="lock" size={17} />
+            <span className="side-label">Privacy</span>
+          </a>
+          <a className="side-link" href="/status">
+            <Icon name="activity" size={17} />
+            <span className="side-label">Status</span>
+          </a>
+        </div>
+      </nav>
+      <div className="side-foot">
+        <button
+          type="button"
+          className="side-user"
+          onClick={() => nav("profile")}
+          title="Your profile"
+        >
+          <Avatar u={user} />
+          <span className="side-user-txt">
+            <b>{user.name || "Your account"}</b>
+            <em>{user.org || user.jobRole || "Signed in"}</em>
+          </span>
+        </button>
+      </div>
+    </aside>
+  );
+}
+
+function PublicHeader() {
+  const ctx = useApp();
+  const { nav, route } = ctx;
+  const [drawer, setDrawer] = useState(false);
+  useEffect(() => {
+    setDrawer(false);
+  }, [route.page]);
+  const closeDrawer = () => setDrawer(false);
+  if (!["terms", "privacy", "status", "share"].includes(route.page)) return null;
+  return (
+    <header className="top">
+      <div className="left">
+        <NavToggle open={drawer} onToggle={() => setDrawer((o) => !o)} />
+        <span className="logo" onClick={() => nav("landing")}>
+          <img src="/logo.png" alt="" />
+          Mitigo
+        </span>
+      </div>
+      <div className="right">
+        <a className="btnlink" href="/login">
+          Sign in
+        </a>
+        <a className="btnlink cta" href="/login">
+          Create account
+        </a>
+      </div>
+      <SectionsDrawer open={drawer} onClose={closeDrawer}>
+        <p className="menu-h">Explore</p>
+        <a className="btnlink" href="/" onClick={closeDrawer}>
+          Home
+        </a>
+        <a className="btnlink" href="/docs" onClick={closeDrawer}>
+          Guide
+        </a>
+        <a className="btnlink" href="/terms" onClick={closeDrawer}>
+          Terms
+        </a>
+        <a className="btnlink" href="/privacy" onClick={closeDrawer}>
+          Privacy
+        </a>
+        <a className="btnlink" href="/status" onClick={closeDrawer}>
+          Status
+        </a>
+        <div className="sep" />
+        <p className="menu-h">Account</p>
+        <a className="btnlink" href="/login" onClick={closeDrawer}>
+          Sign in
+        </a>
+        <a className="btnlink cta" href="/login" onClick={closeDrawer}>
+          Create account
+        </a>
+      </SectionsDrawer>
+    </header>
+  );
+}
+
 function Header() {
   const ctx = useApp();
   const { user, unread, nav, route } = ctx;
@@ -91,54 +282,7 @@ function Header() {
   if (["login", "auth"].includes(route.page)) return null;
   const on = (p) => (route.page === p ? "on" : "");
   const closeDrawer = () => setDrawer(false);
-  if (!user) {
-    if (!["terms", "privacy", "status", "share"].includes(route.page)) return null;
-    return (
-      <header className="top">
-        <div className="left">
-          <NavToggle open={drawer} onToggle={() => setDrawer((o) => !o)} />
-          <span className="logo" onClick={() => nav("landing")}>
-            <img src="/logo.png" alt="" />
-            Mitigo
-          </span>
-        </div>
-        <div className="right">
-          <a className="btnlink" href="/login">
-            Sign in
-          </a>
-          <a className="btnlink cta" href="/login">
-            Create account
-          </a>
-        </div>
-        <SectionsDrawer open={drawer} onClose={closeDrawer}>
-          <p className="menu-h">Explore</p>
-          <a className="btnlink" href="/" onClick={closeDrawer}>
-            Home
-          </a>
-          <a className="btnlink" href="/docs" onClick={closeDrawer}>
-            Guide
-          </a>
-          <a className="btnlink" href="/terms" onClick={closeDrawer}>
-            Terms
-          </a>
-          <a className="btnlink" href="/privacy" onClick={closeDrawer}>
-            Privacy
-          </a>
-          <a className="btnlink" href="/status" onClick={closeDrawer}>
-            Status
-          </a>
-          <div className="sep" />
-          <p className="menu-h">Account</p>
-          <a className="btnlink" href="/login" onClick={closeDrawer}>
-            Sign in
-          </a>
-          <a className="btnlink cta" href="/login" onClick={closeDrawer}>
-            Create account
-          </a>
-        </SectionsDrawer>
-      </header>
-    );
-  }
+  if (!user) return <PublicHeader />;
   if (!ctx.data) return null;
   return (
     <header className="top">
@@ -150,19 +294,24 @@ function Header() {
         </span>
       </div>
       <div className="right">
-        <input
-          className="head-search"
-          placeholder="Search"
-          aria-label="Search"
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && e.target.value.trim()) {
-              ctx.searchQ = e.target.value.trim();
-              nav("search");
-            }
-          }}
-        />
+        <div className="head-search-wrap">
+          <Icon name="search" size={15} className="head-search-ic" />
+          <input
+            className="head-search"
+            placeholder="Search"
+            aria-label="Search"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && e.target.value.trim()) {
+                ctx.searchQ = e.target.value.trim();
+                nav("search");
+              }
+            }}
+          />
+        </div>
         <Btn go="notifications" title="Inbox">
-          Inbox{unread > 0 ? <span className="pillnum">{unread}</span> : ""}
+          <Icon name="inbox" size={15} />
+          <span className="hide-sm">Inbox</span>
+          {unread > 0 ? <span className="pillnum">{unread}</span> : ""}
         </Btn>
         <div data-account>
           <button
@@ -175,54 +324,40 @@ function Header() {
           </button>
           {open && (
             <div className="menu">
-              <Btn go="profile">Profile</Btn>
-              <Btn onClick={() => ctx.signOut()}>Sign out</Btn>
+              <Btn go="profile">
+                <Icon name="user" size={15} /> Profile
+              </Btn>
+              <Btn go="settings">
+                <Icon name="settings" size={15} /> Settings
+              </Btn>
+              <Btn onClick={() => ctx.signOut()}>
+                <Icon name="logout" size={15} /> Sign out
+              </Btn>
             </div>
           )}
         </div>
       </div>
       <SectionsDrawer open={drawer} onClose={closeDrawer}>
-        <p className="menu-h">Workspace</p>
-        <Btn go="dashboard" kind={on("dashboard")}>
-          Dashboard
-        </Btn>
-        <Btn go="reports" kind={on("reports")}>
-          Reports
-        </Btn>
-        <Btn go="projects" kind={on("projects")}>
-          Projects
-        </Btn>
-        <Btn go="assets" kind={on("assets")}>
-          Assets
-        </Btn>
-        <Btn go="analytics" kind={on("analytics")}>
-          Analytics
-        </Btn>
-        <p className="menu-h">Team</p>
-        <Btn go="members" kind={on("members")}>
-          People
-        </Btn>
-        <Btn go="notifications" kind={on("notifications")}>
-          Notifications{unread > 0 ? <span className="pillnum">{unread}</span> : ""}
-        </Btn>
-        <Btn go="audit" kind={on("audit")}>
-          Audit log
-        </Btn>
-        <p className="menu-h">Account</p>
-        <Btn go="settings" kind={on("settings")}>
-          Settings
-        </Btn>
-        <Btn go="profile" kind={on("profile")}>
-          Profile
-        </Btn>
-        <Btn go="explore" kind={on("explore")}>
-          Explore
-        </Btn>
-        <Btn go="api-center" kind={on("api-center")}>
-          API &amp; health
-        </Btn>
+        {NAV_GROUPS.map((group) => (
+          <React.Fragment key={group.label}>
+            <p className="menu-h">{group.label}</p>
+            {group.items.map((item) => (
+              <Btn key={item.page} go={item.page} kind={on(item.page)}>
+                <Icon name={item.icon} size={16} />
+                {item.label}
+                {item.badge === "unread" && unread > 0 ? (
+                  <span className="pillnum">{unread}</span>
+                ) : (
+                  ""
+                )}
+              </Btn>
+            ))}
+          </React.Fragment>
+        ))}
         <div className="sep" />
+        <p className="menu-h">Reference</p>
         <Btn go="docs" kind={on("docs")}>
+          <Icon name="docs" size={16} />
           Guide
         </Btn>
         <a className="btnlink" href="/terms" onClick={closeDrawer}>
@@ -291,7 +426,7 @@ function AnnouncementBar() {
           lineHeight: 1,
         }}
       >
-        ×
+        <Icon name="close" size={15} />
       </button>
     </div>
   );
@@ -302,13 +437,22 @@ export function Shell() {
   useEffect(() => {
     document.body.dataset.theme = ctx.themeResolved === "light" ? "light" : "dark";
   }, [ctx.themeResolved]);
+  // The sidebar is the desktop navigation; the drawer is what a narrow screen
+  // gets instead. Pages stay in the same place either way.
+  const signedIn =
+    !!(ctx.user && ctx.data) && !["login", "auth", "onboarding"].includes(ctx.route.page);
   return (
-    <div id="root">
+    <div id="root" className={signedIn ? "with-side" : ""}>
       <Header />
-      <AnnouncementBar />
-      <main>
-        <Outlet />
-      </main>
+      <div className="shell-body">
+        {signedIn ? <SideNav unread={ctx.unread} page={ctx.route.page} nav={ctx.nav} /> : null}
+        <div className="shell-main">
+          <AnnouncementBar />
+          <main>
+            <Outlet />
+          </main>
+        </div>
+      </div>
       <Toast />
     </div>
   );

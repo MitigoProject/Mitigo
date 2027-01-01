@@ -5,6 +5,7 @@ import { DownloadBar } from "../download.jsx";
 import { CvssCalculator } from "../cvss-calculator.jsx";
 import React, { useMemo, useState } from "react";
 import { useApp, slaDaysLeft, SEVS, FLOW } from "../store.jsx";
+import { Icon } from "../icons.jsx";
 import {
   Card,
   Grid,
@@ -106,6 +107,7 @@ export function Projects() {
         actions={
           <>
             <Btn kind="pri" onClick={() => setShowNew(true)}>
+              <Icon name="plus" size={15} />
               New project
             </Btn>
             {exportable.length > 0 && <DownloadBar projectIds={exportable} />}
@@ -167,6 +169,7 @@ export function Projects() {
                   <div className="proj-actions">
                     <Btn kind="pri" onClick={() => ctx.openProject(p.id)}>
                       Open
+                      <Icon name="arrowRight" size={15} style={{ marginLeft: 6, marginRight: 0 }} />
                     </Btn>
                   </div>
                 </div>
@@ -197,6 +200,21 @@ export function Projects() {
               ]}
             />
           )}
+          <div className="onb-info" style={{ marginTop: 14 }}>
+            <div className="onb-info-row">
+              <span className="onb-info-ic">
+                <Icon name="cloud" size={17} />
+              </span>
+              <div>
+                <b>Attachments go to shared cloud storage</b>
+                <p className="m" style={{ fontSize: 12.5 }}>
+                  Uploads are kept in object storage on this deployment, with a cap per project. A
+                  report can also point at a Google Drive or OneDrive link instead - the file then
+                  stays in your own drive and costs no space here.
+                </p>
+              </div>
+            </div>
+          </div>
           <div className="row">
             <Btn kind="pri" disabled={busy} onClick={create}>
               {busy ? "Creating…" : "Create project"}
@@ -475,6 +493,7 @@ function AssetsView({ param }) {
         actions={
           <>
             <Btn kind="pri" disabled={!canManage} onClick={openNew}>
+              <Icon name="plus" size={15} />
               New folder
             </Btn>
             <Btn onClick={() => ctx.nav("members/" + pid)}>Members</Btn>

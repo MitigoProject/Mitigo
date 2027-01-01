@@ -2,7 +2,16 @@ import React, { Suspense, lazy, useEffect, useRef, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { Skeleton } from "../auth-ui.jsx";
 import { useApp } from "../store.jsx";
-import { Card, Btn, F, Sel, Head, Avatar, List } from "../comps.jsx";
+import { Card, Btn, F, Sel, TA, Head, Avatar, List } from "../comps.jsx";
+import { Icon } from "../icons.jsx";
+import {
+  ACCENTS,
+  SIZES,
+  DEFAULT_APPEARANCE,
+  normalizeAppearance,
+  accentHex,
+} from "../appearance.js";
+import { writeCookie } from "../cookies.js";
 import { buildGraphData } from "../tracker-data.js";
 import { RecentVulnsCard } from "../connectors.jsx";
 import { api } from "../api.js";
@@ -671,9 +680,61 @@ export function Invite({ param }) {
   );
 }
 
+// First-run setup, in three short steps instead of one form dumped on the
+// dashboard: who you are, how the app should look, then the first project.
+// Step 3 is also where a new user learns what attachments cost (the shared
+// storage, one small file at a time) and that a report can carry a link to
+// their own drive instead of an upload. Those limits are never printed as
+// numbers in the UI - the cards explain the behaviour in plain language.
+const ONBOARD_STEPS = [
+  {
+    id: "profile",
+    label: "Profile",
+    note: "How your name and role appear on reports and in the audit log.",
+  },
+  {
+    id: "appearance",
+    label: "Appearance",
+    note: "Theme, accent colour and text size. Always changeable later.",
+  },
+  {
+    id: "project",
+    label: "First project",
+    note: "Set up the workspace you will be reporting into.",
+  },
+];
+
+function OnboardingProgress({ step }) {
+  return (
+    <ol className="onb-progress" aria-label="Setup progress">
+      {ONBOARD_STEPS.map((s, i) => (
+        <li
+          key={s.id}
+          className={(i === step ? "on " : "") + (i < step ? "done" : "")}
+          aria-current={i === step ? "step" : undefined}
+        >
+          <span className="onb-dot">{i < step ? <Icon name="check" size={13} /> : i + 1}</span>
+          <span className="onb-label">{s.label}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function OnboardingBackdrop({ children }) {
+  return (
+    <div className="onb-bg" aria-hidden="true">
+      <span className="onb-blob a" />
+      <span className="onb-blob b" />
+      {children}
+    </div>
+  );
+}
+
 export function Onboarding() {
   const ctx = useApp();
   const u = ctx.user || {};
+  const [step, setStep] = useState(0);
   const [form, setForm] = useState({
     name: u.name || "",
     jobRole: u.jobRole || "Pentester",
@@ -683,36 +744,256 @@ export function Onboarding() {
   });
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
   const [busy, setBusy] = useState(false);
+  const [project, setProject] = useState({ name: "", description: "" });
+  const setP = (k) => (v) => setProject((p) => ({ ...p, [k]: v }));
+  const appearance = normalizeAppearance(u.prefs?.appearance || DEFAULT_APPEARANCE);
+  const activeAccent = accentHex(appearance);
+  const pickTheme = (theme) => {
+    writeCookie("theme", theme, 365);
+    ctx.setTheme(theme);
+  };
+  const pickAppearance = (patch) => {
+    const next = normalizeAppearance({ ...appearance, ...patch });
+    writeCookie("appearance", JSON.stringify(next), 365);
+    writeCookie("theme", ctx.theme || "Dark", 365);
+    ctx.setAppearance(patch);
+  };
+  const current = ONBOARD_STEPS[step];
+  const canContinueProfile = String(form.name || "").trim().length > 0;
+
+  const finish = async (withProject) => {
+    setBusy(true);
+    // Mark the profile done first: completeOnboarding sends the user to the
+    // dashboard, so the project has to be created before that navigation or
+    // it would land after the page is gone.
+    const hasProject = withProject && String(project.name || "").trim().length > 0;
+    if (hasProject) {
+      const out = await api
+        .post("/api/projects", {
+          name: project.name,
+          description: project.description,
+          orgId: "",
+        })
+        .catch((e) => {
+          ctx.say(e?.message || "Could not create the project", true);
+          return null;
+        });
+      if (!out?.id) {
+        setBusy(false);
+        return;
+      }
+      // Land on the new project's overview, then mark onboarding done so the
+      // route guard does not bounce the landing back to the dashboard.
+      await ctx.completeOnboarding(form, { to: "overview/" + out.id });
+    } else {
+      await ctx.completeOnboarding(form);
+    }
+    setBusy(false);
+  };
+
   return (
-    <div style={{ maxWidth: 560, margin: "6vh auto 0" }}>
-      <Head title="Set up your profile" />
-      <Card>
-        <div className="row" style={{ marginBottom: 14 }}>
-          <Avatar u={u} big />
-          <span className="m">{u.email}</span>
-        </div>
-        <F label="Full name" value={form.name} onChange={set("name")} />
-        <Sel
-          label="Job role (profile label only - permissions come from project roles)"
-          value={form.jobRole}
-          onChange={set("jobRole")}
-          options={["Pentester", "Developer", "Project Manager", "QA", "Other"]}
+    <div className="onb-wrap">
+      <OnboardingBackdrop />
+      <div className="onb-card">
+        <OnboardingProgress step={step} />
+        <Head
+          title={step === 0 ? "Welcome to Mitigo" : current.label}
+          muted={`${step + 1} / ${ONBOARD_STEPS.length}`}
         />
-        <F label="Organization" value={form.org} onChange={set("org")} />
-        <F label="Timezone" value={form.tz} onChange={set("tz")} />
-        <F label="Skills" value={form.skills} onChange={set("skills")} />
-        <Btn
-          kind="pri"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            await ctx.completeOnboarding(form);
-            setBusy(false);
-          }}
-        >
-          Continue to dashboard
-        </Btn>
-      </Card>
+        <p className="m onb-note">{current.note}</p>
+
+        {step === 0 && (
+          <Card title="Your profile">
+            <div className="row" style={{ marginBottom: 14 }}>
+              <Avatar u={u} big />
+              <span className="m">{u.email}</span>
+            </div>
+            <F
+              label="Full name"
+              value={form.name}
+              onChange={set("name")}
+              placeholder="Your name"
+              error={form.name === "" ? "A name lets teammates recognise you on reports" : ""}
+            />
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <Sel
+                label="Job role (profile label only)"
+                value={form.jobRole}
+                onChange={set("jobRole")}
+                options={["Pentester", "Developer", "Project Manager", "QA", "Other"]}
+              />
+              <F label="Organization" value={form.org} onChange={set("org")} />
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <F label="Timezone" value={form.tz} onChange={set("tz")} />
+              <F
+                label="Skills"
+                value={form.skills}
+                onChange={set("skills")}
+                placeholder="web, API, cloud"
+              />
+            </div>
+            <div className="row" style={{ marginTop: 8 }}>
+              <Btn kind="pri" disabled={!canContinueProfile} onClick={() => setStep(1)}>
+                Next: appearance <Icon name="arrowRight" size={15} />
+              </Btn>
+            </div>
+          </Card>
+        )}
+
+        {step === 1 && (
+          <Card title="How Mitigo looks">
+            <p style={{ fontSize: 13, marginBottom: 6 }}>
+              <b>Theme</b>
+            </p>
+            <div className="row" style={{ marginBottom: 14 }}>
+              {["Dark", "Light", "System"].map((t) => (
+                <Btn
+                  key={t}
+                  kind={ctx.theme === t ? "pri" : ""}
+                  onClick={() => pickTheme(t)}
+                  title={t === "System" ? "Follows your operating system setting" : undefined}
+                >
+                  <Icon
+                    name={t === "Dark" ? "moon" : t === "Light" ? "sun" : "palette"}
+                    size={15}
+                  />
+                  {t}
+                </Btn>
+              ))}
+            </div>
+            <p style={{ fontSize: 13, marginBottom: 6 }}>
+              <b>Accent colour</b> <span className="m">- violet is the recommended default</span>
+            </p>
+            <div
+              className="appearance-swatches onb-swatches"
+              role="group"
+              aria-label="Accent colour"
+            >
+              {ACCENTS.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  className={
+                    "appearance-swatch" +
+                    (activeAccent === a.hex && !appearance.custom ? " on" : "")
+                  }
+                  style={{ background: a.hex }}
+                  onClick={() => pickAppearance({ accent: a.id, custom: "" })}
+                  aria-label={a.name}
+                  aria-pressed={activeAccent === a.hex && !appearance.custom}
+                  title={a.name}
+                >
+                  {a.id === "violet" ? <Icon name="check" size={13} /> : null}
+                </button>
+              ))}
+            </div>
+            <p style={{ fontSize: 13, marginBottom: 6, marginTop: 14 }}>
+              <b>Text size</b>
+            </p>
+            <div className="row">
+              {SIZES.map((sz) => (
+                <Btn
+                  key={sz.id}
+                  kind={appearance.size === sz.id ? "pri" : ""}
+                  onClick={() => pickAppearance({ size: sz.id })}
+                >
+                  {sz.name}
+                </Btn>
+              ))}
+            </div>
+            <p className="m" style={{ fontSize: 12.5, marginTop: 14 }}>
+              These follow your account to every device, and Settings → Personal keeps them handy.
+            </p>
+            <div className="row" style={{ marginTop: 12 }}>
+              <Btn onClick={() => setStep(0)}>
+                <Icon name="arrowLeft" size={15} /> Back
+              </Btn>
+              <Btn kind="pri" onClick={() => setStep(2)}>
+                Next: first project <Icon name="arrowRight" size={15} />
+              </Btn>
+            </div>
+          </Card>
+        )}
+
+        {step === 2 && (
+          <>
+            <Card title="Your first project">
+              <F
+                label="Project name"
+                value={project.name}
+                onChange={setP("name")}
+                placeholder="Acme web app"
+              />
+              <TA
+                label="Description (optional)"
+                value={project.description}
+                onChange={setP("description")}
+                placeholder="What are we testing?"
+              />
+              <p className="m" style={{ fontSize: 12.5 }}>
+                You become this project’s Project Manager, so you can invite people and change its
+                rules later.
+              </p>
+            </Card>
+            <Card title="Attachments and evidence">
+              <div className="onb-info">
+                <div className="onb-info-row">
+                  <span className="onb-info-ic">
+                    <Icon name="cloud" size={17} />
+                  </span>
+                  <div>
+                    <b>Attachments are stored on shared cloud storage</b>
+                    <p className="m" style={{ fontSize: 12.5 }}>
+                      Uploads are saved to object storage on this deployment (Backblaze B2, with
+                      overflow to Tigris and IDrive e2), never in the database itself. Space is
+                      capped per project and per account so one report can’t fill the whole
+                      deployment.
+                    </p>
+                  </div>
+                </div>
+                <div className="onb-info-row">
+                  <span className="onb-info-ic">
+                    <Icon name="link" size={17} />
+                  </span>
+                  <div>
+                    <b>No upload? Paste a link instead</b>
+                    <p className="m" style={{ fontSize: 12.5 }}>
+                      A report can carry Proof-of-concept file links to Google Drive or OneDrive.
+                      Mitigo stores the link only and never downloads the file, so a big PoC stays
+                      in your own drive and costs no storage here.
+                    </p>
+                  </div>
+                </div>
+                <div className="onb-info-row">
+                  <span className="onb-info-ic">
+                    <Icon name="shield" size={17} />
+                  </span>
+                  <div>
+                    <b>When storage is full</b>
+                    <p className="m" style={{ fontSize: 12.5 }}>
+                      New uploads are paused - existing files stay stored and downloadable - and the
+                      report tells you to switch to a link instead. Nothing is deleted.
+                    </p>
+                  </div>
+                </div>
+              </div>
+              <div className="row" style={{ marginTop: 8 }}>
+                <Btn onClick={() => setStep(1)}>
+                  <Icon name="arrowLeft" size={15} /> Back
+                </Btn>
+                <Btn kind="pri" disabled={busy} onClick={() => finish(true)}>
+                  {busy
+                    ? "Setting up…"
+                    : project.name.trim()
+                      ? "Create project and start"
+                      : "Skip - go to dashboard"}
+                </Btn>
+              </div>
+            </Card>
+          </>
+        )}
+      </div>
     </div>
   );
 }
