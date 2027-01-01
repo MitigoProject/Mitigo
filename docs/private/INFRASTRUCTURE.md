@@ -85,36 +85,36 @@ Notes on the diagram:
 
 ### 2.1 Application host: Vercel Hobby
 
-| Property | Value |
-| --- | --- |
-| Project name | `mitigo` |
-| Plan | Hobby (free) - 1 concurrent build, daily cron limit, function timeout 300 s |
-| Production domain | `mitigo-seven.vercel.app` (default alias); keep the project name so links in docs stay valid |
-| Build command | `NITRO_PRESET=vercel npm run build` (set in the project settings) |
-| Install command | `npm ci` |
-| Output | `.vercel/output` |
-| Node | 26.x on the platform, `engines >= 20`, `.nvmrc` 22 for local dev |
-| Region | `iad1` |
-| Source | every push to `main`; PRs get preview deployments |
-| Framework | none (TanStack Start, Nitro server entry `src/server.ts`) |
-| Edge WAF in the repo | `vercel.json` - one `routes` rule that **denies** `/api/auth/signup-check` when `user-agent` matches bots/crawlers/curl/python/axios (`mitigate.action: deny`; `vercel.json` supports only deny and challenge, so the count limit is a dashboard rule) |
-| Dashboard rate limit (optional, one rule) | Firewall -> Custom rules: path equals `/api/auth/signup-check`, Rate limit 4 per 24 h keyed by IP, action Default 429 or Deny; keep equal to `MITIGO_SIGNUPS_PER_IP_PER_DAY`. Hobby allows one rate-limit rule |
+| Property                                  | Value                                                                                                                                                                                                                                                  |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Project name                              | `mitigo`                                                                                                                                                                                                                                               |
+| Plan                                      | Hobby (free) - 1 concurrent build, daily cron limit, function timeout 300 s                                                                                                                                                                            |
+| Production domain                         | `mitigo-seven.vercel.app` (default alias); keep the project name so links in docs stay valid                                                                                                                                                           |
+| Build command                             | `NITRO_PRESET=vercel npm run build` (set in the project settings)                                                                                                                                                                                      |
+| Install command                           | `npm ci`                                                                                                                                                                                                                                               |
+| Output                                    | `.vercel/output`                                                                                                                                                                                                                                       |
+| Node                                      | 26.x on the platform, `engines >= 20`, `.nvmrc` 22 for local dev                                                                                                                                                                                       |
+| Region                                    | `iad1`                                                                                                                                                                                                                                                 |
+| Source                                    | every push to `main`; PRs get preview deployments                                                                                                                                                                                                      |
+| Framework                                 | none (TanStack Start, Nitro server entry `src/server.ts`)                                                                                                                                                                                              |
+| Edge WAF in the repo                      | `vercel.json` - one `routes` rule that **denies** `/api/auth/signup-check` when `user-agent` matches bots/crawlers/curl/python/axios (`mitigate.action: deny`; `vercel.json` supports only deny and challenge, so the count limit is a dashboard rule) |
+| Dashboard rate limit (optional, one rule) | Firewall -> Custom rules: path equals `/api/auth/signup-check`, Rate limit 4 per 24 h keyed by IP, action Default 429 or Deny; keep equal to `MITIGO_SIGNUPS_PER_IP_PER_DAY`. Hobby allows one rate-limit rule                                         |
 
 Runtime environment variables (names only; values in the Vercel dashboard):
 
-| Group | Variables |
-| --- | --- |
-| Supabase (public) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` |
-| Supabase (server, secret) | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY` |
-| Encryption | `MITIGO_ENCRYPTION_KEY` (64 hex chars; required at boot; back it up offline) |
-| Attachment driver | `MITIGO_STORAGE_DRIVER=b2` (primary), plus the four `TIGRIS_*` names below, plus the four `IDRIVE_E2_*` names when e2 is added |
-| Backblaze B2 | `B2_KEY_ID`, `B2_APP_KEY` (secret), `B2_BUCKET`, `B2_ENDPOINT`, `B2_REGION` |
-| Tigris | `TIGRIS_ACCESS_KEY_ID`, `TIGRIS_SECRET_ACCESS_KEY` (secret), `TIGRIS_BUCKET`, `TIGRIS_ENDPOINT` |
-| IDrive e2 (wired in code, not in Vercel yet) | `IDRIVE_E2_ACCESS_KEY_ID`, `IDRIVE_E2_SECRET_ACCESS_KEY` (secret), `IDRIVE_E2_BUCKET`, `IDRIVE_E2_ENDPOINT`, `IDRIVE_E2_REGION` (optional, default `us-east-1`) |
-| Storage ceilings (optional) | `MITIGO_STORAGE_PROJECT_MB` (50), `MITIGO_STORAGE_OWNER_MB` (100), `MITIGO_STORAGE_TOTAL_MB` (sum of driver allowances) |
-| Fair-use caps (optional) | `MITIGO_DAILY_REPORTS_PER_USER`, `MITIGO_SIGNUPS_PER_IP_PER_DAY`, `MITIGO_REPORT_CAP_ALLOWLIST`, `MITIGO_SIGNUP_ALLOWLIST` |
-| Mail (optional) | `MITIGO_SMTP_HOST`, `MITIGO_SMTP_PORT`, `MITIGO_SMTP_USER`, `MITIGO_SMTP_PASS`, `MITIGO_SMTP_SECURE`, or `MITIGO_RESEND_API_KEY`; `MITIGO_MAIL_FROM` |
-| Auth features (optional) | `MITIGO_AUTH_CODE_FLOW`, `MITIGO_PASSKEYS` |
+| Group                                           | Variables                                                                                                                                                                                      |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Supabase (public)                               | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`                                                                                                                                           |
+| Supabase (server, secret)                       | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`                                                                                                                        |
+| Encryption                                      | `MITIGO_ENCRYPTION_KEY` (64 hex chars; required at boot; back it up offline)                                                                                                                   |
+| Attachment driver                               | `MITIGO_STORAGE_DRIVER=b2` (primary), plus the four `TIGRIS_*` names below, plus the four `IDRIVE_E2_*` names when e2 is added                                                                 |
+| Backblaze B2                                    | `B2_KEY_ID`, `B2_APP_KEY` (secret), `B2_BUCKET`, `B2_ENDPOINT`, `B2_REGION`                                                                                                                    |
+| Tigris                                          | `TIGRIS_ACCESS_KEY_ID`, `TIGRIS_SECRET_ACCESS_KEY` (secret), `TIGRIS_BUCKET`, `TIGRIS_ENDPOINT`                                                                                                |
+| IDrive e2 (set in Vercel, Production + Preview) | `IDRIVE_E2_ACCESS_KEY_ID`, `IDRIVE_E2_SECRET_ACCESS_KEY` (secret), `IDRIVE_E2_BUCKET=mitigo-attachments`, `IDRIVE_E2_ENDPOINT=https://s3.us-west-4.idrivee2.com`, `IDRIVE_E2_REGION=us-west-4` |
+| Storage ceilings (optional)                     | `MITIGO_STORAGE_PROJECT_MB` (50), `MITIGO_STORAGE_OWNER_MB` (100), `MITIGO_STORAGE_TOTAL_MB` (sum of driver allowances)                                                                        |
+| Fair-use caps (optional)                        | `MITIGO_DAILY_REPORTS_PER_USER`, `MITIGO_SIGNUPS_PER_IP_PER_DAY`, `MITIGO_REPORT_CAP_ALLOWLIST`, `MITIGO_SIGNUP_ALLOWLIST`                                                                     |
+| Mail (optional)                                 | `MITIGO_SMTP_HOST`, `MITIGO_SMTP_PORT`, `MITIGO_SMTP_USER`, `MITIGO_SMTP_PASS`, `MITIGO_SMTP_SECURE`, or `MITIGO_RESEND_API_KEY`; `MITIGO_MAIL_FROM`                                           |
+| Auth features (optional)                        | `MITIGO_AUTH_CODE_FLOW`, `MITIGO_PASSKEYS`                                                                                                                                                     |
 
 The canonical list and their defaults are in `.env.example`; the app also
 reports missing settings on `GET /api/public/health` (`misconfigured`/`missing`,
@@ -122,16 +122,16 @@ names only, never values).
 
 ### 2.2 Database and auth: Supabase (one project, free tier)
 
-| Property | Value |
-| --- | --- |
-| Plan | Free - 500 MB database, project pauses after 7 days of inactivity, no PITR, no daily backups |
-| Postgres | 17 |
-| Schema | 27 `public` tables, every one with RLS enabled and `anon`/`authenticated` revoked; only `service_role` reads them |
-| Migrations | `drizzle/migrations/0000` through `0014`; `supabase/schema.sql` is their generated concatenation (`node scripts/build-schema-sql.mjs`) |
-| Auth | email OTP, Google, Microsoft (Azure); WebAuthn passkeys optional |
-| Storage | one legacy private bucket (`attachments`), read through short-lived signed URLs; new uploads go to B2/Tigris (and the stack spills into IDrive e2 once that is wired) |
+| Property           | Value                                                                                                                                                                                         |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Plan               | Free - 500 MB database, project pauses after 7 days of inactivity, no PITR, no daily backups                                                                                                  |
+| Postgres           | 17                                                                                                                                                                                            |
+| Schema             | 27 `public` tables, every one with RLS enabled and `anon`/`authenticated` revoked; only `service_role` reads them                                                                             |
+| Migrations         | `drizzle/migrations/0000` through `0014`; `supabase/schema.sql` is their generated concatenation (`node scripts/build-schema-sql.mjs`)                                                        |
+| Auth               | email OTP, Google, Microsoft (Azure); WebAuthn passkeys optional                                                                                                                              |
+| Storage            | one legacy private bucket (`attachments`), read through short-lived signed URLs; new uploads go to B2/Tigris (and the stack spills into IDrive e2 once that is wired)                         |
 | Connection strings | **Session pooler** (port 5432) for dumps and migrations; **transaction pooler** (6543) is for the app's REST calls only, never for `pg_dump`; the direct `db.` host is IPv6-only on free tier |
-| Realtime | used for the live-updates doorbell (Postgres changes + `realtime.messages`) |
+| Realtime           | used for the live-updates doorbell (Postgres changes + `realtime.messages`)                                                                                                                   |
 
 The project ref, database password and keys are in the password manager and the
 Supabase dashboard. Do not write them here.
@@ -144,11 +144,11 @@ is `["b2", "tigris"]`. IDrive e2 is wired in the code (`src/mitigo/idrive.server
 driver name `idrive`) but its keys are not in Vercel yet, so it is not part of
 the live stack until those four env vars are set.
 
-| Bucket | Provider | Allowance | Region | Role |
-| --- | --- | --- | --- | --- |
-| `mitigo-attachments` | Backblaze B2 | 9000 MB | `us-east-005` | Primary: every new upload goes here until its allowance is used |
-| `mitigo-attachments-tigris` | Tigris | 5120 MB | `auto` (global) | Overflow: receives uploads once B2 is full |
-| `mitigo-attachments` | IDrive e2 | 10000 MB | `us-west-4` | Ready but not wired: set the four `IDRIVE_E2_*` vars and it joins the stack behind Tigris |
+| Bucket                      | Provider     | Allowance | Region          | Role                                                                                                                         |
+| --------------------------- | ------------ | --------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `mitigo-attachments`        | Backblaze B2 | 9000 MB   | `us-east-005`   | Primary: every new upload goes here until its allowance is used                                                              |
+| `mitigo-attachments-tigris` | Tigris       | 5120 MB   | `auto` (global) | Overflow: receives uploads once B2 is full                                                                                   |
+| `mitigo-attachments`        | IDrive e2    | 10000 MB  | `us-west-4`     | Wired: vars set in Vercel; needs the bucket CORS rule (`docs/IDRIVE-CORS.md`) and a redeploy to join the stack behind Tigris |
 
 How uploads flow (see also the sequence in section 3):
 
@@ -193,16 +193,16 @@ master keys.
 
 ### 2.4 Database backup: GitHub Actions -> Filebase
 
-| Property | Value |
-| --- | --- |
-| Workflow | `.github/workflows/db-backup.yml` |
-| Schedule | 03:17 UTC daily, plus manual `workflow_dispatch` |
-| Dump | `pg_dump --format=custom --compress=9 --no-owner --no-privileges`, then `pg_restore --list` to verify |
-| Encryption | optional `openssl enc -aes-256-cbc -pbkdf2 -iter 200000` when `BACKUP_PASSPHRASE` is set; the plain file is deleted before upload |
-| Upload | `scripts/db-backup-put.mjs` (node:crypto SigV4, no npm install) |
-| Destination | Filebase, private bucket `mitigo-backup`, endpoint `https://s3.filebase.io`, region `auto`, path-style, prefix `mitigo-db` |
-| Retention | newest `DB_BACKUP_KEEP` (default 8) kept, older files pruned after each successful upload |
-| Free-tier fit | 5 GB storage / 1 bucket / one key pair per account; a dump of this database is single-digit MB |
+| Property      | Value                                                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Workflow      | `.github/workflows/db-backup.yml`                                                                                                 |
+| Schedule      | 03:17 UTC daily, plus manual `workflow_dispatch`                                                                                  |
+| Dump          | `pg_dump --format=custom --compress=9 --no-owner --no-privileges`, then `pg_restore --list` to verify                             |
+| Encryption    | optional `openssl enc -aes-256-cbc -pbkdf2 -iter 200000` when `BACKUP_PASSPHRASE` is set; the plain file is deleted before upload |
+| Upload        | `scripts/db-backup-put.mjs` (node:crypto SigV4, no npm install)                                                                   |
+| Destination   | Filebase, private bucket `mitigo-backup`, endpoint `https://s3.filebase.io`, region `auto`, path-style, prefix `mitigo-db`        |
+| Retention     | newest `DB_BACKUP_KEEP` (default 8) kept, older files pruned after each successful upload                                         |
+| Free-tier fit | 5 GB storage / 1 bucket / one key pair per account; a dump of this database is single-digit MB                                    |
 
 GitHub repository secrets: `SUPABASE_DB_URL` (Session pooler), `FILEBASE_KEY_ID`,
 `FILEBASE_SECRET_KEY`, `FILEBASE_BUCKET`, `BACKUP_PASSPHRASE`. Optional:
@@ -213,25 +213,25 @@ the `.enc` files cannot be decrypted. There is no way to recover it from GitHub.
 
 ### 2.5 Source and CI
 
-| Property | Value |
-| --- | --- |
-| Repository | `github.com/alham-rizvi/Mitigo` (public, proprietary licence since PR #88) |
-| CI | `.github/workflows/ci.yml` - lint, typecheck, route-catalog check, tests, production build on push to `main` and on PRs |
-| CodeQL | `.github/workflows/codeql.yml` - push, PR, weekly cron |
-| Dependabot | npm weekly, GitHub Actions weekly |
-| Branch protection | none on `main` (a known gap; see section 5) |
+| Property          | Value                                                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Repository        | `github.com/alham-rizvi/Mitigo` (public, proprietary licence since PR #88)                                              |
+| CI                | `.github/workflows/ci.yml` - lint, typecheck, route-catalog check, tests, production build on push to `main` and on PRs |
+| CodeQL            | `.github/workflows/codeql.yml` - push, PR, weekly cron                                                                  |
+| Dependabot        | npm weekly, GitHub Actions weekly                                                                                       |
+| Branch protection | none on `main` (a known gap; see section 5)                                                                             |
 
 ### 2.6 Third-party services the app calls at runtime
 
-| Service | Used for | Key needed? | Notes |
-| --- | --- | --- | --- |
-| OSV.dev | vulnerability lookups | no | public API, cached in-process |
-| NVD | CVE detail | optional `NVD_API_KEY` | raises rate limits |
-| CISA KEV | known-exploited catalogue | no | public |
-| EPSS | exploit prediction score | no | public |
-| SMTP / Resend | invites, digests, OTP mail | yes, optional | without it mail stays in-app only |
-| User-configured webhooks | outbound event delivery | per user | SSRF-guarded by `src/mitigo/netguard.js` |
-| User-configured backup destinations (HTTPS / S3 / WebDAV) | user backups | per user | same SSRF guard |
+| Service                                                   | Used for                   | Key needed?            | Notes                                    |
+| --------------------------------------------------------- | -------------------------- | ---------------------- | ---------------------------------------- |
+| OSV.dev                                                   | vulnerability lookups      | no                     | public API, cached in-process            |
+| NVD                                                       | CVE detail                 | optional `NVD_API_KEY` | raises rate limits                       |
+| CISA KEV                                                  | known-exploited catalogue  | no                     | public                                   |
+| EPSS                                                      | exploit prediction score   | no                     | public                                   |
+| SMTP / Resend                                             | invites, digests, OTP mail | yes, optional          | without it mail stays in-app only        |
+| User-configured webhooks                                  | outbound event delivery    | per user               | SSRF-guarded by `src/mitigo/netguard.js` |
+| User-configured backup destinations (HTTPS / S3 / WebDAV) | user backups               | per user               | same SSRF guard                          |
 
 ---
 
@@ -275,14 +275,14 @@ sequenceDiagram
 
 ## 4. Failure and data-loss matrix
 
-| If this is lost | Impact | Recovery |
-| --- | --- | --- |
-| Supabase project | Whole app data gone except attachments | Restore the newest Filebase dump into a new project (`docs/DATABASE-BACKUP.md` section 5), re-point env, keep the same `MITIGO_ENCRYPTION_KEY` |
-| A single attachment bucket (B2 or Tigris) | That bucket's files are gone | No cross-bucket copy exists. Restore from the provider's bucket backup if enabled; otherwise those files are lost but the metadata rows remain (downloads fail cleanly) |
-| `MITIGO_ENCRYPTION_KEY` | Encrypted asset notes, webhook secrets, backup destination secrets are unreadable | None. Keep the key offline (password manager + printed copy) |
-| Filebase passphrase | Backups are unreadable | None. Keep it offline, separate from the Filebase keys |
-| Vercel project | Site down, data safe | Re-import the repo, re-set the env vars, redeploy |
-| GitHub repo | Source lost, data safe | Local clone; no automatic mirror exists |
+| If this is lost                           | Impact                                                                            | Recovery                                                                                                                                                                |
+| ----------------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Supabase project                          | Whole app data gone except attachments                                            | Restore the newest Filebase dump into a new project (`docs/DATABASE-BACKUP.md` section 5), re-point env, keep the same `MITIGO_ENCRYPTION_KEY`                          |
+| A single attachment bucket (B2 or Tigris) | That bucket's files are gone                                                      | No cross-bucket copy exists. Restore from the provider's bucket backup if enabled; otherwise those files are lost but the metadata rows remain (downloads fail cleanly) |
+| `MITIGO_ENCRYPTION_KEY`                   | Encrypted asset notes, webhook secrets, backup destination secrets are unreadable | None. Keep the key offline (password manager + printed copy)                                                                                                            |
+| Filebase passphrase                       | Backups are unreadable                                                            | None. Keep it offline, separate from the Filebase keys                                                                                                                  |
+| Vercel project                            | Site down, data safe                                                              | Re-import the repo, re-set the env vars, redeploy                                                                                                                       |
+| GitHub repo                               | Source lost, data safe                                                            | Local clone; no automatic mirror exists                                                                                                                                 |
 
 ## 5. Known gaps (as of 2027-01-01)
 
