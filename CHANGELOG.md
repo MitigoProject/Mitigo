@@ -6,6 +6,31 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Changed
+
+- **Empty states and page chrome no longer read as generated placeholder UI.**
+  - The empty state was a centred "hero" panel: a bordered card holding a
+    rounded-square lime icon chip, a 20px heading, a paragraph and a primary
+    button that repeated the one already in the page header. It is now a flat,
+    left-aligned note - a small title, one line of explanation and, only when
+    there is a next step, a single button. The `.empty-card`, `.empty-hero` and
+    `.empty-ic` rules are gone; the 404 and error routes use the same block.
+  - Page titles no longer render a lime line icon beside the heading
+    (`.head-ic`), and the selected sidebar row no longer colours its icon lime.
+    The sidebar keeps the section icon; the title stands on its own.
+  - Icons and marks that looked like logo stamps were simplified: the Projects
+    and Assets nav icons are a plain folder and box (they were `FolderKanban`
+    and `Boxes`), asset tile badges and folder icons are a muted mark instead of
+    a lime glyph, first-letter avatars are a neutral chip with a hairline
+    instead of a solid purple disc, and project initials tiles lost their
+    purple-to-lime gradient for a quiet bordered chip.
+  - The mobile drawer's rows are flat list rows rather than a stack of
+    full-width pills, matching the desktop sidebar.
+  - `public/logo.png` is trimmed to its artwork (it was 78% transparent canvas),
+    so the header mark sits flush with the wordmark.
+  - The duplicated keys in the `ICONS` map in `icons.jsx` are gone, and the
+    empty-state and heading contracts are pinned by `src/test/empty-state.test.tsx`.
+
 ### Added
 
 - **Mobile and tablet support.** The app now works on phones and tablets as

@@ -671,14 +671,17 @@ body[data-theme="light"] pre {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--pur);
-  color: #fff;
+  background: var(--chip);
+  border: 1px solid var(--line);
+  color: var(--txt, inherit);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
+  letter-spacing: 0.01em;
   flex: 0 0 auto;
+  overflow: hidden;
 }
 .avatar.big2 {
   width: 64px;
@@ -764,9 +767,25 @@ body[data-theme="light"] pre {
 .err-input {
   border-color: var(--red) !important;
 }
-.empty-hero {
-  text-align: center;
-  padding: 40px 10px;
+/* Empty state: a flat, left-aligned note that reads as page content, not as a
+   boxed placeholder panel. */
+.empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 28px 0 8px;
+  max-width: 52ch;
+}
+.empty .empty-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--txt, inherit);
+}
+.empty .empty-note {
+  font-size: 13.5px;
+  line-height: 1.55;
+  margin-bottom: 8px;
 }
 .timeline {
   border-left: 2px solid var(--line);
@@ -1880,6 +1899,16 @@ header.top .left {
 }
 .nav-drawer-body .btnlink {
   justify-content: flex-start;
+  /* Flat rows in the drawer, the same way the desktop sidebar reads: a pill
+     with a full border per item turned the list into a stack of fat buttons. */
+  border-color: transparent;
+  border-radius: 8px;
+  background: none;
+}
+.nav-drawer-body .btnlink:hover,
+.nav-drawer-body .btnlink.on {
+  background: var(--chip);
+  border-color: var(--line);
 }
 .nav-drawer-body .sep {
   height: 1px;
@@ -4305,14 +4334,15 @@ body[data-theme="light"] .guest-box {
   flex: 0 0 auto;
   width: 46px;
   height: 46px;
-  border-radius: 13px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
-  background: linear-gradient(135deg, var(--lil), var(--lime));
-  color: #0b0b12;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
+  background: var(--chip);
+  border: 1px solid var(--line);
+  color: var(--txt, inherit);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
   background-size: cover;
   background-position: center;
 }
@@ -4383,7 +4413,7 @@ body[data-theme="light"] .guest-box {
   font-size: 12px;
 }
 .asset-folder-icon {
-  color: var(--lime);
+  color: var(--mut);
   font-size: 11px;
 }
 .asset-tiles {
@@ -4414,12 +4444,12 @@ body[data-theme="light"] .guest-box {
   flex: 0 0 auto;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: 8px;
   display: grid;
   place-items: center;
   background: var(--card);
   border: 1px solid var(--line);
-  color: var(--lime);
+  color: var(--mut);
   font-size: 13px;
   font-weight: 700;
 }
@@ -4666,7 +4696,7 @@ body[data-theme="light"] .guest-box {
   font-weight: 600;
 }
 .side-link.on .ic {
-  color: var(--lime);
+  color: inherit;
 }
 .side-label {
   flex: 1;
@@ -4833,10 +4863,10 @@ button .ic,
   place-items: center;
   width: 34px;
   height: 34px;
-  border-radius: 10px;
+  border-radius: 8px;
   border: 1px solid var(--line);
   background: var(--card);
-  color: var(--lime);
+  color: var(--mut);
 }
 .onb-info-row b {
   display: block;
@@ -4864,26 +4894,8 @@ button .ic,
   gap: 10px;
   flex-wrap: wrap;
 }
-.head h1 .head-ic {
-  color: var(--lime);
-  flex: 0 0 auto;
-}
 .head h1 .m {
   font-weight: 400;
-}
-
-/* Empty-state mark: a rounded icon chip above the title, the one place a
-   circle is welcome on an otherwise flat page. */
-.empty-ic {
-  display: inline-grid;
-  place-items: center;
-  width: 52px;
-  height: 52px;
-  margin-bottom: 12px;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: var(--chip);
-  color: var(--lime);
 }
 
 /* Sidebar filter field: same quiet chrome as the header search. */
@@ -5146,16 +5158,6 @@ main:not(.page-dashboard) .dsec > h2 {
     width: 100%;
     padding-left: 50px;
   }
-}
-
-/* The one bordered block a flat page is allowed: the empty state. It reads as
-   "nothing here yet, do this" rather than every block floating in a box. */
-main .card.empty-card {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 8px 20px;
-  margin-top: 8px;
 }
 
 /* Board columns are containers, not content blocks: keep their box on every

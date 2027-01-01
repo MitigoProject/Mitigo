@@ -1651,7 +1651,9 @@ export function Notifications() {
       <Head
         title="Notifications"
         muted={mine.length ? `${mine.filter((n) => !n.read).length} unread` : ""}
-        actions={<Btn onClick={() => ctx.markAllRead()}>Mark all read</Btn>}
+        actions={
+          mine.length ? <Btn onClick={() => ctx.markAllRead()}>Mark all read</Btn> : undefined
+        }
       />
       {mine.length === 0 ? (
         <Empty

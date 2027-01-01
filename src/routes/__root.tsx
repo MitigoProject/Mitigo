@@ -15,7 +15,7 @@ import { Shell } from "../mitigo/shell.jsx";
 
 function NotFoundComponent() {
   return (
-    <div className="empty-hero">
+    <div className="empty">
       <h1>Page not found</h1>
       <p className="m">This page does not exist or was removed.</p>
       <Link to="/">Go home</Link>
@@ -28,7 +28,7 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
   const router = useRouter();
 
   return (
-    <div className="empty-hero">
+    <div className="empty">
       <h1>This page didn't load</h1>
       <p className="m">Something went wrong. Try again or head back home.</p>
       <button
