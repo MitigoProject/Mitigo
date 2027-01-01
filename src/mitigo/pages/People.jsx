@@ -44,6 +44,7 @@ import { DownloadBar } from "../download.jsx";
 import { ConnectorsCard } from "../connectors.jsx";
 import { AppearanceCard } from "../AppearanceCard.jsx";
 import { StorageCard } from "../StorageCard.jsx";
+import { PROJECT_FILE_DEFAULTS } from "../storage-caps.js";
 
 export function Members({ param }) {
   const ctx = useApp();
@@ -924,15 +925,18 @@ export function Rules({ param }) {
             <F
               label="Max attachment size in MB (0 = default 25, hard cap 25)"
               type="number"
-              value={rules.maxFileSizeMb ?? 25}
+              value={rules.maxFileSizeMb ?? PROJECT_FILE_DEFAULTS.maxFileSizeMb}
               onChange={(v) =>
-                setRules((o) => ({ ...o, maxFileSizeMb: Math.min(25, Number(v) || 0) }))
+                setRules((o) => ({
+                  ...o,
+                  maxFileSizeMb: Math.min(PROJECT_FILE_DEFAULTS.maxFileSizeMb, Number(v) || 0),
+                }))
               }
             />
             <F
               label="Storage quota for this project in MB (0 = no quota. Server limits still apply and cannot be raised here)"
               type="number"
-              value={rules.storageQuotaMb ?? 0}
+              value={rules.storageQuotaMb ?? PROJECT_FILE_DEFAULTS.storageQuotaMb}
               onChange={(v) =>
                 setRules((o) => ({ ...o, storageQuotaMb: Math.max(0, Number(v) || 0) }))
               }
@@ -940,7 +944,7 @@ export function Rules({ param }) {
             <F
               label="Max attachments per finding (0 = 10)"
               type="number"
-              value={rules.maxFilesPerReport ?? 10}
+              value={rules.maxFilesPerReport ?? PROJECT_FILE_DEFAULTS.maxFilesPerReport}
               onChange={(v) => setRules((o) => ({ ...o, maxFilesPerReport: Number(v) || 0 }))}
             />
             <F

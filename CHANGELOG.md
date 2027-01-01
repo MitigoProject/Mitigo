@@ -8,6 +8,24 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- IDrive e2 as the third attachment bucket: `MITIGO_STORAGE_DRIVER=idrive`
+  (allowance 10000 MB) or simply configure `IDRIVE_E2_*` behind B2/Tigris and
+  the stack spills into it (B2 -> Tigris -> IDrive e2, 24120 MB combined).
+- `vercel.json` edge WAF rule: denies automated clients on
+  `POST /api/auth/signup-check` before the function runs. The per-IP count
+  (4 per 24 h) stays a one-rule dashboard setting; docs updated.
+- Server failures now log `api error id=<id> METHOD /path code message` and
+  answer with `{ error, requestId, retryable }` plus an `X-Request-Id` header,
+  so a report can be matched to the log line.
+
+### Changed
+
+- Project file-limit defaults (`maxFileSizeMb` 25, `maxFilesPerReport` 10,
+  `storageQuotaMb` 0) live once in `src/mitigo/storage-caps.js`
+  (`PROJECT_FILE_DEFAULTS`) and are imported by the API, guest mode, project
+  settings and the report editor instead of being repeated.
+- `checks.md` no longer pins a test count, and it gained a storage check list.
+
 - Trash and restore for reports and projects, with automatic version
   snapshots on delete and manual snapshots from the report page.
 - Approval quorum for closures, threaded comments, internal notes, comment

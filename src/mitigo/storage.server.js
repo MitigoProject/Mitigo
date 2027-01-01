@@ -4,7 +4,8 @@
 // object storage. Setting MITIGO_STORAGE_DRIVER=b2 moves NEW uploads to a
 // Backblaze B2 bucket (B2_KEY_ID, B2_APP_KEY, B2_BUCKET, B2_ENDPOINT,
 // B2_REGION), MITIGO_STORAGE_DRIVER=tigris moves them to Tigris (see
-// tigris.server.js), while every attachment already stored elsewhere stays
+// tigris.server.js) and MITIGO_STORAGE_DRIVER=idrive moves them to IDrive e2
+// (see idrive.server.js), while every attachment already stored elsewhere stays
 // readable where it is. Unset (or anything else) keeps the legacy Supabase
 // Storage path so an existing deployment does not break.
 //
@@ -25,6 +26,7 @@
 
 import { AwsClient } from "aws4fetch";
 
+import { idriveConfigured } from "./idrive.server.js";
 import { tigrisConfigured } from "./tigris.server.js";
 
 const BUCKET_SEGMENT = (s) => encodeURIComponent(String(s));
@@ -51,8 +53,9 @@ export function b2Config(env = process.env) {
 /**
  * Which storage driver new uploads use. "b2" activates Backblaze (all five
  * settings must be present), "tigris" activates Tigris (its four settings must
- * be present); anything else keeps the Supabase driver, so a half-finished
- * switch cannot break uploads.
+ * be present), "idrive" activates IDrive e2 (its four settings must be
+ * present); anything else keeps the Supabase driver, so a half-finished switch
+ * cannot break uploads.
  */
 export function storageDriver(env = process.env) {
   const want = String(env["MITIGO_STORAGE_DRIVER"] || "")
@@ -60,6 +63,7 @@ export function storageDriver(env = process.env) {
     .toLowerCase();
   if (want === "b2") return b2Config(env).complete ? "b2" : "supabase";
   if (want === "tigris") return tigrisConfigured(env) ? "tigris" : "supabase";
+  if (want === "idrive") return idriveConfigured(env) ? "idrive" : "supabase";
   return "supabase";
 }
 

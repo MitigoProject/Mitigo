@@ -14,7 +14,7 @@ import { toggleReaction } from "./reactions.js";
 import { normalizeWebhookFormat } from "./webhook-format.js";
 import { detectAnomalies } from "./detect.js";
 import { normalizePocLinks, STORAGE_FULL_HELP } from "./poc-links.js";
-import { storageCapsSummary } from "./storage-caps.js";
+import { PROJECT_FILE_DEFAULTS, storageCapsSummary } from "./storage-caps.js";
 
 let connectorsMod = null;
 let cvssMod = null;
@@ -97,9 +97,9 @@ export const defaultGuestRules = () => ({
   revalCooldownDays: 2,
   slaWarn: true,
   slaWarnDays: 2,
-  maxFileSizeMb: 25,
-  maxFilesPerReport: 10,
-  storageQuotaMb: 0,
+  maxFileSizeMb: PROJECT_FILE_DEFAULTS.maxFileSizeMb,
+  maxFilesPerReport: PROJECT_FILE_DEFAULTS.maxFilesPerReport,
+  storageQuotaMb: PROJECT_FILE_DEFAULTS.storageQuotaMb,
   allowApiKeys: true,
   allowWebhooks: true,
   retentionDays: 0,
@@ -611,7 +611,10 @@ export function guestStateForUi(blob, activeUserId) {
             {
               bytes,
               quotaMb: q,
-              maxFileSizeMb: Number(pr.maxFileSizeMb) > 0 ? Number(pr.maxFileSizeMb) : 25,
+              maxFileSizeMb:
+                Number(pr.maxFileSizeMb) > 0
+                  ? Number(pr.maxFileSizeMb)
+                  : PROJECT_FILE_DEFAULTS.maxFileSizeMb,
             },
           ];
         }),
@@ -1443,11 +1446,21 @@ export async function guestRequest(method, url, body = {}) {
       if (b.revalCooldownDays !== undefined)
         next.revalCooldownDays = num(b.revalCooldownDays, 0, 365, 0);
       if (b.slaWarnDays !== undefined) next.slaWarnDays = num(b.slaWarnDays, 0, 90, 2);
-      if (b.maxFileSizeMb !== undefined) next.maxFileSizeMb = num(b.maxFileSizeMb, 0, 25, 25);
+      if (b.maxFileSizeMb !== undefined)
+        next.maxFileSizeMb = num(
+          b.maxFileSizeMb,
+          0,
+          PROJECT_FILE_DEFAULTS.maxFileSizeMb,
+          PROJECT_FILE_DEFAULTS.maxFileSizeMb,
+        );
       if (b.storageQuotaMb !== undefined)
-        next.storageQuotaMb = Math.round(num(b.storageQuotaMb, 0, 10240, 0));
+        next.storageQuotaMb = Math.round(
+          num(b.storageQuotaMb, 0, 10240, PROJECT_FILE_DEFAULTS.storageQuotaMb),
+        );
       if (b.maxFilesPerReport !== undefined)
-        next.maxFilesPerReport = Math.round(num(b.maxFilesPerReport, 0, 50, 10));
+        next.maxFilesPerReport = Math.round(
+          num(b.maxFilesPerReport, 0, 50, PROJECT_FILE_DEFAULTS.maxFilesPerReport),
+        );
       if (b.retentionDays !== undefined)
         next.retentionDays = Math.round(num(b.retentionDays, 0, 3650, 0));
       if (b.staleFixedWarnDays !== undefined)
@@ -2085,8 +2098,14 @@ export async function guestRequest(method, url, body = {}) {
       if (method === "POST" && action === "files") {
         const r = needReport(ref, "comment");
         const rules = rulesOf(r.projectId);
-        const maxMb = Number(rules.maxFileSizeMb) > 0 ? Number(rules.maxFileSizeMb) : 25;
-        const maxFiles = Number(rules.maxFilesPerReport) > 0 ? Number(rules.maxFilesPerReport) : 10;
+        const maxMb =
+          Number(rules.maxFileSizeMb) > 0
+            ? Number(rules.maxFileSizeMb)
+            : PROJECT_FILE_DEFAULTS.maxFileSizeMb;
+        const maxFiles =
+          Number(rules.maxFilesPerReport) > 0
+            ? Number(rules.maxFilesPerReport)
+            : PROJECT_FILE_DEFAULTS.maxFilesPerReport;
         const clean = String(b.b64 || "").replace(/^data:[^,]*,/, "");
         const size = Math.floor((clean.length * 3) / 4);
         if (!size) fail("Empty file");

@@ -52,13 +52,14 @@ describe("database schema", () => {
   });
 });
 
-// Public hosting is gone on purpose: this repo runs locally. Guard against the
-// old deploy targets creeping back in through a copy-paste.
+// The old alternate deploy targets were removed; the one hosting file that
+// remains is vercel.json, and it holds a WAF rule only (no builds, routes to
+// functions, or env values). Guard against the rest creeping back in and
+// against vercel.json growing into a deploy config.
 describe("local-first repo (no public deploy scaffolding)", () => {
   it("the removed deploy targets stay removed", async () => {
     const { existsSync } = await import("node:fs");
     for (const file of [
-      "vercel.json",
       "render.yaml",
       "apphosting.yaml",
       "firebase.json",
@@ -69,6 +70,29 @@ describe("local-first repo (no public deploy scaffolding)", () => {
       "firebase-app",
     ]) {
       expect(existsSync(resolve(ROOT, file)), file).toBe(false);
+    }
+  });
+
+  it("vercel.json carries only the signup WAF rule, never a deploy config", async () => {
+    const cfg = JSON.parse(await readFile(resolve(ROOT, "vercel.json"), "utf8"));
+    // vercel.json supports only deny and challenge in a WAF route.
+    expect(Object.keys(cfg).sort()).toEqual(["$schema", "routes"]);
+    expect(Array.isArray(cfg.routes)).toBe(true);
+    expect(cfg.routes.length).toBeGreaterThanOrEqual(1);
+    for (const r of cfg.routes) {
+      expect(r.src).toBe("/api/auth/signup-check");
+      expect(["deny", "challenge"]).toContain(r.mitigate?.action);
+      // the bot match is on the user-agent header, and it must not be a
+      // catch-all: a bare { type: "header", key: "user-agent" } with no value
+      // would deny every browser on the signup door.
+      const has = Array.isArray(r.has) ? r.has : [];
+      expect(has.some((h: any) => h.type === "header" && h.key === "user-agent" && h.value)).toBe(
+        true,
+      );
+    }
+    // no deploy knobs in the file
+    for (const banned of ["builds", "functions", "env", "rewrites", "redirects", "headers"]) {
+      expect(cfg[banned], banned).toBeUndefined();
     }
   });
 

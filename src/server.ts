@@ -105,6 +105,31 @@ function tigrisOrigin(): string {
   }
 }
 
+// The IDrive e2 origin the browser uploads to when MITIGO_STORAGE_DRIVER=idrive
+// or when e2 is the overflow bucket. e2 buckets are path-addressed, so the
+// endpoint itself (https://<cluster>.idrivee2-NN.com) is the origin. Empty
+// unless every setting is present, so the policy is unchanged elsewhere.
+function idriveOrigin(): string {
+  const bucket = String(
+    (typeof process !== "undefined" && process.env["IDRIVE_E2_BUCKET"]) || "",
+  ).trim();
+  const keyId = String(
+    (typeof process !== "undefined" && process.env["IDRIVE_E2_ACCESS_KEY_ID"]) || "",
+  ).trim();
+  const secret = String(
+    (typeof process !== "undefined" && process.env["IDRIVE_E2_SECRET_ACCESS_KEY"]) || "",
+  ).trim();
+  const raw = String(
+    (typeof process !== "undefined" && process.env["IDRIVE_E2_ENDPOINT"]) || "",
+  ).trim();
+  if (!bucket || !keyId || !secret || !raw) return "";
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return "";
+  }
+}
+
 // Baseline response hardening: stop MIME sniffing, trim referrer leakage, deny
 // browser features the app never uses, and let OAuth popups keep their opener.
 //
@@ -133,7 +158,8 @@ function withSecurityHeaders(response: Response, pathname = ""): Response {
     const sbWs = sb ? sb.replace(/^https:/, "wss:") : "";
     const b2 = b2Origin();
     const tigris = tigrisOrigin();
-    const connect = ["'self'", sb, sbWs, b2, tigris].filter(Boolean).join(" ");
+    const idrive = idriveOrigin();
+    const connect = ["'self'", sb, sbWs, b2, tigris, idrive].filter(Boolean).join(" ");
     const img = ["'self'", "data:", "blob:", sb].filter(Boolean).join(" ");
     const media = ["'self'", "blob:"].join(" ");
     headers.set(

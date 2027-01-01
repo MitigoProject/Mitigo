@@ -45,13 +45,26 @@ here as manual steps.
      report cap. Guest workspaces are capped at 3 per browser in the client.
      None of these numbers appear in the app UI: the refusals explain what ran
      out and what to do, and the numbers live in the docs only.
-     For the sign-up cap, add a Vercel Firewall rule on the project
-     (Dashboard -> Firewall -> Custom rules) that rate-limits `POST` requests to
-     `/api/auth/signup-check` by client IP, for example 4 per 24 hours, so a
-     flood is stopped at the edge before it reaches the function. Note that the
-     account itself is created by the browser against Supabase Auth, which
+     For the sign-up cap there are two layers:
+
+     - **In the repo (`vercel.json`)** - a WAF route rule that denies
+       `/api/auth/signup-check` to automated clients (a `user-agent` match on
+       bot, crawler, curl, wget, python, axios and similar). It ships with the
+       deployment, needs no dashboard click, and only touches that one path.
+       Vercel's `vercel.json` supports only the `deny` and `challenge` actions,
+       so the count limit cannot live there.
+     - **In the dashboard (one minute, optional)** - Firewall -> Custom rules:
+       path equals `/api/auth/signup-check`, then **Rate limit**, 4 requests per
+       24 hours counted by IP, action Default (429) or Deny. That is the same
+       number as `MITIGO_SIGNUPS_PER_IP_PER_DAY`; keep the two in step, or raise
+       both if a team signs up from one shared address.
+
+     The account itself is created by the browser against Supabase Auth, which
      Vercel cannot see: the app-level check in the signup form is the gate for
-     the count, and the edge rule is the backstop against hammering.
+     the count (the API answers 429 with a plain-language message when the cap
+     is reached, and the login form shows it), and the edge rules are the
+     backstop against hammering.
+
    - **Attachment storage** (Supabase holds the database and user data only;
      attachment bytes belong in object storage). Pick one driver:
      - **Tigris** (recommended, 5 GB free, no egress charge):
