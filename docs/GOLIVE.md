@@ -72,11 +72,18 @@ here as manual steps.
        `s3_put,s3_get,s3_head,s3_delete` from the app origin, then confirm one
        test upload works. Restart the dev server after any env change.
 
-       In the Backblaze web console: **Buckets** -> the bucket ->
-       **Bucket Settings** -> **CORS Rules** -> **Custom CORS Rules**, paste
-       the JSON below, and set **Apply CORS rules to** to **S3 Compatible API**
-       (or **Both**). Rules saved only for the B2 Native API do not cover the
-       S3 presigned PUT the browser makes. Changes take about a minute.
+       In the Backblaze web console the CORS setting is NOT inside the bucket's
+       "Update Bucket" dialog (that dialog only has name, private/public,
+       Bucket Info and default encryption). Close that dialog and use the
+       **CORS Rules** link on the bucket's row on the **Buckets** page
+       (<https://secure.backblaze.com/b2_buckets.htm>). In the CORS Rules
+       pop-up choose "Share everything in this bucket with exactly one origin"
+       and enter `https://mitigo-seven.vercel.app`, then under **Apply CORS
+       rules to** pick **S3 Compatible API** (or **Both**) - a rule saved only
+       for the B2 Native API does not cover the S3 presigned PUT the browser
+       makes. Click **Update CORS Rules**; changes take about a minute. The
+       console's canned rules cover one origin only, so for both production and
+       `localhost` use the custom JSON below through the `b2` CLI instead.
 
        ```json
        [
@@ -97,10 +104,8 @@ here as manual steps.
        b2 bucket update --cors-rules '[{"corsRuleName":"mitigo-browser-upload","allowedOrigins":["https://mitigo-seven.vercel.app","http://localhost:5173"],"allowedOperations":["s3_put","s3_get","s3_head","s3_delete"],"allowedHeaders":["*"],"exposeHeaders":["etag"],"maxAgeSeconds":3600}]' mitigo-attachments allPrivate
        ```
 
-       The web console's one-origin shortcut is enough for production alone
-       (pick "Share everything in this bucket with exactly one origin" and enter
-       `https://mitigo-seven.vercel.app`); the custom JSON is what adds
-       `localhost` for development.
+       The web console's one-origin shortcut is enough for production alone;
+       the custom JSON is what adds `localhost` for development as well.
 3. **Supabase Auth** (Dashboard → Authentication):
    - Site URL = `http://localhost:5173`; redirect URLs include
      `http://localhost:5173/auth/callback` and `http://localhost:5173/invite/*`.
