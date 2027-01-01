@@ -303,3 +303,116 @@ describe("a user's own free key", () => {
     expect(status.text).not.toContain("gsk-alice-private");
   });
 });
+
+describe("whole-report drafting", () => {
+  it("refuses an empty brief and an unconfigured deployment", async () => {
+    const empty = await call("POST", "/api/ai/report", { brief: "   " });
+    expect(empty.status).toBe(400);
+    const off = await call("POST", "/api/ai/report", { brief: "IDOR on /orders" });
+    expect(off.status).toBe(503);
+    expect(off.json.error).toMatch(/GROQ_API_KEY/);
+  });
+
+  it("returns a whole draft from the provider and writes no row", async () => {
+    process.env.GROQ_API_KEY = "gsk_x";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        okChat(
+          JSON.stringify({
+            title: "IDOR in order lookup",
+            type: "Broken access control",
+            endpoint: "/api/orders/:id",
+            cwe: "CWE-639",
+            severity: "High",
+            description: "Any signed-in user can read another tenant's order.",
+            steps: "1. Sign in as A\n2. Request B's order",
+            remediation: "Enforce ownership on the order lookup.",
+            secret: "nope",
+          }),
+        ),
+      ),
+    );
+    const r = await call("POST", "/api/ai/report", { brief: "IDOR on /api/orders/:id" });
+    expect(r.status).toBe(200);
+    expect(r.json.draft.title).toBe("IDOR in order lookup");
+    expect(r.json.draft.severity).toBe("High");
+    expect(r.json.draft.secret).toBeUndefined();
+    expect(r.json.provider).toBe("Groq");
+    expect((stub.db.reports || []).length).toBe(0);
+  });
+
+  it("a non-JSON reply yields an empty draft rather than a 500", async () => {
+    process.env.GROQ_API_KEY = "gsk_x";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => okChat("I cannot help with that.")),
+    );
+    const r = await call("POST", "/api/ai/report", { brief: "IDOR" });
+    expect(r.status).toBe(200);
+    expect(r.json.draft).toEqual({});
+    expect(r.json.filled).toEqual([]);
+  });
+
+  it("maps a provider failure the same way as the suggestion route", async () => {
+    process.env.GROQ_API_KEY = "gsk_x";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("rate limited", { status: 429 })),
+    );
+    const r = await call("POST", "/api/ai/report", { brief: "IDOR on SECRET-PATH" });
+    expect(r.status).toBe(429);
+    expect(r.text).not.toContain("SECRET-PATH");
+  });
+});
+
+describe("docs guidance route", () => {
+  it("answers from the guide with no AI configured at all", async () => {
+    const r = await call("POST", "/api/docs/ask", {
+      question: "how do I restore a deleted project",
+    });
+    expect(r.status).toBe(200);
+    expect(r.json.docsOnly).toBe(true);
+    expect(r.json.sources.length).toBeGreaterThan(0);
+    for (const s of r.json.sources) {
+      expect(s.slug).toMatch(/^[a-z0-9-]+$/);
+      expect(s.title.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("refuses an empty question and reports a no-match without calling a provider", async () => {
+    const empty = await call("POST", "/api/docs/ask", { question: "  " });
+    expect(empty.status).toBe(400);
+    process.env.GROQ_API_KEY = "gsk_x";
+    const fetchMock = vi.fn(async () => okChat('{"answer":"x"}'));
+    vi.stubGlobal("fetch", fetchMock);
+    const none = await call("POST", "/api/docs/ask", { question: "zzzzqqq" });
+    expect(none.status).toBe(200);
+    expect(none.json.noMatch).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("uses the provider when configured, and cites only the excerpts it sent", async () => {
+    process.env.GROQ_API_KEY = "gsk_x";
+    const fetchMock = vi.fn(async () =>
+      okChat(
+        JSON.stringify({
+          answer: "Open the Trash view on the Projects page.",
+          sources: ["made-up-slug", "trash-and-restore"],
+        }),
+      ),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const r = await call("POST", "/api/docs/ask", {
+      question: "how do I restore a deleted project",
+    });
+    expect(r.status).toBe(200);
+    expect(r.json.docsOnly).toBe(false);
+    expect(r.json.answer).toContain("Trash");
+    // The invented slug is dropped; every source is one of the excerpts sent.
+    for (const s of r.json.sources) expect(s.slug).toBe("trash-and-restore");
+    const [, init] = fetchMock.mock.calls[0] as any;
+    expect(init.headers.Authorization).toBe("Bearer gsk_x");
+    expect(init.body).toContain("[trash-and-restore]");
+  });
+});

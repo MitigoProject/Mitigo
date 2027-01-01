@@ -400,13 +400,19 @@ SARIF files with no \`runs\` are refused with a plain message rather than import
         body: `
 Mitigo can draft the **Remediation**, **Technical impact** and a **triage hint** (severity, CVSS, CWE) for a finding. It is optional and off until a key is present. Nothing runs automatically: every suggestion is shown beside the buttons and is only written into the form when you press **Apply**.
 
+## Two ways to use it
+
+**Draft the whole report.** In the report editor, write one sentence in the brief box and press **Draft the whole report**. The model returns every field (title, type, endpoint, CWE, OWASP, severity, impact, description, steps, remediation) as a draft you read before applying. Press **Apply draft to the form** to fill the editor; it never saves a report by itself, never sets a CVSS score, and never sets your report ref.
+
+**Ask the guide.** The Guide page has an **Ask** box. Your question is matched against the shipped documentation, the matching topics are sent to the model, and the answer cites the topics it used. With no AI key configured, the box still shows the matching guide topics with an excerpt, and the answer is marked as docs-only rather than written.
+
 ## Turning it on for free
 
 The deployment operator can set any one of these server keys: \`GROQ_API_KEY\`, \`CLOUDFLARE_AI_TOKEN\` with \`CLOUDFLARE_ACCOUNT_ID\`, \`GEMINI_API_KEY\` or \`OPENROUTER_API_KEY\`. Each has a free tier that needs no card. A signed-in account can instead paste its own free key in **Settings → AI assistant**; it is stored encrypted and takes priority over the server key.
 
 ## What reaches the provider
 
-Only the fields the reporter has already typed into that finding (title, type, endpoint, CWE, CVE, severity, CVSS, description, impact, steps, PoC). Nothing else from the project, no member list, no evidence files. The prompt is treated as data, not instructions, and the answer is parsed as strict JSON - a reply that is not JSON fills nothing.
+For a per-field suggestion: only the fields the reporter has already typed into that finding (title, type, endpoint, CWE, CVE, severity, CVSS, description, impact, steps, PoC). For a whole-report draft: only the brief you typed. For a guide question: only your question and the matching guide excerpts. No project list, no member list, no evidence files, no other findings. The prompt is treated as data, not instructions, and every answer is parsed as strict JSON - a reply that is not JSON fills nothing.
 
 ## Free-tier terms to know
 
@@ -414,7 +420,7 @@ Groq and Cloudflare state that free-tier prompts are not used to train their mod
 
 ## What it will not do
 
-It will not overwrite fields you have already filled unless you press Apply, will not rename the finding, and will not write to any table. A model reply is a starting draft for a human report.
+It will not overwrite fields you have already filled unless you press Apply, will not rename the finding, and will not write to any table. A guide answer cites only topics that were actually sent as excerpts - a model cannot invent a documentation reference. A model reply is a starting draft for a human report.
 `,
       },
     ],

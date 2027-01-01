@@ -290,3 +290,184 @@ export function AiAssist({ finding, onApply }) {
     </div>
   );
 }
+
+/**
+ * Whole-report drafting. One short brief in, a full set of form fields out,
+ * shown as a draft the reporter reviews. Applying is a single explicit button
+ * and merges the draft into the form; nothing is saved until the reporter
+ * presses Submit, and nothing here writes to a table.
+ */
+export function AiDraftCard({ onApply, template }) {
+  const [brief, setBrief] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+
+  const run = async () => {
+    setBusy(true);
+    setError("");
+    setResult(null);
+    try {
+      const out = await api.post("/api/ai/report", { brief, template });
+      setResult(out);
+    } catch (e) {
+      setError(e.message || "The AI request failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const draft = result?.draft || {};
+  const keys = Object.keys(draft);
+  const apply = () => {
+    if (!onApply || !keys.length) return;
+    onApply(draft);
+  };
+
+  return (
+    <div className="ai-assist">
+      <p className="m" style={{ fontSize: 12.5, marginBottom: 8 }}>
+        Describe the finding in a sentence and let a model draft every field. It fills the form only
+        when you press Apply, and you still edit anything it got wrong before submitting.
+      </p>
+      <label>
+        Finding brief
+        <textarea
+          rows={3}
+          value={brief}
+          onChange={(e) => setBrief(e.target.value)}
+          placeholder="An IDOR on GET /api/orders/:id - any signed-in user can read another tenant's order by changing the id"
+        />
+      </label>
+      <div className="row" style={{ marginTop: 8 }}>
+        <Btn kind="pri" disabled={busy || !brief.trim()} onClick={run}>
+          {busy ? "Drafting…" : "Draft the whole report"}
+        </Btn>
+      </div>
+      {error && (
+        <p style={{ fontSize: 13, color: "var(--red)", marginTop: 8 }} role="alert">
+          {error}
+        </p>
+      )}
+      {result && (
+        <div className="ai-result" style={{ marginTop: 10 }}>
+          <p className="m" style={{ fontSize: 12 }}>
+            {result.provider} · {result.model}
+            {result.trainsOnFree ? " · free tier may use prompts to improve its products" : ""}
+          </p>
+          {keys.length ? (
+            <>
+              {keys.map((k) => (
+                <div key={k} style={{ marginTop: 8 }}>
+                  <p style={{ fontSize: 12.5, fontWeight: 600 }}>{k}</p>
+                  <p className="m" style={{ fontSize: 13, whiteSpace: "pre-wrap" }}>
+                    {preview(draft[k], 600)}
+                  </p>
+                </div>
+              ))}
+              <div className="row" style={{ marginTop: 10 }}>
+                <Btn kind="pri" onClick={apply}>
+                  Apply draft to the form
+                </Btn>
+                <Btn onClick={() => setResult(null)}>Dismiss</Btn>
+              </div>
+            </>
+          ) : (
+            <p className="m" style={{ fontSize: 13, marginTop: 6 }}>
+              The model did not return a usable draft. Add a little more detail to the brief and try
+              again.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Docs Q&A. The guide ships with the app, so this answers "how do I..." from
+ * the same topics the Guide page shows, and cites the topics it used. With no
+ * AI key configured it still returns the matching guide topics.
+ */
+export function DocsAsk() {
+  const [question, setQuestion] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+
+  const ask = async () => {
+    setBusy(true);
+    setError("");
+    setResult(null);
+    try {
+      const out = await api.post("/api/docs/ask", { question });
+      setResult(out);
+    } catch (e) {
+      setError(e.message || "Could not answer that");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="guide-ask">
+      <div className="row">
+        <input
+          aria-label="Ask the guide"
+          placeholder="Ask the guide: how do I restore a deleted project?"
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && question.trim() && !busy) ask();
+          }}
+        />
+        <Btn kind="pri" disabled={busy || !question.trim()} onClick={ask}>
+          {busy ? "Looking…" : "Ask"}
+        </Btn>
+      </div>
+      {error && (
+        <p style={{ fontSize: 13, color: "var(--red)", marginTop: 8 }} role="alert">
+          {error}
+        </p>
+      )}
+      {result && (
+        <div className="guide-ask-result">
+          {result.answer && <p style={{ fontSize: 13.5, marginTop: 8 }}>{result.answer}</p>}
+          {!!(result.excerpts || []).length && (
+            <div style={{ marginTop: 8 }}>
+              {result.excerpts.map((x) => (
+                <p key={x.slug} className="m" style={{ fontSize: 13, marginTop: 6 }}>
+                  <b>{x.title}</b> - {x.text}
+                </p>
+              ))}
+            </div>
+          )}
+          {result.docsOnly && (
+            <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+              {result.noMatch
+                ? "No guide topic matched that wording. Try a word from the sidebar."
+                : "AI is not configured, so this is the matching guide topics rather than a written answer."}
+            </p>
+          )}
+          {!!(result.sources || []).length && (
+            <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
+              Read:{" "}
+              {result.sources.map((s, i) => (
+                <span key={s.slug}>
+                  {i ? ", " : ""}
+                  <a href={"/docs#" + s.slug}>{s.title}</a>
+                </span>
+              ))}
+            </p>
+          )}
+          {result.provider && (
+            <p className="m" style={{ fontSize: 11.5, marginTop: 6 }}>
+              {result.provider} · {result.model}
+              {result.trainsOnFree ? " · free tier may use prompts to improve its products" : ""}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

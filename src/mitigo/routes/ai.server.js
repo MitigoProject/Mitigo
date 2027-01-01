@@ -21,6 +21,14 @@ import {
   providerFromEnv,
   providerFromKey,
 } from "../ai.js";
+import {
+  buildGuidanceRequest,
+  buildReportRequest,
+  parseGuidance,
+  parseReportDraft,
+  docsSearch,
+  answerFromDocs,
+} from "../ai-whole.js";
 import { decryptText, encryptText } from "../crypto.server.js";
 import { ipIsBlocked, isIpLiteral, outboundUrlProblem } from "../netguard.js";
 
@@ -61,9 +69,11 @@ export function registerAiRoutes(ctx) {
     }
   };
 
-  const callProvider = async (provider, taskId, finding) => {
-    const body = buildChatRequest(taskId, finding, provider);
-    if (!body) fail(400, "Unknown AI task");
+  // One provider call, with the guards and the error mapping shared by every
+  // AI route. `body` is the already-built chat request; the return value is
+  // the assistant text (empty when the provider answered with a shape we do
+  // not recognise).
+  const providerText = async (provider, body) => {
     await assertProviderUrl(provider);
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 25000);
@@ -97,6 +107,12 @@ export function registerAiRoutes(ctx) {
     } finally {
       clearTimeout(timer);
     }
+  };
+
+  const callProvider = async (provider, taskId, finding) => {
+    const body = buildChatRequest(taskId, finding, provider);
+    if (!body) fail(400, "Unknown AI task");
+    return providerText(provider, body);
   };
 
   // The account's AI settings live in profiles.prefs.ai with the key encrypted.
@@ -249,6 +265,69 @@ export function registerAiRoutes(ctx) {
     async ({ user }) => {
       await saveAiPrefs(user.id, null);
       return { ok: true, ownKey: false };
+    },
+    { selfService: true },
+  );
+
+  // Draft a whole report from a one-line brief. Returns form fields for the
+  // editor to show as a draft; nothing is written to a table here.
+  on(
+    "POST",
+    "/api/ai/report",
+    async ({ user, body: b }) => {
+      const brief = String(b?.brief || "").trim();
+      if (!brief) fail(400, "Describe the finding in a sentence or two first");
+      if (brief.length > 1500) fail(400, "Keep the brief under 1500 characters");
+      const provider = await resolveProvider(user, b);
+      if (!provider)
+        fail(
+          503,
+          "AI is not configured on this deployment. Set GROQ_API_KEY (or another free provider key) on the server, or add your own free key in Settings -> AI.",
+        );
+      const body = buildReportRequest(brief, provider, {
+        template: String(b?.template || ""),
+      });
+      if (!body) fail(400, "Describe the finding in a sentence or two first");
+      const reply = await providerText(provider, body);
+      const out = parseReportDraft(reply);
+      return {
+        ok: true,
+        provider: provider.label,
+        model: provider.model,
+        trainsOnFree: !!provider.trainsOnFree,
+        ...out,
+      };
+    },
+    { selfService: true },
+  );
+
+  // Answer a "how do I..." question from the guide. With AI configured the
+  // model reads the matching excerpts and cites them; with no key, or no
+  // matching topic, the route answers from the guide directly.
+  on(
+    "POST",
+    "/api/docs/ask",
+    async ({ user, body: b }) => {
+      const question = String(b?.question || "").trim();
+      if (!question) fail(400, "Ask a question about Mitigo's docs");
+      if (question.length > 1000) fail(400, "Keep the question under 1000 characters");
+      const provider = await resolveProvider(user, b);
+      const topics = docsSearch(question);
+      if (!topics.length) return { ok: true, ...answerFromDocs(question), noMatch: true };
+      if (!provider) return { ok: true, ...answerFromDocs(question), configured: false };
+      const body = buildGuidanceRequest(question, topics, provider);
+      if (!body) return { ok: true, ...answerFromDocs(question) };
+      const reply = await providerText(provider, body);
+      const out = parseGuidance(reply, topics);
+      if (!out.answer) return { ok: true, ...answerFromDocs(question), provider: provider.label };
+      return {
+        ok: true,
+        ...out,
+        docsOnly: false,
+        provider: provider.label,
+        model: provider.model,
+        trainsOnFree: !!provider.trainsOnFree,
+      };
     },
     { selfService: true },
   );

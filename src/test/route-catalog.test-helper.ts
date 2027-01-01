@@ -17,6 +17,13 @@ export type ApiRoute = {
 // prettier-ignore
 export const API_ROUTES: ApiRoute[] = [
   {
+    "method": "POST",
+    "path": "/api/ai/report",
+    "key": "POST /api/ai/report",
+    "isPublic": false,
+    "params": []
+  },
+  {
     "method": "GET",
     "path": "/api/ai/status",
     "key": "GET /api/ai/status",
@@ -110,6 +117,13 @@ export const API_ROUTES: ApiRoute[] = [
     "method": "GET",
     "path": "/api/connectors/recent",
     "key": "GET /api/connectors/recent",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "POST",
+    "path": "/api/docs/ask",
+    "key": "POST /api/docs/ask",
     "isPublic": false,
     "params": []
   },
@@ -1084,5 +1098,7 @@ export const SELF_SERVICE_ROUTES: string[] = [
   "GET /api/ai/status",
   "POST /api/ai/suggest",
   "PATCH /api/me/ai-key",
-  "DELETE /api/me/ai-key"
+  "DELETE /api/me/ai-key",
+  "POST /api/ai/report",
+  "POST /api/docs/ask"
 ];
