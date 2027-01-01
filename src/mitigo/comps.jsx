@@ -34,15 +34,14 @@ export const SectionSelect = ({ sections = [], value, onChange, label = "Section
   </label>
 );
 
-// Page title row. The icon comes from the current route when the page does
-// not name one itself, so every section gets its line icon for free.
-export const Head = ({ title, muted, actions, icon, section }) => {
-  const ctx = useApp();
-  const page = ctx?.route?.page || "";
+// Page title row: the title, an optional muted count and the page actions. No
+// decorative glyph beside the title - a coloured line icon next to every
+// heading reads as a generated logo stamp, and the sidebar already carries the
+// icon for each section.
+export const Head = ({ title, muted, actions, section }) => {
   return (
     <div className="head">
       <h1>
-        <Icon name={icon || page} size={22} strokeWidth={1.9} className="head-ic" />
         {title}
         {muted ? <span className="m"> {muted}</span> : null}
       </h1>
@@ -192,27 +191,21 @@ export const List = ({ items }) => (
     ))}
   </div>
 );
-export const Empty = ({ title, note, cta, go, onCta, icon }) => {
-  const page = useApp()?.route?.page || "";
-  return (
-    <Card wide title={null} className="empty-card">
-      <div className="empty-hero">
-        <span className="empty-ic" aria-hidden="true">
-          <Icon name={icon || page || "sparkles"} size={26} strokeWidth={1.6} />
-        </span>
-        <h2 style={{ fontSize: 20, marginBottom: 8 }}>{title}</h2>
-        <p className="m" style={{ marginBottom: 16 }}>
-          {note}
-        </p>
-        {cta && (
-          <Btn kind="pri" go={go} onClick={onCta}>
-            {cta}
-          </Btn>
-        )}
-      </div>
-    </Card>
-  );
-};
+// Empty state: one quiet line of explanation and, when there is a next step, one
+// button. Deliberately flat - no boxed card, no centred glyph chip, no second
+// copy of the action that is already in the page header. A big bordered panel
+// with a glowing icon is the placeholder look a template ships, not a product.
+export const Empty = ({ title, note, cta, go, onCta }) => (
+  <div className="empty">
+    <p className="empty-title">{title}</p>
+    {note ? <p className="m empty-note">{note}</p> : null}
+    {cta ? (
+      <Btn kind="pri" go={go} onClick={onCta}>
+        {cta}
+      </Btn>
+    ) : null}
+  </div>
+);
 export const NoProject = ({
   title = "No project yet",
   note = "Create a project to use this page - you become its Project Manager.",

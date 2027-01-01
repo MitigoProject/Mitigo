@@ -144,8 +144,6 @@ export function Projects() {
               ? "Projects you delete land here and stay restorable until you restore them."
               : "Create your first project - you become its Project Manager. Or open an invite link you received."
           }
-          cta={trash ? undefined : "New project"}
-          onCta={trash ? undefined : () => setShowNew(true)}
         />
       ) : (
         <ul className="rowlist proj-list">
@@ -551,7 +549,7 @@ function AssetsView({ param }) {
       {assets.length === 0 ? (
         <Empty
           title="No assets yet"
-          note="Add a folder and an asset inside it - an API, a web app, a host - so findings have somewhere to live."
+          note="Use New folder to add the first one, then put an asset inside it - an API, a web app, a host - so findings have somewhere to live."
         />
       ) : (
         <div className="asset-grid">
