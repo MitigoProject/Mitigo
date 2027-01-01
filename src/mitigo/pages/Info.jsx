@@ -32,24 +32,26 @@ function LegalSection({ sec }) {
         ),
       )}
       {sec.table && (
-        <table>
-          <thead>
-            <tr>
-              {sec.table.head.map((h) => (
-                <th key={h}>{h}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {sec.table.rows.map((r, i) => (
-              <tr key={i}>
-                {r.map((c, j) => (
-                  <td key={j} dangerouslySetInnerHTML={{ __html: renderMarkdown(c) }} />
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                {sec.table.head.map((h) => (
+                  <th key={h}>{h}</th>
                 ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {sec.table.rows.map((r, i) => (
+                <tr key={i}>
+                  {r.map((c, j) => (
+                    <td key={j} dangerouslySetInnerHTML={{ __html: renderMarkdown(c) }} />
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
       {(sec.after || []).map((a, i) => (
         <p key={i} dangerouslySetInnerHTML={{ __html: renderMarkdown(a) }} />
@@ -219,48 +221,52 @@ function LegalPage({ doc, kind }) {
                 Preferences written by this application. No advertising, analytics or cross-site
                 cookies exist.
               </p>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Cookie</th>
-                    <th>Purpose</th>
-                    <th>Duration</th>
-                    <th>Category</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {COOKIE_INVENTORY.map((c) => (
-                    <tr key={c.name}>
-                      <td>
-                        <code>{c.name}</code>
-                      </td>
-                      <td>{c.purpose}</td>
-                      <td>{c.duration}</td>
-                      <td>{c.category}</td>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Cookie</th>
+                      <th>Purpose</th>
+                      <th>Duration</th>
+                      <th>Category</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Storage key</th>
-                    <th>Purpose</th>
-                    <th>Category</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {STORAGE_INVENTORY.map((s) => (
-                    <tr key={s.key}>
-                      <td>
-                        <code>{s.key}</code>
-                      </td>
-                      <td>{s.purpose}</td>
-                      <td>{s.category}</td>
+                  </thead>
+                  <tbody>
+                    {COOKIE_INVENTORY.map((c) => (
+                      <tr key={c.name}>
+                        <td>
+                          <code>{c.name}</code>
+                        </td>
+                        <td>{c.purpose}</td>
+                        <td>{c.duration}</td>
+                        <td>{c.category}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Storage key</th>
+                      <th>Purpose</th>
+                      <th>Category</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody>
+                    {STORAGE_INVENTORY.map((s) => (
+                      <tr key={s.key}>
+                        <td>
+                          <code>{s.key}</code>
+                        </td>
+                        <td>{s.purpose}</td>
+                        <td>{s.category}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </>
           )}
           <p className="m" style={{ fontSize: 12, marginTop: 14 }}>

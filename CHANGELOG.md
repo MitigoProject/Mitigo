@@ -8,6 +8,59 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **Mobile and tablet support.** The app now works on phones and tablets as
+  well as desktop:
+  - The **sidebar no longer renders on a phone.** A later `.side-nav {
+display: flex }` block in `styles.css` was overriding the `display: none`
+    base rule that the `@media (min-width: 960px)` gate was supposed to keep,
+    so the 232px sidebar and the hamburger drawer were both on screen at once -
+    the "two section tabs" bug. The rule no longer re-declares `display`, and
+    the drawer is the only navigation below 960px.
+  - The drawer and the sidebar now share one `NavGroups` component (they were
+    two hand-written copies of `NAV_GROUPS`), and the drawer got its own Find
+    box, matching the sidebar filter. Swipe left to dismiss the drawer; the
+    scrim, Escape and picking a section still close it.
+  - iPhone and iPad support: `viewport-fit=cover`, `theme-color`, the two
+    `apple-mobile-web-app-*` metas, `env(safe-area-inset-*)` padding on the
+    header, drawer and main column, `100dvh` for the shell and drawer, and a
+    bottom sheet style modal on a phone.
+  - A real phone header: two short rows (brand, Inbox and avatar on row 1; a
+    full-width search field on row 2) instead of four controls overlapping.
+  - Touch targets: buttons, selects, nav rows and the avatar chip are at least
+    40px on a coarse pointer via `@media (hover: none) and (pointer: coarse)`.
+  - Overflow: `html, body { overflow-x: clip }`, `.bars` lost its `min-width:
+280px`, KPI tiles wrap their label and note (a clickable KPI is a
+    `<button>` and `white-space: nowrap` was overflowing the tile), and tables
+    scroll inside a `.table-wrap` box or their flat section instead of widening
+    the page. Breakpoints at 640px (phone), 380px (small phone) and 959px
+    (tablet).
+- **Security audit fixes**, each covered by a test in
+  `src/test/security-hardening.test.ts` and a check in
+  `scripts/qa-security.mjs` (22 checks, all passing):
+  - **A trashed project is Owner-only.** `permsOf` now returns no permissions
+    for a deleted project to anyone but its creator, so a deleted project
+    cannot still be read or written through any member-scoped endpoint; the
+    `/api/state` blob, the public project list/detail/stats, share links and
+    invite previews/accepts all refuse a trashed project (they used to leak it).
+  - **Organisation assignment is authorised.** `POST /api/projects` and
+    `PATCH /api/projects/:pid` accepted any `orgId`, so an account could file a
+    project under another tenant's organisation and read its name back from
+    `GET /api/orgs`. `orgId` must now be an organisation the caller created or
+    one of their projects already belongs to; archiving a missing org answers
+    404 instead of `ok`.
+  - **No privilege escalation through custom roles.** A member with
+    `manage_members` (a Project Manager) could create a custom role carrying
+    permissions they do not hold themselves - `delete_report` is Owner-only -
+    and assign it to themselves. Creating, editing or assigning a role may now
+    only grant permissions the caller already has.
+  - **CSV formula injection** in the audit-log CSV export: a cell starting
+    with `= + - @` (tab/CR) is prefixed with an apostrophe, matching the other
+    CSV writers.
+- `src/test/mobile-support.test.ts` pinning the mobile rules: `.side-nav` is
+  `display: none` below 960px and never re-declares `display` in a later block,
+  viewport/safe-area support, touch targets, no sideways scroll, and the
+  drawer's Find box.
+
 - **Delete and restore a project.** `DELETE /api/projects/:pid` moves a project
   to the trash and `POST /api/projects/:pid/restore` brings it back - soft
   delete, so the row and every child table stay in Postgres. Only the project's

@@ -359,11 +359,18 @@ const permsOf = async (pid, userId) => {
   }
   // The project creator (projects.owner_id) is the Owner of record. A red team
   // can invite the owner with a lower seat, so keep the Owner-only delete
-  // right on the creator even when their seat says otherwise.
-  if (!perms.includes("delete_report")) {
-    const proj = await one(T("projects").select("owner_id").eq("id", pid)).catch(() => null);
-    if (proj?.owner_id === userId) perms = [...perms, "delete_report"];
-  }
+  // right on the creator even when their seat says otherwise. One lookup
+  // answers both that and whether the project sits in the trash.
+  const proj = await one(T("projects").select("owner_id, deleted_at").eq("id", pid)).catch(
+    () => null,
+  );
+  if (proj?.owner_id === userId && !perms.includes("delete_report"))
+    perms = [...perms, "delete_report"];
+  // A trashed project is Owner-only: everyone else loses every permission
+  // until it is restored, so a deleted project cannot still be read or written
+  // through an endpoint that only asks "is this person a member?". The creator
+  // keeps full rights, which is what lets them restore it.
+  if (proj?.deleted_at && proj.owner_id !== userId) return [];
   return perms;
 };
 const can = async (perm, pid, userId) => (await permsOf(pid, userId)).includes(perm);
@@ -437,6 +444,20 @@ function publicUser(u) {
     createdAt: u.created_at,
   };
 }
+
+/**
+ * True when the project has been moved to the trash. A trashed project keeps
+ * its rows in Postgres but must not be readable or writable through any
+ * public/share/invite surface - only by its Owner, who can still restore it.
+ * Centralised here so every endpoint that loads a project by id from a token
+ * or a path can refuse it the same way.
+ */
+const projectIsTrashed = async (pid) => {
+  const p = await one(T("projects").select("deleted_at").eq("id", pid)).catch(() => null);
+  // If the lookup fails, fail open on the read but never treat a missing row
+  // as trashed - the caller's own existence checks decide that.
+  return !!(p && p.deleted_at);
+};
 
 /** True when the signed-in user created the project (projects.owner_id) or holds the Owner role. */
 async function ownsProject(pid, userId) {
@@ -880,6 +901,32 @@ on("GET", "/api/projects/:pid/webhooks/:id/deliveries", async ({ user, params: {
   return { ok: true, deliveries: rows || [] };
 });
 
+/**
+ * True when the account may reference this organisation: it created the org,
+ * or one of its active project memberships belongs to a project already filed
+ * under the org. Without this check any account could POST a project with a
+ * victim's orgId and then read that organisation's name back from GET /api/orgs
+ * (project org_id is caller-supplied, so it is an org directory leak by
+ * assignment).
+ */
+const orgReachable = async (userId, orgId) => {
+  if (!orgId) return false;
+  const org = await one(T("organizations").select("id, created_by").eq("id", orgId)).catch(
+    () => null,
+  );
+  if (!org) return false;
+  if (org.created_by === userId) return true;
+  const mine = await q(
+    T("members").select("project_id").eq("user_id", userId).eq("status", "active"),
+  ).catch(() => []);
+  const pids = [...new Set((mine || []).map((m) => m.project_id))];
+  if (!pids.length) return false;
+  const hit = await one(
+    T("projects").select("id").eq("org_id", orgId).in("id", pids).limit(1),
+  ).catch(() => null);
+  return !!hit;
+};
+
 // Org listing used to return every organisation and every project name in the
 // database to any signed-in account - a cross-tenant directory leak. Scope it
 // to the orgs this account can reach: the ones it created, or the ones a
@@ -919,7 +966,8 @@ on("POST", "/api/orgs/:id/archive", async ({ user, params, body }) => {
   const org = await one(T("organizations").select("created_by").eq("id", params.id)).catch(
     () => null,
   );
-  if (org && org.created_by !== user.id) fail(403, "Only the organisation creator can archive it");
+  if (!org) fail(404, "Organisation not found");
+  if (org.created_by !== user.id) fail(403, "Only the organisation creator can archive it");
   await q(T("organizations").update({ archived }).eq("id", params.id)).catch(() => {});
   return { ok: true, archived };
 });
@@ -1282,6 +1330,8 @@ on(
     if (!row) fail(404, "Share link not found");
     if (row.expires_at && new Date(row.expires_at).getTime() < Date.now())
       fail(410, "This share link has expired");
+    // A share link to a trashed project stops working until it is restored.
+    if (await projectIsTrashed(row.project_id)) fail(404, "Share link not found");
     const project = await one(
       T("projects").select("id,name,description").eq("id", row.project_id),
     ).catch(() => null);
@@ -1618,6 +1668,9 @@ on("PATCH", "/api/me", async ({ user, body: b }) => {
 on("POST", "/api/projects", async ({ user, body }) => {
   const name = String(body.name || "").trim();
   if (!name) fail(400, "Project name is required");
+  const orgId = String(body.orgId || "").slice(0, 64) || null;
+  if (orgId && !(await orgReachable(user.id, orgId)))
+    fail(400, "That organisation is not available to your account");
   const id = uid("p");
   await q(
     T("projects").insert({
@@ -1625,7 +1678,7 @@ on("POST", "/api/projects", async ({ user, body }) => {
       name: name.slice(0, 80),
       description: String(body.description || "").slice(0, 400),
       owner_id: user.id,
-      org_id: String(body.orgId || "").slice(0, 64) || null,
+      org_id: orgId,
     }),
   );
   await q(
@@ -1655,7 +1708,12 @@ on("PATCH", "/api/projects/:pid", async ({ user, params: { pid }, body: b }) => 
     fields.name = name;
   }
   if (b.description !== undefined) fields.description = String(b.description).slice(0, 400);
-  if (b.orgId !== undefined) fields.org_id = String(b.orgId || "").slice(0, 64) || null;
+  if (b.orgId !== undefined) {
+    const wantOrg = String(b.orgId || "").slice(0, 64) || null;
+    if (wantOrg && !(await orgReachable(user.id, wantOrg)))
+      fail(400, "That organisation is not available to your account");
+    fields.org_id = wantOrg;
+  }
   if (b.prefix !== undefined) {
     const prefix = String(b.prefix)
       .trim()
@@ -1811,6 +1869,8 @@ on(
       fail(404, "This invite link is invalid, already used or revoked");
     if (new Date(inv.expires_at) < new Date())
       fail(410, "This invite link has expired - ask a project manager for a new one");
+    if (await projectIsTrashed(inv.project_id))
+      fail(404, "This invite link is invalid, already used or revoked");
     const proj = await one(T("projects").select("name,description").eq("id", inv.project_id)).catch(
       () => null,
     );
@@ -1911,7 +1971,7 @@ on("POST", "/api/invites/accept", async ({ user, profile, body }) => {
 
 on("GET", "/api/projects/:pid/join", async ({ user, profile, params: { pid } }) => {
   const proj = await one(T("projects").select("name,description").eq("id", pid)).catch(() => null);
-  if (!proj) fail(404, "Project not found");
+  if (!proj || (await projectIsTrashed(pid))) fail(404, "Project not found");
   const access = accessOf(await rulesFor(pid));
   const mine = await one(
     T("members").select("*").eq("project_id", pid).eq("user_id", user.id),
@@ -1946,7 +2006,7 @@ on("GET", "/api/projects/:pid/join", async ({ user, profile, params: { pid } }) 
 on("POST", "/api/projects/:pid/join", async ({ user, profile, params: { pid } }) => {
   const access = accessOf(await rulesFor(pid));
   const proj = await one(T("projects").select("name").eq("id", pid)).catch(() => null);
-  if (!proj) fail(404, "Project not found");
+  if (!proj || (await projectIsTrashed(pid))) fail(404, "Project not found");
   if (await memberOf(pid, user.id)) return { ok: true, status: "member", projectId: pid };
 
   // A suspended seat is a manager decision, not a gap in the join policy: the
@@ -2094,10 +2154,13 @@ on("PATCH", "/api/members/:id", async ({ user, params, body }) => {
     const role = String(body.role);
     if (role === "custom") {
       const name = String(body.customRole || "");
-      if (
-        !(await one(T("custom_roles").select("id").eq("project_id", m.project_id).eq("name", name)))
-      )
-        fail(400, "Unknown custom role");
+      const cr = await one(
+        T("custom_roles").select("id, perms").eq("project_id", m.project_id).eq("name", name),
+      );
+      if (!cr) fail(400, "Unknown custom role");
+      // A manager must not be able to place a seat on a custom role that holds
+      // permissions the manager does not have (e.g. a role with delete_report).
+      await refuseOverGrant(m.project_id, user.id, cr.perms || [], "assign a role with");
       fields.role = "custom";
       fields.custom_role = name;
     } else if (ROLE_PERMS[role]) {
@@ -2125,6 +2188,23 @@ on("DELETE", "/api/members/:id", async ({ user, params }) => {
   await audit(m.project_id, user.id, "Removed member", await userName(m.user_id));
   return { ok: true };
 });
+/**
+ * You cannot hand out a permission you do not hold yourself. A Project Manager
+ * has manage_members but deliberately not delete_report (that is Owner-only),
+ * yet could otherwise create a custom role containing every permission and
+ * assign it to themselves - a privilege escalation. Returns the offending
+ * permissions, or [] when the caller may grant the whole set.
+ */
+const unGrantablePerms = async (pid, userId, perms) => {
+  const mine = await permsOf(pid, userId);
+  return (perms || []).filter((p) => !mine.includes(p));
+};
+const refuseOverGrant = async (pid, userId, perms, what) => {
+  const bad = await unGrantablePerms(pid, userId, perms);
+  if (bad.length)
+    fail(403, "You cannot " + what + " a permission you do not have: " + bad.join(", "));
+};
+
 on("POST", "/api/projects/:pid/roles", async ({ user, params: { pid }, body }) => {
   await need("manage_members", pid, user.id, "Your role cannot manage roles");
   const name = String(body.name || "")
@@ -2133,6 +2213,7 @@ on("POST", "/api/projects/:pid/roles", async ({ user, params: { pid }, body }) =
   const perms = Array.isArray(body.perms) ? body.perms.filter((p) => PERMS.includes(p)) : [];
   if (!name) fail(400, "Role name required");
   if (!perms.includes("view")) fail(400, "Custom roles must include View");
+  await refuseOverGrant(pid, user.id, perms, "create a role with");
   await q(T("custom_roles").insert({ id: uid("cr"), project_id: pid, name, perms }));
   await audit(pid, user.id, "Created custom role " + name, "Roles");
   return { ok: true };
@@ -2150,6 +2231,7 @@ on("PATCH", "/api/projects/:pid/roles/:id", async ({ user, params: { pid, id }, 
   if (body.perms !== undefined) {
     const perms = Array.isArray(body.perms) ? body.perms.filter((p) => PERMS.includes(p)) : [];
     if (!perms.includes("view")) fail(400, "Custom roles must include View");
+    await refuseOverGrant(pid, user.id, perms, "create a role with");
     fields.perms = perms;
   }
   if (!Object.keys(fields).length) fail(400, "Nothing to update");
@@ -4621,6 +4703,7 @@ on(
     const visible = [];
     for (const p of projects) {
       if (memberPids.has(p.id)) continue;
+      if (p.deleted_at) continue;
       const access = accessOf(await rulesFor(p.id));
       if (!canViewNonMember(access, { signedIn })) continue;
       visible.push({ p, access });
@@ -4677,6 +4760,9 @@ on(
     const access = accessOf(await rulesFor(p.id));
     const isMember = user ? !!(await memberOf(p.id, user.id)) : false;
 
+    // A trashed project answers exactly like a missing one to anyone who is
+    // not its Owner, so deleting a project actually takes it out of sight.
+    if (p.deleted_at && !(isMember && p.owner_id === user?.id)) fail(404, "Project not found");
     if (!isMember && !canViewNonMember(access, { signedIn: !!user }))
       fail(404, "Project not found");
     const [reps, members, assets, owner] = await Promise.all([
@@ -4771,6 +4857,7 @@ on(
     const visibleIds = [];
     for (const p of projects) {
       if (memberPids.has(p.id)) continue;
+      if (await projectIsTrashed(p.id)) continue;
       const access = accessOf(await rulesFor(p.id));
       if (!canViewNonMember(access, { signedIn })) continue;
       visibleIds.push(p.id);
@@ -4969,7 +5056,22 @@ async function runRetention(reports, rules) {
 
 on("GET", "/api/state", async ({ user, profile }) => {
   const mine = await q(T("members").select("*").eq("user_id", user.id).eq("status", "active"));
-  const pids = [...new Set(mine.map((m) => m.project_id))];
+  // A trashed project is Owner-only. Every other member's seat still exists in
+  // the members table, but they must not receive its reports, assets, files or
+  // audit rows in the state blob - so drop those project ids before anything is
+  // scoped to them. The creator keeps the id because they still need the
+  // project row to restore it from the Projects -> Trash view.
+  const allPids = [...new Set(mine.map((m) => m.project_id))];
+  let pids = allPids;
+  if (allPids.length) {
+    const rows = await q(T("projects").select("id, owner_id, deleted_at").in("id", allPids)).catch(
+      () => [],
+    );
+    const hidden = new Set(
+      (rows || []).filter((p) => p.deleted_at && p.owner_id !== user.id).map((p) => p.id),
+    );
+    if (hidden.size) pids = allPids.filter((id) => !hidden.has(id));
+  }
   const scoped = (table, columns, order = "created_at", asc = true) =>
     pids.length
       ? all(() =>

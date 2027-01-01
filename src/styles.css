@@ -515,7 +515,9 @@ td .p,
   display: flex;
   gap: 14px;
   flex: 1;
-  min-width: 280px;
+  /* Was min-width: 280px, which made every chart row at least 280px wide and
+     pushed a phone page sideways. It may shrink now, down to zero. */
+  min-width: 0;
   align-items: flex-end;
 }
 .bars > div {
@@ -880,6 +882,20 @@ header.top nav button.on,
   border-top: 3px solid var(--pur);
   border-radius: 18px;
   padding: 14px 18px;
+  /* A clickable KPI renders as a <button>, and the button base rule sets
+     white-space: nowrap. Without these the label and the note cannot wrap and
+     spill out of the tile on a narrow screen, over the neighbouring number. */
+  display: block;
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.kpi .m,
+.kpi .note {
+  margin: 0;
+  white-space: normal;
 }
 .kpi.good {
   border-top-color: var(--lime);
@@ -1809,6 +1825,12 @@ header.top .left {
   transform: translateX(-102%);
   transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1);
   will-change: transform;
+  /* Full dynamic-viewport height and notch-safe padding, so the drawer is not
+     cut off by the mobile browser chrome and clears an iPhone home indicator. */
+  height: 100dvh;
+  padding-top: env(safe-area-inset-top);
+  padding-left: env(safe-area-inset-left);
+  padding-bottom: env(safe-area-inset-bottom);
 }
 .nav-drawer.on {
   transform: translateX(0);
@@ -4508,11 +4530,17 @@ body[data-theme="light"] .guest-box {
   margin: 0;
   display: flex;
   flex-direction: column;
+  /* 100dvh tracks the visible viewport on a phone as the browser chrome slides
+     in and out; 100vh is the old fallback for older engines. */
   min-height: 100vh;
+  min-height: 100dvh;
 }
 #root.with-side > header.top {
   margin: 0;
-  padding: 12px 20px;
+  /* Safe-area on every side: on a desktop the insets are 0 and this is the old
+     12px 20px; on an iPhone the notch and home bar are cleared. */
+  padding: max(12px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   border-bottom: 1px solid var(--line);
   background: var(--bg);
   position: sticky;
@@ -4533,7 +4561,8 @@ body[data-theme="light"] .guest-box {
   flex-direction: column;
 }
 .shell-main > main {
-  padding: 24px 28px 48px;
+  padding: 24px max(28px, env(safe-area-inset-right)) calc(48px + env(safe-area-inset-bottom))
+    max(28px, env(safe-area-inset-left));
   max-width: 1280px;
   width: 100%;
   margin: 0 auto;
@@ -4550,6 +4579,7 @@ body[data-theme="light"] .guest-box {
   top: 61px;
   align-self: flex-start;
   max-height: calc(100vh - 61px);
+  max-height: calc(100dvh - 61px);
   overflow-y: auto;
 }
 @media (min-width: 960px) {
@@ -4649,10 +4679,12 @@ body[data-theme="light"] .guest-box {
 }
 @media (max-width: 959px) {
   .shell-main > main {
-    padding: 18px 16px 40px;
+    padding: 18px max(16px, env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom))
+      max(16px, env(safe-area-inset-left));
   }
   #root.with-side > header.top {
-    padding: 10px 14px;
+    padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+      max(10px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
   }
 }
 
@@ -4889,9 +4921,13 @@ button .ic,
   color: var(--mut);
 }
 
-/* Sidebar account row, pinned to the bottom like a dashboard sidebar. */
+/* Sidebar account row, pinned to the bottom like a dashboard sidebar.
+   NOTE: never re-declare `display` on .side-nav here - its display:none for
+   narrow screens (and the min-width: 960px override above) is the single
+   source of truth. Declaring display:flex again here brought the 232px
+   sidebar back on phones, where the drawer is the navigation, so both the
+   sidebar and the drawer were on screen at once. */
 .side-nav {
-  display: flex;
   flex-direction: column;
 }
 .side-groups {
@@ -5014,7 +5050,11 @@ main:not(.page-dashboard) .card {
   border-top: 1px solid var(--line);
   border-radius: 0;
   padding: 16px 0 4px;
-  overflow-x: visible;
+  /* Keep the horizontal scroll container: a wide findings table inside a flat
+     section must scroll inside the section on a phone, not drag the whole
+     page sideways. */
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 main:not(.page-dashboard) .card:hover {
   border-color: var(--line);
@@ -5131,4 +5171,294 @@ main:not(.page-dashboard) .card.kcol > h2 {
   padding: 0 0 8px;
   border-bottom: 1px solid var(--line);
   font-size: 14px;
+}
+
+/* ---- Mobile, tablet and iPhone support ------------------------------------ */
+/* The app is used on phones as much as on desktop. Three rules hold it
+   together: respect the notch / home-bar with env(safe-area-inset-*), keep
+   every tap target at least 40px, and never let a wide table or a long label
+   push the page sideways. */
+
+/* Nothing should create a horizontal page scroll on a narrow screen.
+   `clip` and not `hidden`: hidden makes the element a scroll container, which
+   would break the sidebar's `position: sticky`; clip crops without becoming one. */
+html,
+body {
+  max-width: 100%;
+  overflow-x: clip;
+}
+body {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  overscroll-behavior-y: none;
+}
+main {
+  min-width: 0;
+}
+img,
+svg,
+video {
+  max-width: 100%;
+}
+
+/* Safe areas: the drawer's account row clears the home indicator on an iPhone.
+   (The header and main column carry their own safe-area padding in the rules
+   above, so their desktop padding is not overridden by a later block.) */
+.toast {
+  bottom: calc(18px + env(safe-area-inset-bottom));
+}
+
+/* Touch targets: a finger needs ~40px. Buttons, selects and the drawer rows
+   all meet that on a touch screen without changing the desktop look. */
+@media (hover: none) and (pointer: coarse) {
+  button,
+  select,
+  .btnlink,
+  .side-link,
+  .nav-drawer-body button,
+  .nav-drawer-body .btnlink,
+  input[type="button"],
+  input[type="submit"] {
+    min-height: 40px;
+  }
+  button,
+  .btnlink {
+    padding-top: 9px;
+    padding-bottom: 9px;
+  }
+  .nav-drawer-close {
+    width: 40px;
+    height: 40px;
+  }
+  .side-link {
+    padding-top: 11px;
+    padding-bottom: 11px;
+  }
+  .appearance-swatch {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* Tablets and small laptops: the sidebar fits from 960px, the drawer takes
+   over below it. Between 600 and 960 keep one comfortable column of content. */
+@media (max-width: 959px) {
+  .shell-main > main {
+    max-width: none;
+  }
+  .grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  }
+  .dgrid > .span4,
+  .dgrid > .span6 {
+    grid-column: span 12;
+  }
+}
+
+/* Phones: the header is two short rows - brand + account on top, a compact
+   search below - instead of four controls jammed into one line. */
+@media (max-width: 640px) {
+  #root.with-side > header.top {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  /* .right is `display: contents` on a phone, so the Inbox button and the
+     account chip sit beside the brand on row 1 and the search field takes its
+     own full-width row 2 - no overlap at 320px. */
+  #root.with-side > header.top .right {
+    display: contents;
+  }
+  #root.with-side > header.top .left {
+    flex: 1 1 auto;
+    min-width: 0;
+    order: 1;
+  }
+  #root.with-side > header.top .left .logo {
+    display: inline-flex;
+    font-size: 16px;
+  }
+  #root.with-side > header.top .left .logo img {
+    height: 26px;
+  }
+  .head-search-wrap {
+    flex: 1 0 100%;
+    min-width: 0;
+    width: 100%;
+    order: 3;
+  }
+  .head-search-wrap .head-search {
+    width: 100%;
+    min-width: 0;
+    height: 38px;
+  }
+  #root.with-side > header.top .right > button {
+    padding: 8px 10px;
+    order: 2;
+    flex: 0 0 auto;
+  }
+  /* The account avatar button sits tight against the edge without stretching. */
+  #root.with-side > header.top [data-account] {
+    flex: 0 0 auto;
+    order: 2;
+  }
+  #root.with-side > header.top [data-account] > button {
+    padding: 4px;
+    min-width: 40px;
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #root.with-side > header.top .menu {
+    right: max(-4px, calc(env(safe-area-inset-right) * -1));
+    min-width: 180px;
+  }
+  main .head {
+    align-items: flex-start;
+    margin-bottom: 16px;
+  }
+  main .head h1 {
+    font-size: 22px;
+    line-height: 1.2;
+    word-break: break-word;
+  }
+  main .head .row {
+    width: 100%;
+    gap: 6px;
+    justify-content: flex-start;
+  }
+  /* The dashboard head has the whole toolbar in it (project picker, period
+     buttons, Export CSV, New report, Invite member). Left-aligned and allowed
+     to wrap onto short rows instead of being squashed against the right edge,
+     where the labels overlapped the KPI numbers in the phone screenshot. */
+  main .head .head-tools > select,
+  main .head .head-tools > button,
+  main .head .head-tools > .btnlink {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  main .head .head-tools > select {
+    max-width: 100%;
+  }
+  main .head .row > .sec-pick {
+    flex: 1 1 100%;
+    justify-content: space-between;
+  }
+  main .head .row > .sec-pick select {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .kpis {
+    gap: 8px;
+  }
+  .kpi {
+    padding: 10px 12px;
+    min-width: 0;
+  }
+  .kpi .big {
+    font-size: 22px;
+  }
+  .stat-row {
+    grid-template-columns: repeat(auto-fit, minmax(min(120px, 100%), 1fr));
+  }
+  .proj-row .proj-tile {
+    width: 32px;
+    height: 32px;
+    font-size: 11.5px;
+  }
+  .rowitem {
+    padding: 12px 2px;
+    gap: 10px;
+  }
+  .rowacts {
+    padding-left: 0;
+  }
+  .rowacts > button {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  /* A wide table scrolls inside its own section on a phone. */
+  .card,
+  .dsec {
+    -webkit-overflow-scrolling: touch;
+  }
+  table {
+    min-width: 0;
+  }
+  .modal {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .modal .box {
+    border-radius: 18px 18px 0 0;
+    max-height: 92dvh;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  }
+  .menu {
+    right: 0;
+  }
+  .sec-pick {
+    height: 38px;
+  }
+  /* Long labels in the KPI row and stat tiles wrap instead of clipping. */
+  .kpi .label,
+  .kpi .foot {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Very small phones (older iPhone SE, 320px wide): tighten once more. */
+@media (max-width: 380px) {
+  .shell-main > main {
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+  main .head h1 {
+    font-size: 20px;
+  }
+  .kpis {
+    grid-template-columns: 1fr;
+  }
+  .nav-drawer {
+    width: 88vw;
+  }
+  .sec-pick {
+    font-size: 12px;
+  }
+}
+
+/* Find box inside the sections drawer, matching the sidebar filter. */
+.nav-drawer-body .drawer-find {
+  margin: 0 0 6px;
+  height: 40px;
+  flex: 0 0 auto;
+}
+.nav-drawer-body .drawer-find input {
+  font-size: 16px;
+}
+.nav-drawer-body .drawer-find input::placeholder {
+  color: var(--mut);
+}
+
+/* A table scrolls horizontally inside its own box instead of widening the
+   page on a phone. */
+.table-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.table-wrap > table {
+  min-width: 0;
+}
+
+/* Markdown tables (the guide, Info pages) may be wider than a phone screen:
+   let them scroll inside the document rather than widening the page. */
+@media (max-width: 640px) {
+  .md table {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
 }

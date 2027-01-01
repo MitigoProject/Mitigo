@@ -154,32 +154,34 @@ export const StPill = ({ status }) => (
   <span className={`p st-${status.replace(/ /g, "")}`}>{status}</span>
 );
 export const Table = ({ cols, rows, onRow }) => (
-  <table>
-    <thead>
-      <tr>
-        {cols.map((c) => (
-          <th key={c}>{c}</th>
-        ))}
-      </tr>
-    </thead>
-    <tbody>
-      {rows.map((r, i) => (
-        <tr
-          key={i}
-          data-go={onRow ? 1 : undefined}
-          tabIndex={onRow ? 0 : undefined}
-          onClick={onRow ? () => onRow(r) : undefined}
-          onKeyDown={(e) => {
-            if (onRow && e.key === "Enter") onRow(r);
-          }}
-        >
-          {r.map((cell, j) => (
-            <td key={j}>{cell}</td>
+  <div className="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          {cols.map((c) => (
+            <th key={c}>{c}</th>
           ))}
         </tr>
-      ))}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {rows.map((r, i) => (
+          <tr
+            key={i}
+            data-go={onRow ? 1 : undefined}
+            tabIndex={onRow ? 0 : undefined}
+            onClick={onRow ? () => onRow(r) : undefined}
+            onKeyDown={(e) => {
+              if (onRow && e.key === "Enter") onRow(r);
+            }}
+          >
+            {r.map((cell, j) => (
+              <td key={j}>{cell}</td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
 );
 export const List = ({ items }) => (
   <div>

@@ -347,9 +347,16 @@ export function guestStateForUi(blob, activeUserId) {
       blob.members.filter((m) => m.status === "active" && m.userId !== me).map((m) => m.userId),
     ),
   ];
+  // A trashed project is Owner-only: drop its id for every member except the
+  // creator, so its reports, assets and audit rows stay out of that account's
+  // state blob (the Projects page shows nothing for them either).
   const pids = blob.members
     .filter((m) => m.userId === me && m.status === "active")
-    .map((m) => m.projectId);
+    .map((m) => m.projectId)
+    .filter((pid) => {
+      const p = blob.projects.find((x) => x.id === pid);
+      return !(p && p.deletedAt && p.ownerId !== me);
+    });
   const inScope = (rows) => rows.filter((r) => pids.includes(r.projectId));
   // Mirrors the server's managePids: only a manager/integration role sees the
   // invite list (tokens), API key metadata, webhooks and join requests. A read-
@@ -881,6 +888,10 @@ export async function guestRequest(method, url, body = {}) {
       }
       if (new Date(found.inv.expiresAt) < new Date())
         throw new Error("This invite link has expired - ask a project manager for a new one");
+      // A trashed project's invite link must behave like an invalid one, so a
+      // deleted project cannot be previewed or joined through an old link.
+      if (found.project?.deletedAt)
+        throw new Error("This invite link is invalid, already used or revoked");
       return {
         ok: true,
         kind: found.inv.email ? "invite" : "link",
@@ -953,7 +964,37 @@ export async function guestRequest(method, url, body = {}) {
     // a lower seat (the red-team case: the owner is invited as a Pentester).
     if (!perms.includes("delete_report") && ownsProject(pid, userId))
       return [...perms, "delete_report"];
+    // A trashed project is Owner-only, matching the server: everyone else
+    // loses every permission until it is restored, so a deleted project
+    // cannot still be read or written through a "is this person a member"
+    // check. The creator keeps full rights, which lets them restore it.
+    const proj = blob.projects.find((x) => x.id === pid);
+    if (proj?.deletedAt && proj.ownerId !== userId) return [];
     return perms;
+  };
+  // Same rule as the server: a project may only be filed under an
+  // organisation this account can reach (it created the org, or a project it
+  // is an active member of already belongs to it). Otherwise a guest could set
+  // an arbitrary orgId and then see that organisation's name in the sidebar.
+  const orgReachable = (userId, orgId) => {
+    if (!orgId) return false;
+    const org = (blob.orgs || []).find((o) => o.id === orgId);
+    if (!org) return false;
+    if (org.createdBy === userId) return true;
+    const myPids = new Set(
+      blob.members
+        .filter((m) => m.userId === userId && m.status === "active")
+        .map((m) => m.projectId),
+    );
+    return blob.projects.some((pr) => myPids.has(pr.id) && pr.orgId === orgId);
+  };
+  // You cannot hand out a permission you do not hold yourself (a Project
+  // Manager has manage_members but not delete_report, so they must not be able
+  // to mint a custom role with delete_report and assign it to themselves).
+  const refuseOverGrant = (pid, perms, what) => {
+    const mine = permsOf(pid);
+    const bad = (perms || []).filter((p) => !mine.includes(p));
+    if (bad.length) fail("You cannot " + what + " a permission you do not have: " + bad.join(", "));
   };
   const need = (perm, pid, msg) => {
     if (!permsOf(pid).includes(perm)) fail(msg);
@@ -1074,6 +1115,9 @@ export async function guestRequest(method, url, body = {}) {
   if (method === "POST" && path === "/api/projects") {
     const name = String(b.name || "").trim();
     if (!name) fail("Project name is required");
+    const wantOrg = String(b.orgId || "").slice(0, 64);
+    if (wantOrg && !orgReachable(me, wantOrg))
+      fail("That organisation is not available to your account");
     guestQuota("projects");
     const id = uid("p");
     blob.projects.push({
@@ -1082,7 +1126,7 @@ export async function guestRequest(method, url, body = {}) {
       description: String(b.description || "").slice(0, 400),
       prefix: "MTG",
       ownerId: me,
-      orgId: String(b.orgId || "").slice(0, 64),
+      orgId: wantOrg,
       createdAt: nowISO(),
     });
     blob.members.push({
@@ -1115,7 +1159,12 @@ export async function guestRequest(method, url, body = {}) {
         proj.name = n;
       }
       if (b.description !== undefined) proj.description = String(b.description).slice(0, 400);
-      if (b.orgId !== undefined) proj.orgId = String(b.orgId || "").slice(0, 64);
+      if (b.orgId !== undefined) {
+        const wantOrg = String(b.orgId || "").slice(0, 64);
+        if (wantOrg && !orgReachable(me, wantOrg))
+          fail("That organisation is not available to your account");
+        proj.orgId = wantOrg;
+      }
       if (b.prefix !== undefined) {
         const prefix = String(b.prefix)
           .trim()
@@ -1219,6 +1268,7 @@ export async function guestRequest(method, url, body = {}) {
       const perms = (Array.isArray(b.perms) ? b.perms : []).filter((p) => PERMS.includes(p));
       if (!name) fail("Role name is required");
       if (!perms.includes("view")) fail("Custom roles must include View");
+      refuseOverGrant(pRoles[0], perms, "create a role with");
       blob.roles[pRoles[0]] = blob.roles[pRoles[0]] || [];
       if (blob.roles[pRoles[0]].some((r) => r.name === name))
         fail("A role with that name already exists");
@@ -1238,6 +1288,7 @@ export async function guestRequest(method, url, body = {}) {
       if (Array.isArray(b.perms)) {
         const perms = b.perms.filter((p) => PERMS.includes(p));
         if (!perms.includes("view")) fail("Custom roles must include View");
+        refuseOverGrant(pRole1[0], perms, "create a role with");
         role.perms = perms;
       }
       if (role.name !== oldName)
@@ -1708,6 +1759,11 @@ export async function guestRequest(method, url, body = {}) {
     );
     if (!inv) fail("This invite is invalid or already used");
     if (new Date(inv.expiresAt) < new Date()) fail("This invite has expired");
+    // A trashed project cannot be joined: the invite preview refuses the link
+    // and accept must refuse it too, or the link would still grant a seat on a
+    // project its owner deleted.
+    if (blob.projects.find((x) => x.id === inv.projectId)?.deletedAt)
+      fail("This invite is invalid or already used");
     if (inv.email) {
       // Guest workspaces have no mailbox to verify, so an email invite is
       // redeemable by whoever holds the link in guest mode. A real account is
@@ -1912,6 +1968,15 @@ export async function guestRequest(method, url, body = {}) {
         if (role !== "custom" && !roleExists(m.projectId, role)) fail("Unknown role");
         if (role === "Owner" && caller?.role !== "Owner" && !ownsProject(m.projectId))
           fail("Only the project Owner can grant the Owner role - use Transfer ownership instead");
+        // Do not let a manager place a seat on a custom role that holds
+        // permissions the manager does not have (e.g. delete_report).
+        if (role === "custom") {
+          const cr = (blob.roles[m.projectId] || []).find(
+            (r) => r.name === String(b.customRole || ""),
+          );
+          if (!cr) fail("Unknown custom role");
+          refuseOverGrant(m.projectId, cr.perms || [], "assign a role with");
+        }
         if (isOwnerRecord(m) && role !== "Owner" && !otherOwner())
           fail("This is the last Owner - transfer ownership first");
         m.role = role;

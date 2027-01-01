@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Outlet, useRouter, useRouterState } from "@tanstack/react-router";
 import { useApp } from "./store.jsx";
 import { Toast, Btn, Avatar } from "./comps.jsx";
@@ -55,6 +55,82 @@ function NavItem({ item, active, unread, onPick }) {
   );
 }
 
+/* One renderer for the section list, shared by the sidebar and the mobile
+   drawer. They used to be two hand-written copies of NAV_GROUPS (one drew
+   NavItem rows, the other Btn rows with a different icon size), which is how
+   the two surfaces drifted apart. `variant` picks the row styling. */
+function NavGroups({ query, page, unread, onPick, variant = "side", onPickClose }) {
+  const ql = String(query || "")
+    .trim()
+    .toLowerCase();
+  const groups = NAV_GROUPS.map((g) => ({
+    ...g,
+    items: ql ? g.items.filter((it) => it.label.toLowerCase().includes(ql)) : g.items,
+  })).filter((g) => g.items.length > 0);
+  const reference = [{ page: "docs", label: "Guide", icon: "docs" }];
+  const renderItem = (item) =>
+    variant === "drawer" ? (
+      <Btn
+        key={item.page}
+        go={item.page}
+        kind={page === item.page ? "on" : ""}
+        onClick={onPickClose}
+      >
+        <Icon name={item.icon} size={16} />
+        {item.label}
+        {item.badge === "unread" && unread > 0 ? <span className="pillnum">{unread}</span> : ""}
+      </Btn>
+    ) : (
+      <NavItem
+        key={item.page}
+        item={item}
+        active={page === item.page}
+        unread={unread}
+        onPick={(pg) => {
+          onPick(pg);
+          onPickClose && onPickClose();
+        }}
+      />
+    );
+  return (
+    <>
+      {groups.map((group) =>
+        variant === "drawer" ? (
+          <React.Fragment key={group.label}>
+            <p className="menu-h">{group.label}</p>
+            {group.items.map(renderItem)}
+          </React.Fragment>
+        ) : (
+          <div key={group.label} className="side-group">
+            <p className="menu-h">{group.label}</p>
+            {group.items.map(renderItem)}
+          </div>
+        ),
+      )}
+      {ql && groups.length === 0 && variant === "side" && (
+        <p className="side-empty">No section matches “{query}”</p>
+      )}
+      {variant === "drawer" && (
+        <>
+          <div className="sep" />
+          <p className="menu-h">Reference</p>
+          {reference.map(renderItem)}
+          {["Terms", "Privacy", "Status"].map((label) => (
+            <a
+              key={label}
+              className="btnlink"
+              href={`/${String(label).toLowerCase()}`}
+              onClick={onPickClose}
+            >
+              {label}
+            </a>
+          ))}
+        </>
+      )}
+    </>
+  );
+}
+
 function NavToggle({ open, onToggle }) {
   return (
     <button
@@ -75,6 +151,7 @@ function NavToggle({ open, onToggle }) {
 }
 
 function SectionsDrawer({ open, onClose, children }) {
+  const startX = useRef(null);
   useEffect(() => {
     if (!open) return;
     const onKey = (e) => {
@@ -87,6 +164,23 @@ function SectionsDrawer({ open, onClose, children }) {
       document.body.classList.remove("nav-drawer-open");
     };
   }, [open, onClose]);
+  // Swipe left on the open drawer to dismiss it - the gesture an iPhone user
+  // reaches for on a sheet. A drag of more than 56px, mostly horizontal, close
+  // it; a vertical scroll inside the list is left alone.
+  const onTouchStart = (e) => {
+    const t = e.touches && e.touches[0];
+    startX.current = t ? { x: t.clientX, y: t.clientY } : null;
+  };
+  const onTouchEnd = (e) => {
+    const start = startX.current;
+    startX.current = null;
+    if (!start || !open) return;
+    const t = e.changedTouches && e.changedTouches[0];
+    if (!t) return;
+    const dx = t.clientX - start.x;
+    const dy = Math.abs(t.clientY - start.y);
+    if (dx < -56 && dy < 60) onClose();
+  };
   return (
     <>
       <div className={"nav-scrim" + (open ? " on" : "")} onClick={onClose} aria-hidden="true" />
@@ -97,6 +191,8 @@ function SectionsDrawer({ open, onClose, children }) {
         aria-modal="true"
         aria-label="All sections"
         aria-hidden={!open}
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
       >
         <div className="nav-drawer-head">
           <span className="nav-drawer-title">Sections</span>
@@ -123,11 +219,6 @@ function SideNav({ unread, page, nav }) {
   const ctx = useApp();
   const user = ctx.user || {};
   const [q, setQ] = useState("");
-  const ql = q.trim().toLowerCase();
-  const groups = NAV_GROUPS.map((g) => ({
-    ...g,
-    items: ql ? g.items.filter((it) => it.label.toLowerCase().includes(ql)) : g.items,
-  })).filter((g) => g.items.length > 0);
   return (
     <aside className="side-nav" aria-label="Sections">
       <button type="button" className="side-logo" onClick={() => nav("dashboard")}>
@@ -145,21 +236,7 @@ function SideNav({ unread, page, nav }) {
         />
       </label>
       <nav className="side-groups">
-        {groups.map((group) => (
-          <div key={group.label} className="side-group">
-            <p className="menu-h">{group.label}</p>
-            {group.items.map((item) => (
-              <NavItem
-                key={item.page}
-                item={item}
-                active={page === item.page}
-                unread={unread}
-                onPick={nav}
-              />
-            ))}
-          </div>
-        ))}
-        {ql && groups.length === 0 && <p className="side-empty">No section matches “{q}”</p>}
+        <NavGroups query={q} page={page} unread={unread} onPick={nav} />
         <div className="side-group">
           <p className="menu-h">Reference</p>
           <NavItem
@@ -260,9 +337,11 @@ function Header() {
   const { user, unread, nav, route } = ctx;
   const [open, setOpen] = useState(false);
   const [drawer, setDrawer] = useState(false);
+  const [navQuery, setNavQuery] = useState("");
   useEffect(() => {
     setOpen(false);
     setDrawer(false);
+    setNavQuery("");
   }, [route.page]);
   useEffect(() => {
     if (!open) return;
@@ -280,7 +359,6 @@ function Header() {
     };
   }, [open]);
   if (["login", "auth"].includes(route.page)) return null;
-  const on = (p) => (route.page === p ? "on" : "");
   const closeDrawer = () => setDrawer(false);
   if (!user) return <PublicHeader />;
   if (!ctx.data) return null;
@@ -338,37 +416,24 @@ function Header() {
         </div>
       </div>
       <SectionsDrawer open={drawer} onClose={closeDrawer}>
-        {NAV_GROUPS.map((group) => (
-          <React.Fragment key={group.label}>
-            <p className="menu-h">{group.label}</p>
-            {group.items.map((item) => (
-              <Btn key={item.page} go={item.page} kind={on(item.page)}>
-                <Icon name={item.icon} size={16} />
-                {item.label}
-                {item.badge === "unread" && unread > 0 ? (
-                  <span className="pillnum">{unread}</span>
-                ) : (
-                  ""
-                )}
-              </Btn>
-            ))}
-          </React.Fragment>
-        ))}
-        <div className="sep" />
-        <p className="menu-h">Reference</p>
-        <Btn go="docs" kind={on("docs")}>
-          <Icon name="docs" size={16} />
-          Guide
-        </Btn>
-        <a className="btnlink" href="/terms" onClick={closeDrawer}>
-          Terms
-        </a>
-        <a className="btnlink" href="/privacy" onClick={closeDrawer}>
-          Privacy
-        </a>
-        <a className="btnlink" href="/status" onClick={closeDrawer}>
-          Status
-        </a>
+        <label className="side-find drawer-find">
+          <Icon name="search" size={15} />
+          <input
+            type="search"
+            value={navQuery}
+            onChange={(e) => setNavQuery(e.target.value)}
+            placeholder="Find a section"
+            aria-label="Find a section"
+          />
+        </label>
+        <NavGroups
+          query={navQuery}
+          page={route.page}
+          unread={unread}
+          variant="drawer"
+          onPick={nav}
+          onPickClose={closeDrawer}
+        />
       </SectionsDrawer>
     </header>
   );
