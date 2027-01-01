@@ -18,8 +18,281 @@ export type ApiRoute = {
 export const API_ROUTES: ApiRoute[] = [
   {
     "method": "GET",
-    "path": "/api/me/profile",
-    "key": "GET /api/me/profile",
+    "path": "/api/announcements",
+    "key": "GET /api/announcements",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "POST",
+    "path": "/api/announcements",
+    "key": "POST /api/announcements",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/assets/:id",
+    "key": "DELETE /api/assets/:id",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/assets/:id",
+    "key": "PATCH /api/assets/:id",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/audit",
+    "key": "GET /api/audit",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/auth/providers",
+    "key": "GET /api/auth/providers",
+    "isPublic": true,
+    "params": []
+  },
+  {
+    "method": "POST",
+    "path": "/api/auth/signout-everywhere",
+    "key": "POST /api/auth/signout-everywhere",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "POST",
+    "path": "/api/auth/signup-check",
+    "key": "POST /api/auth/signup-check",
+    "isPublic": true,
+    "params": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/connectors/cve/:id",
+    "key": "GET /api/connectors/cve/:id",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/connectors/latest",
+    "key": "GET /api/connectors/latest",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/connectors/recent",
+    "key": "GET /api/connectors/recent",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/files/:id",
+    "key": "DELETE /api/files/:id",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/files/:id",
+    "key": "GET /api/files/:id",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/health",
+    "key": "GET /api/health",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "POST",
+    "path": "/api/importers/burp",
+    "key": "POST /api/importers/burp",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "POST",
+    "path": "/api/importers/dependabot",
+    "key": "POST /api/importers/dependabot",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "POST",
+    "path": "/api/importers/nuclei",
+    "key": "POST /api/importers/nuclei",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/invites/:id",
+    "key": "DELETE /api/invites/:id",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/invites/:id/approve",
+    "key": "POST /api/invites/:id/approve",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/invites/:id/decline",
+    "key": "POST /api/invites/:id/decline",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/invites/:id/reject",
+    "key": "POST /api/invites/:id/reject",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/invites/accept",
+    "key": "POST /api/invites/accept",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/keys/:id",
+    "key": "DELETE /api/keys/:id",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/limits",
+    "key": "GET /api/limits",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/me",
+    "key": "GET /api/me",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/me",
+    "key": "PATCH /api/me",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/me/activity",
+    "key": "GET /api/me/activity",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/me/connections",
+    "key": "GET /api/me/connections",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "POST",
+    "path": "/api/me/connections",
+    "key": "POST /api/me/connections",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/me/connections/:id",
+    "key": "DELETE /api/me/connections/:id",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/me/connections/:id",
+    "key": "PATCH /api/me/connections/:id",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/me/connections/:id/run",
+    "key": "POST /api/me/connections/:id/run",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/me/connections/:id/test",
+    "key": "POST /api/me/connections/:id/test",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/me/delete",
+    "key": "POST /api/me/delete",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "POST",
+    "path": "/api/me/digest/test",
+    "key": "POST /api/me/digest/test",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "POST",
+    "path": "/api/me/export",
+    "key": "POST /api/me/export",
     "isPublic": false,
     "params": []
   },
@@ -32,8 +305,8 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     "method": "GET",
-    "path": "/api/me/activity",
-    "key": "GET /api/me/activity",
+    "path": "/api/me/profile",
+    "key": "GET /api/me/profile",
     "isPublic": false,
     "params": []
   },
@@ -59,69 +332,18 @@ export const API_ROUTES: ApiRoute[] = [
     "params": []
   },
   {
-    "method": "POST",
-    "path": "/api/me/export",
-    "key": "POST /api/me/export",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "POST",
-    "path": "/api/me/delete",
-    "key": "POST /api/me/delete",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "GET",
-    "path": "/api/projects/:pid/watchers",
-    "key": "GET /api/projects/:pid/watchers",
-    "isPublic": false,
-    "params": [
-      "pid"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/projects/:pid/watchers",
-    "key": "POST /api/projects/:pid/watchers",
-    "isPublic": false,
-    "params": [
-      "pid"
-    ]
-  },
-  {
-    "method": "GET",
-    "path": "/api/projects/:pid/versions/:ref",
-    "key": "GET /api/projects/:pid/versions/:ref",
-    "isPublic": false,
-    "params": [
-      "pid",
-      "ref"
-    ]
-  },
-  {
-    "method": "GET",
-    "path": "/api/projects/:pid/share-links",
-    "key": "GET /api/projects/:pid/share-links",
-    "isPublic": false,
-    "params": [
-      "pid"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/projects/:pid/share-links",
-    "key": "POST /api/projects/:pid/share-links",
-    "isPublic": false,
-    "params": [
-      "pid"
-    ]
-  },
-  {
     "method": "DELETE",
-    "path": "/api/share-links/:id",
-    "key": "DELETE /api/share-links/:id",
+    "path": "/api/members/:id",
+    "key": "DELETE /api/members/:id",
+    "isPublic": false,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/members/:id",
+    "key": "PATCH /api/members/:id",
     "isPublic": false,
     "params": [
       "id"
@@ -129,31 +351,26 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     "method": "POST",
-    "path": "/api/projects/:pid/clone",
-    "key": "POST /api/projects/:pid/clone",
+    "path": "/api/notifications/:id/read",
+    "key": "POST /api/notifications/:id/read",
     "isPublic": false,
     "params": [
-      "pid"
+      "id"
     ]
   },
   {
     "method": "POST",
-    "path": "/api/projects/:pid/archive-toggle",
-    "key": "POST /api/projects/:pid/archive-toggle",
+    "path": "/api/notifications/read-all",
+    "key": "POST /api/notifications/read-all",
     "isPublic": false,
-    "params": [
-      "pid"
-    ]
+    "params": []
   },
   {
     "method": "GET",
-    "path": "/api/projects/:pid/webhooks/:id/deliveries",
-    "key": "GET /api/projects/:pid/webhooks/:id/deliveries",
-    "isPublic": false,
-    "params": [
-      "pid",
-      "id"
-    ]
+    "path": "/api/openapi.json",
+    "key": "GET /api/openapi.json",
+    "isPublic": true,
+    "params": []
   },
   {
     "method": "GET",
@@ -180,48 +397,6 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     "method": "GET",
-    "path": "/api/announcements",
-    "key": "GET /api/announcements",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "POST",
-    "path": "/api/announcements",
-    "key": "POST /api/announcements",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "GET",
-    "path": "/api/openapi.json",
-    "key": "GET /api/openapi.json",
-    "isPublic": true,
-    "params": []
-  },
-  {
-    "method": "GET",
-    "path": "/api/auth/providers",
-    "key": "GET /api/auth/providers",
-    "isPublic": true,
-    "params": []
-  },
-  {
-    "method": "POST",
-    "path": "/api/auth/signup-check",
-    "key": "POST /api/auth/signup-check",
-    "isPublic": true,
-    "params": []
-  },
-  {
-    "method": "GET",
-    "path": "/api/limits",
-    "key": "GET /api/limits",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "GET",
     "path": "/api/passkeys",
     "key": "GET /api/passkeys",
     "isPublic": false,
@@ -229,97 +404,37 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     "method": "POST",
-    "path": "/api/reports/:ref/comments/:cid/edit",
-    "key": "POST /api/reports/:ref/comments/:cid/edit",
-    "isPublic": false,
-    "params": [
-      "ref",
-      "cid"
-    ]
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/reports/:ref/comments/:cid",
-    "key": "DELETE /api/reports/:ref/comments/:cid",
-    "isPublic": false,
-    "params": [
-      "ref",
-      "cid"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/reports/:ref/actions",
-    "key": "POST /api/reports/:ref/actions",
-    "isPublic": false,
-    "params": [
-      "ref"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/reports/:ref/share",
-    "key": "POST /api/reports/:ref/share",
-    "isPublic": false,
-    "params": [
-      "ref"
-    ]
-  },
-  {
-    "method": "GET",
-    "path": "/api/public/share/:token",
-    "key": "GET /api/public/share/:token",
-    "isPublic": true,
-    "params": [
-      "token"
-    ]
-  },
-  {
-    "method": "GET",
-    "path": "/api/public/health-history",
-    "key": "GET /api/public/health-history",
-    "isPublic": true,
-    "params": []
-  },
-  {
-    "method": "GET",
-    "path": "/api/projects/:pid/reports/:ref/versions",
-    "key": "GET /api/projects/:pid/reports/:ref/versions",
-    "isPublic": false,
-    "params": [
-      "pid",
-      "ref"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/reports/:ref/versions",
-    "key": "POST /api/reports/:ref/versions",
-    "isPublic": false,
-    "params": [
-      "ref"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/importers/nuclei",
-    "key": "POST /api/importers/nuclei",
+    "path": "/api/projects",
+    "key": "POST /api/projects",
     "isPublic": false,
     "params": []
   },
   {
-    "method": "POST",
-    "path": "/api/importers/burp",
-    "key": "POST /api/importers/burp",
+    "method": "PATCH",
+    "path": "/api/projects/:pid",
+    "key": "PATCH /api/projects/:pid",
     "isPublic": false,
-    "params": []
+    "params": [
+      "pid"
+    ]
   },
   {
     "method": "POST",
-    "path": "/api/importers/dependabot",
-    "key": "POST /api/importers/dependabot",
+    "path": "/api/projects/:pid/archive-toggle",
+    "key": "POST /api/projects/:pid/archive-toggle",
     "isPublic": false,
-    "params": []
+    "params": [
+      "pid"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/projects/:pid/assets",
+    "key": "POST /api/projects/:pid/assets",
+    "isPublic": false,
+    "params": [
+      "pid"
+    ]
   },
   {
     "method": "POST",
@@ -332,12 +447,11 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     "method": "GET",
-    "path": "/api/projects/:pid/compliance/:framework",
-    "key": "GET /api/projects/:pid/compliance/:framework",
+    "path": "/api/projects/:pid/audit",
+    "key": "GET /api/projects/:pid/audit",
     "isPublic": false,
     "params": [
-      "pid",
-      "framework"
+      "pid"
     ]
   },
   {
@@ -360,6 +474,25 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     "method": "POST",
+    "path": "/api/projects/:pid/clone",
+    "key": "POST /api/projects/:pid/clone",
+    "isPublic": false,
+    "params": [
+      "pid"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/projects/:pid/compliance/:framework",
+    "key": "GET /api/projects/:pid/compliance/:framework",
+    "isPublic": false,
+    "params": [
+      "pid",
+      "framework"
+    ]
+  },
+  {
+    "method": "POST",
     "path": "/api/projects/:pid/digest/send",
     "key": "POST /api/projects/:pid/digest/send",
     "isPublic": false,
@@ -368,62 +501,9 @@ export const API_ROUTES: ApiRoute[] = [
     ]
   },
   {
-    "method": "POST",
-    "path": "/api/me/digest/test",
-    "key": "POST /api/me/digest/test",
-    "isPublic": false,
-    "params": []
-  },
-  {
     "method": "GET",
     "path": "/api/projects/:pid/evidence-zip",
     "key": "GET /api/projects/:pid/evidence-zip",
-    "isPublic": false,
-    "params": [
-      "pid"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/auth/signout-everywhere",
-    "key": "POST /api/auth/signout-everywhere",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "GET",
-    "path": "/api/me",
-    "key": "GET /api/me",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/me",
-    "key": "PATCH /api/me",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "POST",
-    "path": "/api/projects",
-    "key": "POST /api/projects",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/projects/:pid",
-    "key": "PATCH /api/projects/:pid",
-    "isPublic": false,
-    "params": [
-      "pid"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/projects/:pid/transfer",
-    "key": "POST /api/projects/:pid/transfer",
     "isPublic": false,
     "params": [
       "pid"
@@ -437,40 +517,6 @@ export const API_ROUTES: ApiRoute[] = [
     "params": [
       "pid"
     ]
-  },
-  {
-    "method": "GET",
-    "path": "/api/public/invite/:token",
-    "key": "GET /api/public/invite/:token",
-    "isPublic": true,
-    "params": [
-      "token"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/invites/:id/approve",
-    "key": "POST /api/invites/:id/approve",
-    "isPublic": false,
-    "params": [
-      "id"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/invites/:id/reject",
-    "key": "POST /api/invites/:id/reject",
-    "isPublic": false,
-    "params": [
-      "id"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/invites/accept",
-    "key": "POST /api/invites/accept",
-    "isPublic": false,
-    "params": []
   },
   {
     "method": "GET",
@@ -492,38 +538,30 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     "method": "POST",
-    "path": "/api/invites/:id/decline",
-    "key": "POST /api/invites/:id/decline",
+    "path": "/api/projects/:pid/keys",
+    "key": "POST /api/projects/:pid/keys",
     "isPublic": false,
     "params": [
-      "id"
+      "pid"
     ]
   },
   {
-    "method": "DELETE",
-    "path": "/api/invites/:id",
-    "key": "DELETE /api/invites/:id",
+    "method": "POST",
+    "path": "/api/projects/:pid/reports",
+    "key": "POST /api/projects/:pid/reports",
     "isPublic": false,
     "params": [
-      "id"
+      "pid"
     ]
   },
   {
-    "method": "PATCH",
-    "path": "/api/members/:id",
-    "key": "PATCH /api/members/:id",
+    "method": "GET",
+    "path": "/api/projects/:pid/reports/:ref/versions",
+    "key": "GET /api/projects/:pid/reports/:ref/versions",
     "isPublic": false,
     "params": [
-      "id"
-    ]
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/members/:id",
-    "key": "DELETE /api/members/:id",
-    "isPublic": false,
-    "params": [
-      "id"
+      "pid",
+      "ref"
     ]
   },
   {
@@ -533,16 +571,6 @@ export const API_ROUTES: ApiRoute[] = [
     "isPublic": false,
     "params": [
       "pid"
-    ]
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/projects/:pid/roles/:id",
-    "key": "PATCH /api/projects/:pid/roles/:id",
-    "isPublic": false,
-    "params": [
-      "pid",
-      "id"
     ]
   },
   {
@@ -556,55 +584,167 @@ export const API_ROUTES: ApiRoute[] = [
     ]
   },
   {
-    "method": "GET",
-    "path": "/api/projects/:pid/audit",
-    "key": "GET /api/projects/:pid/audit",
+    "method": "PATCH",
+    "path": "/api/projects/:pid/roles/:id",
+    "key": "PATCH /api/projects/:pid/roles/:id",
     "isPublic": false,
     "params": [
-      "pid"
-    ]
-  },
-  {
-    "method": "GET",
-    "path": "/api/audit",
-    "key": "GET /api/audit",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "POST",
-    "path": "/api/projects/:pid/assets",
-    "key": "POST /api/projects/:pid/assets",
-    "isPublic": false,
-    "params": [
-      "pid"
+      "pid",
+      "id"
     ]
   },
   {
     "method": "PATCH",
-    "path": "/api/assets/:id",
-    "key": "PATCH /api/assets/:id",
+    "path": "/api/projects/:pid/rules",
+    "key": "PATCH /api/projects/:pid/rules",
     "isPublic": false,
     "params": [
-      "id"
+      "pid"
     ]
   },
   {
-    "method": "DELETE",
-    "path": "/api/assets/:id",
-    "key": "DELETE /api/assets/:id",
+    "method": "GET",
+    "path": "/api/projects/:pid/share-links",
+    "key": "GET /api/projects/:pid/share-links",
     "isPublic": false,
     "params": [
-      "id"
+      "pid"
     ]
   },
   {
     "method": "POST",
-    "path": "/api/projects/:pid/reports",
-    "key": "POST /api/projects/:pid/reports",
+    "path": "/api/projects/:pid/share-links",
+    "key": "POST /api/projects/:pid/share-links",
     "isPublic": false,
     "params": [
       "pid"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/projects/:pid/transfer",
+    "key": "POST /api/projects/:pid/transfer",
+    "isPublic": false,
+    "params": [
+      "pid"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/projects/:pid/versions/:ref",
+    "key": "GET /api/projects/:pid/versions/:ref",
+    "isPublic": false,
+    "params": [
+      "pid",
+      "ref"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/projects/:pid/watchers",
+    "key": "GET /api/projects/:pid/watchers",
+    "isPublic": false,
+    "params": [
+      "pid"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/projects/:pid/watchers",
+    "key": "POST /api/projects/:pid/watchers",
+    "isPublic": false,
+    "params": [
+      "pid"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/projects/:pid/webhooks/:id/deliveries",
+    "key": "GET /api/projects/:pid/webhooks/:id/deliveries",
+    "isPublic": false,
+    "params": [
+      "pid",
+      "id"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/public/cve/:id",
+    "key": "GET /api/public/cve/:id",
+    "isPublic": true,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/public/health",
+    "key": "GET /api/public/health",
+    "isPublic": true,
+    "params": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/public/health-history",
+    "key": "GET /api/public/health-history",
+    "isPublic": true,
+    "params": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/public/invite/:token",
+    "key": "GET /api/public/invite/:token",
+    "isPublic": true,
+    "params": [
+      "token"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/public/projects",
+    "key": "GET /api/public/projects",
+    "isPublic": true,
+    "params": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/public/projects/:id",
+    "key": "GET /api/public/projects/:id",
+    "isPublic": true,
+    "params": [
+      "id"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/public/share/:token",
+    "key": "GET /api/public/share/:token",
+    "isPublic": true,
+    "params": [
+      "token"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/public/stats",
+    "key": "GET /api/public/stats",
+    "isPublic": true,
+    "params": []
+  },
+  {
+    "method": "GET",
+    "path": "/api/rate-limit/policy",
+    "key": "GET /api/rate-limit/policy",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/reports/:ref",
+    "key": "DELETE /api/reports/:ref",
+    "isPublic": false,
+    "params": [
+      "ref"
     ]
   },
   {
@@ -618,54 +758,8 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     "method": "POST",
-    "path": "/api/reports/:ref/comments",
-    "key": "POST /api/reports/:ref/comments",
-    "isPublic": false,
-    "params": [
-      "ref"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/reports/:ref/comments/:cid/react",
-    "key": "POST /api/reports/:ref/comments/:cid/react",
-    "isPublic": false,
-    "params": [
-      "ref",
-      "cid"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/reports/:ref/fix",
-    "key": "POST /api/reports/:ref/fix",
-    "isPublic": false,
-    "params": [
-      "ref"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/reports/:ref/closure",
-    "key": "POST /api/reports/:ref/closure",
-    "isPublic": false,
-    "params": [
-      "ref"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/reports/:ref/revalidation",
-    "key": "POST /api/reports/:ref/revalidation",
-    "isPublic": false,
-    "params": [
-      "ref"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/reports/:ref/reval-result",
-    "key": "POST /api/reports/:ref/reval-result",
+    "path": "/api/reports/:ref/actions",
+    "key": "POST /api/reports/:ref/actions",
     "isPublic": false,
     "params": [
       "ref"
@@ -682,24 +776,6 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     "method": "POST",
-    "path": "/api/reports/:ref/reject",
-    "key": "POST /api/reports/:ref/reject",
-    "isPublic": false,
-    "params": [
-      "ref"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/reports/:ref/side",
-    "key": "POST /api/reports/:ref/side",
-    "isPublic": false,
-    "params": [
-      "ref"
-    ]
-  },
-  {
-    "method": "POST",
     "path": "/api/reports/:ref/assign",
     "key": "POST /api/reports/:ref/assign",
     "isPublic": false,
@@ -709,8 +785,8 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     "method": "POST",
-    "path": "/api/reports/:ref/severity",
-    "key": "POST /api/reports/:ref/severity",
+    "path": "/api/reports/:ref/closure",
+    "key": "POST /api/reports/:ref/closure",
     "isPublic": false,
     "params": [
       "ref"
@@ -718,8 +794,8 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     "method": "POST",
-    "path": "/api/reports/:ref/watch",
-    "key": "POST /api/reports/:ref/watch",
+    "path": "/api/reports/:ref/comments",
+    "key": "POST /api/reports/:ref/comments",
     "isPublic": false,
     "params": [
       "ref"
@@ -727,26 +803,47 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     "method": "DELETE",
-    "path": "/api/reports/:ref",
-    "key": "DELETE /api/reports/:ref",
+    "path": "/api/reports/:ref/comments/:cid",
+    "key": "DELETE /api/reports/:ref/comments/:cid",
     "isPublic": false,
     "params": [
-      "ref"
+      "ref",
+      "cid"
     ]
   },
   {
     "method": "POST",
-    "path": "/api/reports/:ref/restore",
-    "key": "POST /api/reports/:ref/restore",
+    "path": "/api/reports/:ref/comments/:cid/edit",
+    "key": "POST /api/reports/:ref/comments/:cid/edit",
     "isPublic": false,
     "params": [
-      "ref"
+      "ref",
+      "cid"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/reports/:ref/comments/:cid/react",
+    "key": "POST /api/reports/:ref/comments/:cid/react",
+    "isPublic": false,
+    "params": [
+      "ref",
+      "cid"
     ]
   },
   {
     "method": "POST",
     "path": "/api/reports/:ref/files",
     "key": "POST /api/reports/:ref/files",
+    "isPublic": false,
+    "params": [
+      "ref"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/reports/:ref/files/register",
+    "key": "POST /api/reports/:ref/files/register",
     "isPublic": false,
     "params": [
       "ref"
@@ -763,57 +860,109 @@ export const API_ROUTES: ApiRoute[] = [
   },
   {
     "method": "POST",
-    "path": "/api/reports/:ref/files/register",
-    "key": "POST /api/reports/:ref/files/register",
+    "path": "/api/reports/:ref/fix",
+    "key": "POST /api/reports/:ref/fix",
     "isPublic": false,
     "params": [
       "ref"
     ]
   },
   {
-    "method": "GET",
-    "path": "/api/files/:id",
-    "key": "GET /api/files/:id",
+    "method": "POST",
+    "path": "/api/reports/:ref/reject",
+    "key": "POST /api/reports/:ref/reject",
     "isPublic": false,
     "params": [
-      "id"
-    ]
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/files/:id",
-    "key": "DELETE /api/files/:id",
-    "isPublic": false,
-    "params": [
-      "id"
-    ]
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/projects/:pid/rules",
-    "key": "PATCH /api/projects/:pid/rules",
-    "isPublic": false,
-    "params": [
-      "pid"
+      "ref"
     ]
   },
   {
     "method": "POST",
-    "path": "/api/projects/:pid/keys",
-    "key": "POST /api/projects/:pid/keys",
+    "path": "/api/reports/:ref/restore",
+    "key": "POST /api/reports/:ref/restore",
     "isPublic": false,
     "params": [
-      "pid"
+      "ref"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/reports/:ref/reval-result",
+    "key": "POST /api/reports/:ref/reval-result",
+    "isPublic": false,
+    "params": [
+      "ref"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/reports/:ref/revalidation",
+    "key": "POST /api/reports/:ref/revalidation",
+    "isPublic": false,
+    "params": [
+      "ref"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/reports/:ref/severity",
+    "key": "POST /api/reports/:ref/severity",
+    "isPublic": false,
+    "params": [
+      "ref"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/reports/:ref/share",
+    "key": "POST /api/reports/:ref/share",
+    "isPublic": false,
+    "params": [
+      "ref"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/reports/:ref/side",
+    "key": "POST /api/reports/:ref/side",
+    "isPublic": false,
+    "params": [
+      "ref"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/reports/:ref/versions",
+    "key": "POST /api/reports/:ref/versions",
+    "isPublic": false,
+    "params": [
+      "ref"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/api/reports/:ref/watch",
+    "key": "POST /api/reports/:ref/watch",
+    "isPublic": false,
+    "params": [
+      "ref"
     ]
   },
   {
     "method": "DELETE",
-    "path": "/api/keys/:id",
-    "key": "DELETE /api/keys/:id",
+    "path": "/api/share-links/:id",
+    "key": "DELETE /api/share-links/:id",
     "isPublic": false,
     "params": [
       "id"
     ]
+  },
+  {
+    "method": "GET",
+    "path": "/api/state",
+    "key": "GET /api/state",
+    "isPublic": false,
+    "params": []
   },
   {
     "method": "POST",
@@ -839,155 +988,6 @@ export const API_ROUTES: ApiRoute[] = [
     "params": [
       "id"
     ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/notifications/read-all",
-    "key": "POST /api/notifications/read-all",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "POST",
-    "path": "/api/notifications/:id/read",
-    "key": "POST /api/notifications/:id/read",
-    "isPublic": false,
-    "params": [
-      "id"
-    ]
-  },
-  {
-    "method": "GET",
-    "path": "/api/me/connections",
-    "key": "GET /api/me/connections",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "POST",
-    "path": "/api/me/connections",
-    "key": "POST /api/me/connections",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "PATCH",
-    "path": "/api/me/connections/:id",
-    "key": "PATCH /api/me/connections/:id",
-    "isPublic": false,
-    "params": [
-      "id"
-    ]
-  },
-  {
-    "method": "DELETE",
-    "path": "/api/me/connections/:id",
-    "key": "DELETE /api/me/connections/:id",
-    "isPublic": false,
-    "params": [
-      "id"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/me/connections/:id/test",
-    "key": "POST /api/me/connections/:id/test",
-    "isPublic": false,
-    "params": [
-      "id"
-    ]
-  },
-  {
-    "method": "POST",
-    "path": "/api/me/connections/:id/run",
-    "key": "POST /api/me/connections/:id/run",
-    "isPublic": false,
-    "params": [
-      "id"
-    ]
-  },
-  {
-    "method": "GET",
-    "path": "/api/connectors/cve/:id",
-    "key": "GET /api/connectors/cve/:id",
-    "isPublic": false,
-    "params": [
-      "id"
-    ]
-  },
-  {
-    "method": "GET",
-    "path": "/api/connectors/recent",
-    "key": "GET /api/connectors/recent",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "GET",
-    "path": "/api/connectors/latest",
-    "key": "GET /api/connectors/latest",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "GET",
-    "path": "/api/health",
-    "key": "GET /api/health",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "GET",
-    "path": "/api/public/health",
-    "key": "GET /api/public/health",
-    "isPublic": true,
-    "params": []
-  },
-  {
-    "method": "GET",
-    "path": "/api/public/projects",
-    "key": "GET /api/public/projects",
-    "isPublic": true,
-    "params": []
-  },
-  {
-    "method": "GET",
-    "path": "/api/public/projects/:id",
-    "key": "GET /api/public/projects/:id",
-    "isPublic": true,
-    "params": [
-      "id"
-    ]
-  },
-  {
-    "method": "GET",
-    "path": "/api/public/stats",
-    "key": "GET /api/public/stats",
-    "isPublic": true,
-    "params": []
-  },
-  {
-    "method": "GET",
-    "path": "/api/public/cve/:id",
-    "key": "GET /api/public/cve/:id",
-    "isPublic": true,
-    "params": [
-      "id"
-    ]
-  },
-  {
-    "method": "GET",
-    "path": "/api/state",
-    "key": "GET /api/state",
-    "isPublic": false,
-    "params": []
-  },
-  {
-    "method": "GET",
-    "path": "/api/rate-limit/policy",
-    "key": "GET /api/rate-limit/policy",
-    "isPublic": false,
-    "params": []
   }
 ];
 

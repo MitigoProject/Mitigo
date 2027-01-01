@@ -1,4 +1,4 @@
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, writeFile, readdir } from "node:fs/promises";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
@@ -6,7 +6,24 @@ import ts from "typescript";
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "..");
 const SERVER = resolve(root, "src/mitigo/api.server.js");
+const ROUTES_DIR = resolve(root, "src/mitigo/routes");
 const OUT = resolve(root, "src/test/route-catalog.test-helper.ts");
+
+// Every file that registers API routes: the main server plus the per-area route
+// modules it pulls in (currently src/mitigo/routes/storage.server.js). A route is
+// an on("METHOD", "/api/...", handler, opts) call in any of them.
+const routeSources = async () => {
+  let extra = [];
+  try {
+    extra = (await readdir(ROUTES_DIR))
+      .filter((f) => f.endsWith(".js"))
+      .sort()
+      .map((f) => resolve(ROUTES_DIR, f));
+  } catch {
+    extra = [];
+  }
+  return [SERVER, ...extra];
+};
 
 // The catalog is built from a real parse of api.server.js, not a regex over its
 // text. A regex that assumed "the options object sits right before the next
@@ -46,9 +63,12 @@ function collectRouteCalls(sourceFile) {
 }
 
 export async function buildCatalog() {
-  const src = await readFile(SERVER, "utf8");
-  const sf = ts.createSourceFile(SERVER, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
-  const calls = collectRouteCalls(sf);
+  const calls = [];
+  for (const file of await routeSources()) {
+    const src = await readFile(file, "utf8");
+    const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
+    calls.push(...collectRouteCalls(sf));
+  }
 
   const catalog = [];
   const seen = new Map();
@@ -59,6 +79,10 @@ export async function buildCatalog() {
     const params = [...c.path.matchAll(/:([A-Za-z0-9_]+)/g)].map((p) => p[1]);
     catalog.push({ method: c.method, path: c.path, key, isPublic: c.isPublic, params });
   }
+  // Stable order: by path then method, so moving a route between files does
+  // not show up as a diff in the generated catalog. Registration order is still
+  // what the server uses at runtime; this is only the catalog's presentation.
+  catalog.sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method));
 
   const dupes = [];
   for (const [k, n] of seen) if (n > 1) dupes.push({ key: k, count: n });
