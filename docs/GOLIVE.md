@@ -149,8 +149,10 @@ newest 8 files.
 The full setup, the restore steps and what the dump does and does not cover
 are in [`docs/DATABASE-BACKUP.md`](DATABASE-BACKUP.md). In short:
 
-1. Create a private bucket and an access key pair at
-   <https://console.filebase.com>.
+1. Create a private bucket at <https://console.filebase.com> (Buckets -> New
+   bucket; the free plan allows one) and copy the account's key pair from
+   <https://console.filebase.com/keys> (Filebase issues one key pair per
+   account, there is no Create button).
 2. Copy the Supabase **Session pooler** connection string (Connect -> Session
    pooler, port 5432). The direct `db.<ref>` host is IPv6-only and unreachable
    from GitHub runners; the transaction pooler (6543) cannot run `pg_dump`.
