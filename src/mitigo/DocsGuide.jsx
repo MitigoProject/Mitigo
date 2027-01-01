@@ -2,14 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import "@fontsource-variable/inter";
 import { useApp } from "./store.jsx";
 import { renderMarkdown } from "./markdown.js";
-import { DOCS_A } from "./docs-content-a.js";
-import { DOCS_B } from "./docs-content-b.js";
-import { DOCS_C } from "./docs-content-c.js";
-import { DOCS_D } from "./docs-content-d.js";
-import { DOCS_E } from "./docs-content-e.js";
-import { DOCS_F } from "./docs-content-f.js";
+import { DOC_SECTIONS } from "./docs-index.js";
+import { DocsAsk } from "./ai-cards.jsx";
 
-export const DOC_SECTIONS = [...DOCS_A, ...DOCS_B, ...DOCS_C, ...DOCS_D, ...DOCS_E, ...DOCS_F];
+export { DOC_SECTIONS };
 const FLAT = DOC_SECTIONS.flatMap((section) =>
   section.topics.map((topic) => ({ ...topic, sectionId: section.id, sectionTitle: section.title })),
 );
@@ -386,6 +382,11 @@ export function DocsGuide() {
           </div>
 
           <article className="guide-article" ref={articleRef}>
+            {ctx.user && (
+              <div className="guide-ask-wrap">
+                <DocsAsk />
+              </div>
+            )}
             <p className="guide-crumb m">
               <a
                 href={"#" + FLAT[0].slug}

@@ -8,6 +8,32 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **AI drafts a whole report from one sentence, and answers questions from the
+  guide.** Two additions to the optional AI assistance, both using the same
+  free provider key (Groq, Cloudflare, Gemini or OpenRouter) and both
+  proposal-only.
+  - **Draft the whole report.** `POST /api/ai/report` takes a short brief and
+    returns every form field (title, type, endpoint, CWE, OWASP, severity,
+    impact, description, steps, remediation). The editor's new "AI: draft the
+    whole report" card shows the draft and fills the form only on **Apply**.
+    The reply is allow-listed: unknown keys are dropped, severity must be one
+    of the five the form accepts, CVSS and the report ref are never set, and a
+    non-JSON reply yields an empty draft rather than a 500.
+  - **Ask the guide.** `POST /api/docs/ask` matches a question against the
+    shipped documentation, sends only the matching topic excerpts to the model,
+    and answers with citations. A cited slug is accepted only if it was
+    actually sent as an excerpt, so the model cannot invent a reference. With
+    no AI key configured, or no matching topic, the route answers from the
+    guide directly (matching topics plus an excerpt) and marks the answer
+    docs-only - the Guide page's Ask box works without any key.
+  - Both work in guest mode with a browser-held key, and both fail the same
+    way as the existing AI routes (503 unconfigured / rejected key, 429 quota,
+    502 unknown, 504 timeout, never echoing the prompt).
+- `src/mitigo/ai-whole.js` (whole-report request/parsing, docs keyword index,
+  guidance request/parsing), `src/mitigo/docs-index.js` (one import point for
+  the six guide content files) and `src/test/ai-whole.test.ts` (16 tests).
+  `src/test/ai-routes.test.ts` grew seven more covering the two new routes.
+
 - **SARIF import, so a free code scanner can feed findings in.** CodeQL runs
   free on public repositories and writes SARIF; `POST /api/importers/sarif` and
   the Import panel on a project now accept a `.sarif`/`.sarif.json` file (or a

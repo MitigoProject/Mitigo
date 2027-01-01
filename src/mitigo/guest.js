@@ -3251,6 +3251,121 @@ export async function guestRequest(method, url, body = {}) {
     };
   }
 
+  // Whole-report drafting in guest mode: same contract as the signed-in route,
+  // using the browser-held key. With no key the guest is told where to add one.
+  if (path === "/api/ai/report" && method === "POST") {
+    const m = await import("./ai-whole.js");
+    const brief = String(b?.brief || "").trim();
+    if (!brief) fail("Describe the finding in a sentence or two first");
+    if (brief.length > 1500) fail("Keep the brief under 1500 characters");
+    const saved = guestAiKey();
+    if (!saved)
+      fail(
+        "AI is not configured in guest mode. Paste your own free provider key in Settings -> AI - it is stored in this browser only - or sign in to use the deployment's key.",
+      );
+    const mod = await import("./ai.js");
+    const provider = mod.providerFromKey(saved.provider, saved.apiKey, {
+      model: saved.model,
+      accountId: saved.accountId,
+    });
+    if (!provider) fail("Unknown AI provider");
+    const body = m.buildReportRequest(brief, provider, { template: String(b?.template || "") });
+    if (!body) fail("Describe the finding in a sentence or two first");
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 25000);
+    let reply = "";
+    try {
+      const r = await fetch(provider.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + provider.key },
+        body: JSON.stringify(body),
+        signal: ctl.signal,
+      });
+      if (!r.ok) {
+        if (r.status === 401 || r.status === 403) fail(provider.label + " refused the key");
+        if (r.status === 429)
+          fail(provider.label + " free-tier limit reached - wait a minute and try again");
+        fail(provider.label + " answered HTTP " + r.status);
+      }
+      reply = mod.chatText(await r.json().catch(() => null));
+    } catch (e) {
+      if (String(e?.message || "").match(/refused the key|limit reached|answered HTTP/)) throw e;
+      fail(
+        "Could not reach " +
+          provider.label +
+          (e?.name === "AbortError" ? " - it took too long" : ""),
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+    const out = m.parseReportDraft(reply);
+    return {
+      ok: true,
+      provider: provider.label,
+      model: provider.model,
+      trainsOnFree: !!provider.trainsOnFree,
+      ...out,
+    };
+  }
+
+  // Docs guidance in guest mode. The guide content ships in the bundle, so the
+  // degraded answer (matching topics) needs no key and no network at all.
+  if (path === "/api/docs/ask" && method === "POST") {
+    const m = await import("./ai-whole.js");
+    const question = String(b?.question || "").trim();
+    if (!question) fail("Ask a question about Mitigo's docs");
+    if (question.length > 1000) fail("Keep the question under 1000 characters");
+    const saved = guestAiKey();
+    const topics = m.docsSearch(question);
+    if (!topics.length) return { ok: true, ...m.answerFromDocs(question), noMatch: true };
+    if (!saved) return { ok: true, ...m.answerFromDocs(question), configured: false };
+    const mod = await import("./ai.js");
+    const provider = mod.providerFromKey(saved.provider, saved.apiKey, {
+      model: saved.model,
+      accountId: saved.accountId,
+    });
+    if (!provider) return { ok: true, ...m.answerFromDocs(question), configured: false };
+    const body = m.buildGuidanceRequest(question, topics, provider);
+    if (!body) return { ok: true, ...m.answerFromDocs(question) };
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 25000);
+    let reply = "";
+    try {
+      const r = await fetch(provider.url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + provider.key },
+        body: JSON.stringify(body),
+        signal: ctl.signal,
+      });
+      if (!r.ok) {
+        if (r.status === 401 || r.status === 403) fail(provider.label + " refused the key");
+        if (r.status === 429)
+          fail(provider.label + " free-tier limit reached - wait a minute and try again");
+        fail(provider.label + " answered HTTP " + r.status);
+      }
+      reply = mod.chatText(await r.json().catch(() => null));
+    } catch (e) {
+      if (String(e?.message || "").match(/refused the key|limit reached|answered HTTP/)) throw e;
+      fail(
+        "Could not reach " +
+          provider.label +
+          (e?.name === "AbortError" ? " - it took too long" : ""),
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+    const out = m.parseGuidance(reply, topics);
+    if (!out.answer) return { ok: true, ...m.answerFromDocs(question), provider: provider.label };
+    return {
+      ok: true,
+      ...out,
+      docsOnly: false,
+      provider: provider.label,
+      model: provider.model,
+      trainsOnFree: !!provider.trainsOnFree,
+    };
+  }
+
   if (method === "POST" && path === "/api/importers/nuclei") {
     const m = await import("./importers.js");
     const rows = m.parseNucleiJsonl(String(b.text || ""));

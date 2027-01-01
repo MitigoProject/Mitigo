@@ -32,7 +32,7 @@ import { CONFIDENTIALITY_LABELS, VISIBILITY_LABELS, accessOf } from "../access.j
 import { duplicateSuggestions } from "../metrics.js";
 import { POC_LINK_HELP, pocLinkList } from "../poc-links.js";
 import { PROJECT_FILE_DEFAULTS } from "../storage-caps.js";
-import { AiAssist } from "../ai-cards.jsx";
+import { AiAssist, AiDraftCard } from "../ai-cards.jsx";
 
 export const REPORT_TEMPLATES = {
   Blank: {},
@@ -1368,6 +1368,12 @@ function EditorView({ param }) {
               submitted.
             </p>
           )}
+        </Card>
+        <Card title="AI: draft the whole report" className="wide">
+          <AiDraftCard
+            template={f.template}
+            onApply={(draft) => setF((old) => ({ ...old, ...draft }))}
+          />
         </Card>
         <Card title="AI assistance" className="wide">
           <AiAssist finding={f} onApply={(patch) => setF((old) => ({ ...old, ...patch }))} />
