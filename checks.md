@@ -21,7 +21,7 @@ Server for local runs: `npm run dev` (port 5173). The QA scripts in
 
 - [ ] `npm test` — all suites pass, 0 failures (docs-content rules included: no em/en dashes in topics).
 - [ ] `npm run build` succeeds.
-- [ ] All YAML/JSON config touched parses (workflows, devcontainer, package.json).
+- [ ] All YAML/JSON config touched parses (workflows, package.json).
 - [ ] GitHub CI on the PR: test-and-build ✅, CodeQL ✅.
 - [ ] `node --check` passes on every edited `.js` server file.
 

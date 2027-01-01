@@ -1,21 +1,69 @@
-MIT License
+MITIGO PROPRIETARY LICENCE
+Copyright (c) 2026 Alham Rizvi. All rights reserved.
 
-Copyright (c) 2026 Mitigo contributors
+This repository and everything in it (source code, object code, documentation,
+diagrams, tests, configuration, design assets, database schema, and the
+internal administration documents in `docs/private/`, together the "Software")
+is proprietary and confidential.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. NO LICENCE IS GRANTED TO THE PUBLIC
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+   No person or organisation may copy, reproduce, distribute, publish, sublicense,
+   sell, rent, lease, lend, transfer, or assign the Software, in whole or in
+   part, in source or compiled form, by any means, without the prior written
+   permission of the copyright holder.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHERWISE,
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+2. NO DERIVATIVE USE
+
+   No person or organisation may modify, translate, decompile, disassemble,
+   reverse engineer, derive source code from, or create derivative works based
+   on the Software, or use it, in whole or in part, to train or develop any
+   other software, product or service, without the prior written permission of
+   the copyright holder.
+
+3. DEPLOYMENT AND ACCESS ARE LIMITED
+
+   Running, hosting, or making the Software available publicly or privately
+   requires the prior written permission of the copyright holder. Possession of
+   a copy of this repository, of a build of the Software, or of access to a
+   running instance of it, conveys no permission to use, copy, or deploy it.
+
+4. CONFIDENTIALITY
+
+   The Software contains confidential and proprietary information, including
+   but not limited to infrastructure configuration, deployment topology,
+   operational runbooks, storage design and internal documentation. Any person
+   who receives access to the Software, by any route, must keep that
+   information confidential and must not disclose it to any third party.
+
+5. NO WARRANTY
+
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, TITLE, AND NON-INFRINGEMENT. IN NO EVENT
+   SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING
+   FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+   DEALINGS IN THE SOFTWARE.
+
+6. TERMINATION
+
+   Any use of the Software without permission from the copyright holder
+   terminates any permission that may have been granted to the user, effective
+   immediately, and the user must destroy all copies in their possession.
+
+7. PRIOR VERSIONS
+
+   Versions of this repository distributed under the MIT licence before this
+   licence took effect remain governed by the MIT licence for those versions
+   only. Nothing in this licence revokes rights already granted for a specific
+   earlier version.
+
+8. GOVERNING LAW
+
+   This licence is governed by the laws of India. Any dispute arising out of or
+   relating to the Software or this licence is subject to the exclusive
+   jurisdiction of the courts of Mumbai, Maharashtra, India.
+
+For permission, licensing, or any inquiry, contact the copyright holder
+through the repository owner account (github.com/alham-rizvi).

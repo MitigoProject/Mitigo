@@ -89,7 +89,7 @@ here as manual steps.
        **CORS Rules** link on the bucket's row on the **Buckets** page
        (<https://secure.backblaze.com/b2_buckets.htm>). In the CORS Rules
        pop-up choose "Share everything in this bucket with exactly one origin"
-       and enter `https://mitigo-seven.vercel.app`, then under **Apply CORS
+       and enter your app origin (for example `https://your-app.vercel.app`), then under **Apply CORS
        rules to** pick **S3 Compatible API** (or **Both**) - a rule saved only
        for the B2 Native API does not cover the S3 presigned PUT the browser
        makes. Click **Update CORS Rules**; changes take about a minute. The
@@ -100,7 +100,7 @@ here as manual steps.
        [
          {
            "corsRuleName": "mitigo-browser-upload",
-           "allowedOrigins": ["https://mitigo-seven.vercel.app", "http://localhost:5173"],
+           "allowedOrigins": ["https://your-app.vercel.app", "http://localhost:5173"],
            "allowedOperations": ["s3_put", "s3_get", "s3_head", "s3_delete"],
            "allowedHeaders": ["*"],
            "exposeHeaders": ["etag"],
@@ -112,7 +112,7 @@ here as manual steps.
        The same rule from a terminal, using the Backblaze `b2` CLI:
 
        ```
-       b2 bucket update --cors-rules '[{"corsRuleName":"mitigo-browser-upload","allowedOrigins":["https://mitigo-seven.vercel.app","http://localhost:5173"],"allowedOperations":["s3_put","s3_get","s3_head","s3_delete"],"allowedHeaders":["*"],"exposeHeaders":["etag"],"maxAgeSeconds":3600}]' mitigo-attachments allPrivate
+       b2 bucket update --cors-rules '[{"corsRuleName":"mitigo-browser-upload","allowedOrigins":["https://your-app.vercel.app","http://localhost:5173"],"allowedOperations":["s3_put","s3_get","s3_head","s3_delete"],"allowedHeaders":["*"],"exposeHeaders":["etag"],"maxAgeSeconds":3600}]' mitigo-attachments allPrivate
        ```
 
        The web console's one-origin shortcut is enough for production alone;

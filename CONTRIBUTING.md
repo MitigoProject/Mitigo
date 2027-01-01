@@ -46,7 +46,7 @@ test parsers and pure helpers instead (see `src/test/`).
   design, everything else is server-only.
 - Docs topics live in `src/mitigo/docs-content-*.js`. House style: escaped
   backticks inside template literals, and no em/en dashes (a test enforces
-  this). Update `docs/GUIDE.md` when behaviour changes.
+  this). Update the in-app guide (`src/mitigo/docs-content-*.js`) when behaviour changes.
 
 ## Pull requests
 

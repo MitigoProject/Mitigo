@@ -223,7 +223,7 @@ The public-hosting targets (Vercel, Render, Firebase Hosting, Docker images and
 the workflows that kept them awake) were removed from this repository. The
 setup notes that lived here describe a local install now. Detailed records of
 what those deployments did, and the in-app guide, are still readable in
-`docs/GUIDE.md` and `CHANGELOG.md`.
+the in-app guide (`/docs`) and `CHANGELOG.md`.
 
 For deeper reference material see:
 

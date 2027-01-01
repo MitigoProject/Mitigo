@@ -6,7 +6,7 @@ green on every one.
 
 State at the start: `main` has the P1 gates (prettier pass, lint, typecheck,
 route-catalog `--check`) and the Dependabot queue is closed. Production runs on
-Vercel at `https://mitigo-seven.vercel.app`.
+Vercel at `https://<your-deployment>`.
 
 **Two decisions taken for this day:**
 
@@ -28,7 +28,7 @@ Vercel at `https://mitigo-seven.vercel.app`.
 Do these in order. Each one is a single check, not a project.
 
 - [ ] **Create the Tigris bucket.** In the Tigris console (or `fly storage
-      create`), create one private bucket for attachments. **The bucket name
+    create`), create one private bucket for attachments. **The bucket name
       must not contain a dot** - Tigris addresses buckets in the hostname
       (`https://<bucket>.t3.storage.dev`, path-style URLs are rejected with a
       403), and a dot breaks the TLS wildcard.
@@ -37,36 +37,37 @@ Do these in order. Each one is a single check, not a project.
       key in the app.
 - [ ] **Set the bucket CORS rule.** Tigris has no CLI for this in our docs;
       set it in the bucket's CORS settings, or with the S3 API. Allow
-      origins `https://mitigo-seven.vercel.app` and `http://localhost:5173`
+      origins `https://<your-deployment>` and `http://localhost:5173`
       (exact, no trailing slash), methods `PUT`, `GET`, `HEAD`, `DELETE`,
       headers `*`, expose `etag`.
 
       ```json
-      [
-        {
-          "AllowedOrigins": ["https://mitigo-seven.vercel.app", "http://localhost:5173"],
-          "AllowedMethods": ["PUT", "GET", "HEAD", "DELETE"],
-          "AllowedHeaders": ["*"],
-          "ExposeHeaders": ["ETag"],
-          "MaxAgeSeconds": 3600
-        }
-      ]
-      ```
+          [
+            {
+              "AllowedOrigins": ["https://<your-deployment>", "http://localhost:5173"],
+              "AllowedMethods": ["PUT", "GET", "HEAD", "DELETE"],
+              "AllowedHeaders": ["*"],
+              "ExposeHeaders": ["ETag"],
+              "MaxAgeSeconds": 3600
+            }
+          ]
+          ```
 
 - [ ] **Add the Vercel env vars** (Project -> Settings -> Environment
       Variables, Production and Preview, then redeploy):
 
       ```
-      MITIGO_STORAGE_DRIVER=tigris
-      TIGRIS_ACCESS_KEY_ID=tid_...
-      TIGRIS_SECRET_ACCESS_KEY=tsec_...
-      TIGRIS_BUCKET=<your bucket>
-      TIGRIS_ENDPOINT=https://t3.storage.dev
-      ```
+          MITIGO_STORAGE_DRIVER=tigris
+          TIGRIS_ACCESS_KEY_ID=tid_...
+          TIGRIS_SECRET_ACCESS_KEY=tsec_...
+          TIGRIS_BUCKET=<your bucket>
+          TIGRIS_ENDPOINT=https://t3.storage.dev
+          ```
 
-      None of them may carry a `VITE_` prefix: they are server-only.
+          None of them may carry a `VITE_` prefix: they are server-only.
+
 - [ ] **Health check on the live URL.**
-      `https://mitigo-seven.vercel.app/api/health` must show
+      `https://<your-deployment>/api/health` must show
       `storage: { driver: "tigris" }` and no `misconfigured` block. If it
       shows `wanted: "tigris"` with `missing`, one of the four variables above
       is empty in Vercel.
@@ -86,7 +87,7 @@ Do these in order. Each one is a single check, not a project.
 ## P0 - Health and request path: do not go down easily (~30 min)
 
 - [ ] **Health endpoint is never the reason an alarm fires.** Open
-      `https://mitigo-seven.vercel.app/api/public/health`. It must answer
+      `https://<your-deployment>/api/public/health`. It must answer
       `200` with JSON within ~6 s even when a third party (OSV, NVD) is slow:
       each probe has its own 5 s deadline and its own error path.
 - [ ] **A missing setting is a note, not a 500.** With one Supabase variable
@@ -107,9 +108,9 @@ Do these in order. Each one is a single check, not a project.
 ## P1 - Remaining ops items from the previous day (~30 min)
 
 - [ ] **Supabase auth URLs** (Dashboard -> Authentication -> URL
-      Configuration): Site URL `https://mitigo-seven.vercel.app`; redirect
-      URLs include `https://mitigo-seven.vercel.app/auth/callback` and
-      `https://mitigo-seven.vercel.app/invite/*`. Keep the localhost entries
+      Configuration): Site URL `https://<your-deployment>`; redirect
+      URLs include `https://<your-deployment>/auth/callback` and
+      `https://<your-deployment>/invite/*`. Keep the localhost entries
       for `npm run dev`.
 - [ ] **Migrations 0012 and 0013 applied** in the Supabase SQL editor
       (`drizzle/migrations/0012_rls_lockdown.sql`,
@@ -124,7 +125,7 @@ Do these in order. Each one is a single check, not a project.
       `MITIGO_MAIL_FROM`, or the five `MITIGO_SMTP_*` variables, so invites
       and password resets are emailed.
 - [ ] **Leftover Vercel project.** `mitigo-d6v2`
-      (`prj_cBdw0HP2EaerDvZuTu7GQPDtLlQE`) fails every PR with
+      fails every PR with
       `STATIC_BUILD_NO_OUT_DIR`. Confirm it is unused, then delete it or
       disconnect its repo.
 - [ ] **Branch protection on `main`.** Require the CI check and CodeQL, and
@@ -152,7 +153,7 @@ Do these in order. Each one is a single check, not a project.
 
 ## Done when
 
-- [ ] `https://mitigo-seven.vercel.app/api/health` reports
+- [ ] `https://<your-deployment>/api/health` reports
       `storage.driver: "tigris"` with no `missing` settings.
 - [ ] A file over 2 MB uploads to Tigris and downloads, a file under 2 MB
       uploads and downloads, and one pre-switch file from Supabase still
@@ -178,22 +179,3 @@ Do these in order. Each one is a single check, not a project.
 - [ ] Click through the Settings section strip (6 sections) and the Project settings strip (5 sections) in the deployed preview; check a reload keeps the section (Settings keeps it in `?tab=`)
 - [ ] Read `GET /api/limits` signed in and confirm `used` / `remaining` match the caps
 - [ ] Docs topics "Fair-use ceilings" and "Settings, one section at a time" render at `/docs`
-
-## B2 + Tigris stack (two buckets, one ceiling)
-
-- [ ] Apply migration `0014_file_storage_driver.sql` (adds `files.storage_driver` and its index); the file row now records which bucket holds it
-- [ ] `MITIGO_STORAGE_DRIVER=b2` plus the four `TIGRIS_*` values are set in Vercel (production + preview); the four keys are `sensitive`, never let them leak into a `VITE_` name
-- [ ] `https://mitigo-seven.vercel.app/api/health` shows `storage: { driver: "b2", stack: ["b2", "tigris"] }` and no `overflowIncomplete`
-- [ ] Upload a file over 2 MB: it lands in the B2 bucket (web console -> `mitigo-attachments`) and downloads again
-- [ ] The Tigris bucket `mitigo-attachments-tigris` has the CORS rule (origin `https://mitigo-seven.vercel.app`, PUT/GET/HEAD/DELETE, expose `etag`) - the spill-over UI cannot upload to it until then
-- [ ] The Settings -> Storage card shows the whole stack and the summed ceiling
-
-## Database backup (pg_dump -> private Filebase bucket)
-
-- [ ] Create a private Filebase bucket (console.filebase.com -> Buckets -> New bucket, name `mitigo-backup`, no dots; free plan allows one bucket) and copy the account's key pair (Access keys -> console.filebase.com/keys; Filebase issues one key pair per account, there is no Create button)
-- [ ] GitHub -> Settings -> Secrets and variables -> Actions: add `SUPABASE_DB_URL` (Supabase Connect -> **Session pooler**, port 5432, user `postgres.<ref>`), `FILEBASE_KEY_ID`, `FILEBASE_SECRET_KEY`, `FILEBASE_BUCKET`
-- [ ] Recommended: add `BACKUP_PASSPHRASE` (encrypts the dump with openssl AES-256-CBC + PBKDF2 before upload; keep it in a password manager, separately)
-- [ ] Optional: variable `DB_BACKUP_KEEP` (default 8), secrets `FILEBASE_PREFIX` (default `mitigo-db`) and `FILEBASE_ENDPOINT` (default `https://s3.filebase.io`)
-- [ ] Actions -> Database backup -> Run workflow: the job greens, `pg_restore --list` passed, and the object `mitigo-db/mitigo-db-<timestamp>.dump(.enc)` is in the bucket
-- [ ] Restore drill: restore that file with `pg_restore` into a throwaway Supabase project (steps in `docs/DATABASE-BACKUP.md`), open a project and a finding, then delete the throwaway project
-- [ ] Confirm the daily 03:17 UTC run is green the next morning and that the previous night's file is still there

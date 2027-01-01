@@ -66,5 +66,5 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 First public development baseline: vulnerability tracker with CVSS scoring,
 CVE intelligence (OSV, KEV, EPSS, NVD), workflow rules, SLA escalation,
 webhooks with HMAC signing, encrypted backup destinations, guest mode,
-Firebase standalone build, and Docker deployment. See `docs/GUIDE.md` for
+Firebase standalone build, and Docker deployment. See the in-app guide at `/docs` for
 the full feature history.
