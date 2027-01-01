@@ -368,6 +368,55 @@ The document declares two schemes: a bearer session token for browser traffic, a
 Keep the OpenAPI document next to your integration tests: when you upgrade Mitigo, diff the new document against the old one to spot changed endpoints before your automation breaks.
 `,
       },
+      {
+        slug: "code-scanning-sarif",
+        title: "Code scanning: import CodeQL SARIF into findings",
+        body: `
+CodeQL and most other static analysers write **SARIF** (the OASIS Static Analysis Results Interchange Format). Mitigo reads a SARIF file straight into draft findings, which is the free way to get repository scanning into a project.
+
+## The free path
+
+GitHub runs CodeQL free on **public** repositories. On private repositories it needs GitHub Team or Enterprise, so for a private repo use CodeQL CLI locally or Semgrep (free) and upload the SARIF file it writes.
+
+## From your CI to a Mitigo project
+
+1. Add a CodeQL workflow to the repository you are scanning. On \`push\` to main it analyses the code and writes \`results.sarif\`.
+2. Download the SARIF artefact from the workflow run (or let the job hand it over).
+3. Open Reports in Mitigo, choose **Import findings**, and pick the \`.sarif\` file. Every result becomes a **draft** finding - title, severity, rule id, CWE where the rule carries one, and the file:line as the affected component - so nothing is published until you review it.
+
+## What the importer reads
+
+- **Title and description** from the result message and the rule's full description
+- **Severity** from the rule's \`security-severity\` (9+ Critical, 7+ High, 4+ Medium, above 0 Low)
+- **CWE** from the rule tags (\`external/cwe/cwe-089\` becomes CWE-089)
+- **Affected component** from the first location as \`path:line\`, with the rule id recorded in the body so a repeat scan is easy to diff
+
+SARIF files with no \`runs\` are refused with a plain message rather than imported as an empty scan. At most 200 findings are taken from one file - split a large scan across files, or fix the loudest rules first.
+`,
+      },
+      {
+        slug: "ai-assistance",
+        title: "Free AI assistance and what it sends",
+        body: `
+Mitigo can draft the **Remediation**, **Technical impact** and a **triage hint** (severity, CVSS, CWE) for a finding. It is optional and off until a key is present. Nothing runs automatically: every suggestion is shown beside the buttons and is only written into the form when you press **Apply**.
+
+## Turning it on for free
+
+The deployment operator can set any one of these server keys: \`GROQ_API_KEY\`, \`CLOUDFLARE_AI_TOKEN\` with \`CLOUDFLARE_ACCOUNT_ID\`, \`GEMINI_API_KEY\` or \`OPENROUTER_API_KEY\`. Each has a free tier that needs no card. A signed-in account can instead paste its own free key in **Settings → AI assistant**; it is stored encrypted and takes priority over the server key.
+
+## What reaches the provider
+
+Only the fields the reporter has already typed into that finding (title, type, endpoint, CWE, CVE, severity, CVSS, description, impact, steps, PoC). Nothing else from the project, no member list, no evidence files. The prompt is treated as data, not instructions, and the answer is parsed as strict JSON - a reply that is not JSON fills nothing.
+
+## Free-tier terms to know
+
+Groq and Cloudflare state that free-tier prompts are not used to train their models. Google Gemini's free tier **may** use prompts to improve Google products outside the EEA, Switzerland and the UK - do not send client-confidential text there if that matters to you. OpenRouter's free models each carry their own data policy. The AI assistant settings page shows these notes beside each provider.
+
+## What it will not do
+
+It will not overwrite fields you have already filled unless you press Apply, will not rename the finding, and will not write to any table. A model reply is a starting draft for a human report.
+`,
+      },
     ],
   },
   {

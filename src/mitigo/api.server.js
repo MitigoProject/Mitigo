@@ -33,6 +33,7 @@ import {
   parseDependabotJson,
   parseAssetsCsv,
   parseImportFile,
+  parseSarif,
   normalizeSeverity,
 } from "./importers.js";
 import { OPENAPI_SPEC } from "./openapi.js";
@@ -53,6 +54,7 @@ import { normalizePocLinks, pocLinkList, storageFullMessage } from "./poc-links.
 import { storageDriver } from "./storage.server.js";
 import { objectDriverReady, stackTotalMb, uploadDriverStack } from "./storage-stack.js";
 import { registerStorageRoutes } from "./routes/storage.server.js";
+import { registerAiRoutes } from "./routes/ai.server.js";
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -425,6 +427,19 @@ const maskPrefs = (prefs) => {
   p.backupConnections = Array.isArray(p.backupConnections)
     ? p.backupConnections.map(maskConnection)
     : [];
+  // The AI key lives in prefs.ai.keyEnc. The ciphertext must never leave the
+  // server: /api/me echoes prefs back, and a stolen ciphertext is one
+  // MITIGO_ENCRYPTION_KEY away from the provider key. The response carries
+  // only the fact that a key is stored.
+  if (p.ai && typeof p.ai === "object") {
+    p.ai = {
+      hasKey: !!p.ai.keyEnc,
+      provider: p.ai.provider || "",
+      model: p.ai.model || "",
+      accountId: p.ai.accountId || "",
+      savedAt: p.ai.savedAt || "",
+    };
+  }
   return p;
 };
 function publicUser(u) {
@@ -1481,6 +1496,17 @@ on("POST", "/api/projects/:pid/assets-import", async ({ user, params: { pid }, b
   }
   await audit(pid, user.id, "Imported assets", `${created} rows`);
   return { ok: true, created };
+});
+
+// Code scanning (CodeQL, Semgrep, etc.) findings arrive as SARIF. Mitigo reads
+// the file rather than calling GitHub on the caller's behalf: unauthenticated
+// code-scanning alerts are not readable, and a repo token in this server would
+// be a credential to keep. The workflow ships from the caller's own CI - see
+// the README section in the Reports page - and the upload lands here.
+on("POST", "/api/importers/sarif", async ({ user, body }) => {
+  await assertImportProject(body.projectId, user.id);
+  const rows = parseOr400(parseSarif, String(body.text || ""));
+  return { ok: true, count: rows.length, rows };
 });
 
 on(
@@ -3230,6 +3256,11 @@ const { removeStoredObject, signedAttachmentUrl } = registerStorageRoutes({
   permsOf,
   audit,
 });
+
+// Free AI assistance (draft remediation/impact, triage hints). The routes are
+// account-scoped and key-optional, so a deployment with no AI key simply has
+// no AI: the editor's buttons report "not configured" and nothing else changes.
+registerAiRoutes({ on, q, T, one, fail, loadDns });
 
 on("PATCH", "/api/projects/:pid/rules", async ({ user, params: { pid }, body: b }) => {
   await need("edit_rules", pid, user.id, "Your role cannot edit rules");

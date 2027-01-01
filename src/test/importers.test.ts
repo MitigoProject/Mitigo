@@ -77,6 +77,61 @@ describe("SARIF import", () => {
     expect(() => parseSarif("not json")).toThrow(/Not valid JSON/);
     expect(() => parseSarif("{}")).toThrow(/No SARIF runs/);
   });
+
+  it("reads a CodeQL SARIF result: rule id in the body, CWE from the rule tags", () => {
+    const codeql = JSON.stringify({
+      version: "2.1.0",
+      runs: [
+        {
+          tool: {
+            driver: {
+              name: "CodeQL",
+              rules: [
+                {
+                  id: "js/sql-injection",
+                  shortDescription: { text: "Database query built from user-controlled sources" },
+                  fullDescription: {
+                    text: "Building a database query from user-controlled sources can let an attacker change the query.",
+                  },
+                  properties: { tags: ["security", "external/cwe/cwe-089"] },
+                },
+              ],
+            },
+          },
+          results: [
+            {
+              ruleId: "js/sql-injection",
+              ruleIndex: 0,
+              message: { text: "This query string depends on a user-provided value." },
+              locations: [
+                {
+                  physicalLocation: {
+                    artifactLocation: { uri: "src/routes/orders.js" },
+                    region: { startLine: 88, startColumn: 12 },
+                  },
+                },
+              ],
+              properties: { "security-severity": "8.8" },
+            },
+          ],
+        },
+      ],
+    });
+    const out = parseSarif(codeql);
+    expect(out).toHaveLength(1);
+    expect(out[0].severity).toBe("High");
+    expect(out[0].assetName).toBe("src/routes/orders.js:88");
+    expect(out[0].cwe).toBe("CWE-089");
+    expect(out[0].rule).toBe("js/sql-injection");
+    expect(out[0].description).toContain("Rule: js/sql-injection");
+    expect(out[0].description).toContain("CodeQL");
+  });
+
+  it("leaves CWE empty when no rule or message carries one", () => {
+    const out = parseSarif(sarif);
+    expect(out[0].cwe).toBe("");
+    expect(out[0].rule).toBe("SQLI-1");
+  });
 });
 
 describe("CSV import", () => {

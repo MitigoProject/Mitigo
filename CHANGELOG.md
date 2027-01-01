@@ -6,7 +6,58 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Added
+
+- **SARIF import, so a free code scanner can feed findings in.** CodeQL runs
+  free on public repositories and writes SARIF; `POST /api/importers/sarif` and
+  the Import panel on a project now accept a `.sarif`/`.sarif.json` file (or a
+  `.json` that sniffs as SARIF). The importer reads the rule id, the message,
+  the file and line (`src/login.js:42` becomes the asset name), the
+  `security-severity` property for the rating, a CVE id if one is mentioned,
+  and the **CWE** from the rule's `external/cwe/cwe-089` tag - normalised to
+  `CWE-089` and kept in the finding body next to `Rule: js/sql-injection`. The
+  existing 200-finding cap per import applies. A walk-through (workflow file,
+  upload, what is read) is in the developer docs under "Code scanning (SARIF)".
+- **Optional AI assistance, off by default and key-optional.** Four routes -
+  `GET /api/ai/status`, `POST /api/ai/suggest`, `PATCH /api/me/ai-key`,
+  `DELETE /api/me/ai-key` - and an AI assistant panel in Settings.
+  - A server key in the environment (`GROQ_API_KEY`, `GEMINI_API_KEY`,
+    `OPENROUTER_API_KEY`, or `CLOUDFLARE_AI_TOKEN` + `CLOUDFLARE_ACCOUNT_ID`;
+    `AI_PROVIDER`/`AI_MODEL` override the pick) turns it on for the whole
+    deployment. Without one, an account can store its own key, encrypted, in
+    `profiles.prefs.ai`; a guest workspace keeps the key in the browser and
+    calls the provider from there.
+  - Three tasks: triage a finding, draft a remediation note, turn a finding
+    into a report summary. **Suggestions are proposals, never writes.** Prose
+    fields only fill a field that is empty; fields that already have a value
+    come back as a `{key, from, to}` proposal that the editor shows struck
+    through for the reviewer to accept. `summary` is never written back and a
+    suggestion cannot rename a finding. A non-JSON reply fills nothing.
+  - Only the finding's non-secret fields (no reporter, no `secret`, no member
+    list) are sent, clipped to 4000 characters; the prompt frames them as data.
+    Free tiers that train on prompts are flagged in the panel before a key is
+    saved, and the docs say to keep client data off those.
+  - Errors are mapped, not leaked: a rejected key is `503` naming Settings, a
+    provider rate limit is `429`, an unknown failure is `502`, and the finding
+    title is never echoed back.
+- `src/test/importers.test.ts` (CodeQL SARIF: CWE/rule, severity, asset),
+  `src/test/ai.test.ts` (provider table, prompt framing, `applySuggestion`),
+  `src/test/ai-routes.test.ts` (the twelve route behaviours above) and
+  `src/test/members-page.test.tsx`.
+
 ### Changed
+
+- **Members and roles work on a phone.** The page's only navigation was the
+  Settings-style section dropdown, which collapsed to one full-width pill
+  reading "Team" on mobile; Status and Actions scrolled off-screen and there
+  was no invite affordance. Members now opens with the same tab strip as the
+  other pages (Team, Invite, Join, Roles), the member list is a flat row list
+  that wraps its action buttons onto a second line under 640px, and the invite
+  form has its own tab and header button.
+- `.env.example` documents four free SMTP relays that speak the existing
+  `MITIGO_SMTP_*` path (Brevo, SMTP2GO, MailerSend, Mailjet - host, port and
+  free quota) with a reminder to authenticate SPF, DKIM and DMARC first. No
+  mail code changed.
 
 - **Empty states and page chrome no longer read as generated placeholder UI.**
   - The empty state was a centred "hero" panel: a bordered card holding a

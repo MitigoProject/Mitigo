@@ -18,6 +18,20 @@ export type ApiRoute = {
 export const API_ROUTES: ApiRoute[] = [
   {
     "method": "GET",
+    "path": "/api/ai/status",
+    "key": "GET /api/ai/status",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "POST",
+    "path": "/api/ai/suggest",
+    "key": "POST /api/ai/suggest",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "GET",
     "path": "/api/announcements",
     "key": "GET /api/announcements",
     "isPublic": false,
@@ -146,6 +160,13 @@ export const API_ROUTES: ApiRoute[] = [
     "params": []
   },
   {
+    "method": "POST",
+    "path": "/api/importers/sarif",
+    "key": "POST /api/importers/sarif",
+    "isPublic": false,
+    "params": []
+  },
+  {
     "method": "DELETE",
     "path": "/api/invites/:id",
     "key": "DELETE /api/invites/:id",
@@ -222,6 +243,20 @@ export const API_ROUTES: ApiRoute[] = [
     "method": "GET",
     "path": "/api/me/activity",
     "key": "GET /api/me/activity",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "DELETE",
+    "path": "/api/me/ai-key",
+    "key": "DELETE /api/me/ai-key",
+    "isPublic": false,
+    "params": []
+  },
+  {
+    "method": "PATCH",
+    "path": "/api/me/ai-key",
+    "key": "PATCH /api/me/ai-key",
     "isPublic": false,
     "params": []
   },
@@ -1045,5 +1080,9 @@ export const SELF_SERVICE_ROUTES: string[] = [
   "POST /api/projects/:pid/watchers",
   "GET /api/connectors/cve/:id",
   "GET /api/connectors/recent",
-  "GET /api/connectors/latest"
+  "GET /api/connectors/latest",
+  "GET /api/ai/status",
+  "POST /api/ai/suggest",
+  "PATCH /api/me/ai-key",
+  "DELETE /api/me/ai-key"
 ];

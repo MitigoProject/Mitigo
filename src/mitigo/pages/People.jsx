@@ -43,6 +43,7 @@ import { fileToB64 } from "../api.js";
 import { Denied, NotFound, REPORT_TEMPLATES } from "./Work.jsx";
 import { DownloadBar } from "../download.jsx";
 import { ConnectorsCard } from "../connectors.jsx";
+import { AiSettingsCard } from "../ai-cards.jsx";
 import { AppearanceCard } from "../AppearanceCard.jsx";
 import { StorageCard } from "../StorageCard.jsx";
 import { PROJECT_FILE_DEFAULTS } from "../storage-caps.js";
@@ -110,8 +111,33 @@ export function Members({ param }) {
           onChange: setMTab,
           label: "Members sections",
         }}
-        actions={<Btn onClick={() => ctx.nav("overview/" + pid)}>{proj.name}</Btn>}
+        actions={
+          <Btn
+            onClick={() => ctx.nav("overview/" + pid)}
+            title={"Open the project overview: " + proj.name}
+          >
+            Project overview
+          </Btn>
+        }
       />
+      {/* The section strip comes back beside the dropdown: the dropdown hides
+          Invite and Roles behind a closed menu whose mobile label reads only
+          "Team", so on a phone the way to add a person was invisible. The
+          strip keeps every section one tap away at every width. */}
+      <nav className="page-tabs" aria-label="Members sections">
+        {MEMBERS_SECTIONS.map((sec) => (
+          <button
+            key={sec.id}
+            type="button"
+            className={"page-tab" + (sec.id === mTab ? " on" : "")}
+            aria-current={sec.id === mTab ? "page" : undefined}
+            onClick={() => setMTab(sec.id)}
+          >
+            <Icon name={sec.icon} size={15} />
+            {sec.label}
+          </button>
+        ))}
+      </nav>
       <p className="m set-note">
         {(MEMBERS_SECTIONS.find((s) => s.id === mTab) || MEMBERS_SECTIONS[0]).note}
       </p>
@@ -119,86 +145,96 @@ export function Members({ param }) {
         <section className="dsec">
           <div className="dgrid">
             <Card title="Team">
-              <Table
-                cols={["Name", "Email", "Role", "Status", "Actions"]}
-                rows={members.map((m) => {
+              <div className="row" style={{ marginBottom: 10 }}>
+                <Btn kind="pri" onClick={() => setMTab("invite")}>
+                  <Icon name="plus" size={15} />
+                  Invite member
+                </Btn>
+                <Btn onClick={() => ctx.nav("rules/" + pid)}>Project settings</Btn>
+              </div>
+              <ul className="rowlist member-list">
+                {members.map((m) => {
+                  const who = ctx.userByName(m.userId);
                   const roleVal =
                     m.role === "custom" ? "custom|" + (m.customRole || "custom") : m.role;
                   const suspended = m.status === "suspended";
-                  return [
-                    <span key="n" style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
-                      <Avatar u={ctx.userByName(m.userId)} /> {ctx.userByName(m.userId).name}
-                    </span>,
-                    ctx.userByName(m.userId).email,
-                    <select
-                      key="r"
-                      value={roleVal}
-                      style={{ width: 190 }}
-                      onChange={(e) => {
-                        const v = e.target.value;
-                        if (v.startsWith("custom|"))
-                          ctx.changeRole(pid, m.id, "custom", v.split("|")[1]);
-                        else ctx.changeRole(pid, m.id, v);
-                      }}
-                    >
-                      {BUILTIN_ROLES.map((r) => (
-                        <option key={r.name}>{r.name}</option>
-                      ))}
-                      {customRoles.map((cr) => (
-                        <option key={cr.id} value={"custom|" + cr.name}>
-                          {cr.name} (custom)
-                        </option>
-                      ))}
-                    </select>,
-                    <span key="s" className={suspended ? "p High" : "p"}>
-                      {suspended ? "Suspended" : "Active"}
-                    </span>,
-                    <span key="a" className="row">
-                      {suspended ? (
-                        <Btn onClick={() => ctx.setMemberStatus(m.id, "active")}>Reactivate</Btn>
-                      ) : (
-                        <Btn
-                          disabled={m.userId === ctx.user.id}
-                          title={
-                            m.userId === ctx.user.id
-                              ? "You cannot suspend yourself"
-                              : "Pause their access without removing them"
-                          }
-                          onClick={() => {
-                            if (
-                              confirm(
-                                "Suspend " +
-                                  ctx.userByName(m.userId).name +
-                                  "? They lose access until reactivated; their work stays.",
-                              )
-                            )
-                              ctx.setMemberStatus(m.id, "suspended");
+                  return (
+                    <li className="rowitem member-row" key={m.id}>
+                      <Avatar u={who} />
+                      <div className="member-main">
+                        <p className="member-name">
+                          {who.name}
+                          {m.userId === ctx.user.id ? <span className="m"> (you)</span> : null}
+                          {suspended ? <span className="p High">Suspended</span> : null}
+                        </p>
+                        <p className="m member-email">{who.email || "No email on file"}</p>
+                      </div>
+                      <div className="member-acts">
+                        <label className="sr-only" htmlFor={"role-" + m.id}>
+                          Role for {who.name}
+                        </label>
+                        <select
+                          id={"role-" + m.id}
+                          value={roleVal}
+                          onChange={(e) => {
+                            const v = e.target.value;
+                            if (v.startsWith("custom|"))
+                              ctx.changeRole(pid, m.id, "custom", v.split("|")[1]);
+                            else ctx.changeRole(pid, m.id, v);
                           }}
                         >
-                          Suspend
+                          {BUILTIN_ROLES.map((r) => (
+                            <option key={r.name}>{r.name}</option>
+                          ))}
+                          {customRoles.map((cr) => (
+                            <option key={cr.id} value={"custom|" + cr.name}>
+                              {cr.name} (custom)
+                            </option>
+                          ))}
+                        </select>
+                        {suspended ? (
+                          <Btn onClick={() => ctx.setMemberStatus(m.id, "active")}>Reactivate</Btn>
+                        ) : (
+                          <Btn
+                            disabled={m.userId === ctx.user.id}
+                            title={
+                              m.userId === ctx.user.id
+                                ? "You cannot suspend yourself"
+                                : "Pause their access without removing them"
+                            }
+                            onClick={() => {
+                              if (
+                                confirm(
+                                  "Suspend " +
+                                    who.name +
+                                    "? They lose access until reactivated; their work stays.",
+                                )
+                              )
+                                ctx.setMemberStatus(m.id, "suspended");
+                            }}
+                          >
+                            Suspend
+                          </Btn>
+                        )}
+                        <Btn
+                          className="danger"
+                          onClick={() => {
+                            if (confirm("Remove " + who.name + " from " + proj.name + "?"))
+                              ctx.removeMember(pid, m.id);
+                          }}
+                        >
+                          Remove
                         </Btn>
-                      )}
-                      <Btn
-                        className="danger"
-                        onClick={() => {
-                          if (
-                            confirm(
-                              "Remove " +
-                                ctx.userByName(m.userId).name +
-                                " from " +
-                                proj.name +
-                                "?",
-                            )
-                          )
-                            ctx.removeMember(pid, m.id);
-                        }}
-                      >
-                        Remove
-                      </Btn>
-                    </span>,
-                  ];
+                      </div>
+                    </li>
+                  );
                 })}
-              />
+              </ul>
+              {!members.length && (
+                <p className="m" style={{ fontSize: 13 }}>
+                  No members yet. Use Invite member to add the first person.
+                </p>
+              )}
               <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
                 Suspended members keep their history but cannot sign in to this project. The last
                 Owner cannot be suspended, demoted or removed - transfer ownership first (Project
@@ -1855,6 +1891,12 @@ const SETTINGS_SECTIONS = [
     note: "Outbound webhooks and the CVE connector.",
   },
   {
+    id: "ai",
+    icon: "sparkles",
+    label: "AI assistant",
+    note: "Free AI drafting for findings, and the terms for each provider.",
+  },
+  {
     id: "backups",
     icon: "cloud",
     label: "Backups",
@@ -2147,6 +2189,11 @@ export function Settings() {
             </p>
           </Card>
           <ConnectorsCard />
+        </Grid>
+      )}
+      {section === "ai" && (
+        <Grid>
+          <AiSettingsCard />
         </Grid>
       )}
       {section === "backups" && (
