@@ -1894,7 +1894,7 @@ const SETTINGS_SECTIONS = [
     id: "ai",
     icon: "sparkles",
     label: "AI assistant",
-    note: "Free AI drafting for findings, and the terms for each provider.",
+    note: "Migi: free AI drafting for findings, and the terms for each provider.",
   },
   {
     id: "backups",

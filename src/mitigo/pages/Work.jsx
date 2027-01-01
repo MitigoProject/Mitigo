@@ -1369,13 +1369,14 @@ function EditorView({ param }) {
             </p>
           )}
         </Card>
-        <Card title="AI: draft the whole report" className="wide">
+        <Card title="Migi: write the report for me" className="wide">
           <AiDraftCard
             template={f.template}
+            finding={f}
             onApply={(draft) => setF((old) => ({ ...old, ...draft }))}
           />
         </Card>
-        <Card title="AI assistance" className="wide">
+        <Card title="Migi: draft a section" className="wide">
           <AiAssist finding={f} onApply={(patch) => setF((old) => ({ ...old, ...patch }))} />
         </Card>
         <Card title="Summary, impact and reproduction" className="wide">

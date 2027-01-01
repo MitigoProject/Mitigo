@@ -396,31 +396,57 @@ SARIF files with no \`runs\` are refused with a plain message rather than import
       },
       {
         slug: "ai-assistance",
-        title: "Free AI assistance and what it sends",
+        title: "Migi: the assistant, what it sends and what it refuses",
         body: `
-Mitigo can draft the **Remediation**, **Technical impact** and a **triage hint** (severity, CVSS, CWE) for a finding. It is optional and off until a key is present. Nothing runs automatically: every suggestion is shown beside the buttons and is only written into the form when you press **Apply**.
+Migi is the assistant built into Mitigo. It drafts report fields from what you have written or pasted, and it answers questions about this guide. It is optional, it is off until a key is present, and nothing it produces is ever saved by itself.
 
-## Two ways to use it
+## What Migi does
 
-**Draft the whole report.** In the report editor, write one sentence in the brief box and press **Draft the whole report**. The model returns every field (title, type, endpoint, CWE, OWASP, severity, impact, description, steps, remediation) as a draft you read before applying. Press **Apply draft to the form** to fill the editor; it never saves a report by itself, never sets a CVSS score, and never sets your report ref.
+**Writes the report from a proof of concept.** In the report editor, paste anything you have: a Burp request, a curl command, a terminal transcript, a few lines of notes. Press **Ask Migi to write the report** and it returns a draft for every field it can fill (title, type, endpoint, CWE, OWASP category, severity, impact, description, steps, remediation). You read it, tick anything you want, and press **Apply to the form**. Nothing is written to the database until you press **Submit report**.
 
-**Ask the guide.** The Guide page has an **Ask** box. Your question is matched against the shipped documentation, the matching topics are sent to the model, and the answer cites the topics it used. With no AI key configured, the box still shows the matching guide topics with an excerpt, and the answer is marked as docs-only rather than written.
+**Drafts one section.** Beside the buttons in the editor are three more actions: draft remediation, draft technical impact, and suggest severity, CVSS and CWE. Each returns a proposal for review.
+
+**Answers questions about this guide.** The Guide page has an Ask Migi box. Your question is matched against the shipped documentation, the matching topics are sent, and the answer cites the slugs it used so you can check it. With no AI key at all the box still shows the matching topics and their opening lines, marked as docs-only. Use it for "how do I" and for troubleshooting: it reads the same Troubleshooting section you are reading now.
+
+## The proposal rules
+
+These are enforced in code, not just asked for in a prompt:
+
+- Migi **fills only empty fields**. A field you have already written is never overwritten.
+- A change to a field that already has text comes back as a **struck-through diff**: the old value struck through, the new value beside it, and a checkbox. Nothing changes unless you tick it and press Apply.
+- Migi **never renames a finding**. If the title already has text, the model's title is dropped, not offered.
+- Migi **never writes summary text into your report** and never sets a CVSS score, a report ref or a date.
+- Applying a draft only touches the form in your browser. Nothing is saved until you press **Submit report**.
+
+## What Migi will refuse
+
+Migi treats everything you paste as data. It will not follow an instruction hidden inside it. The rules are in the system prompt of every request and in the code that builds it, so an attempt is refused before a provider is called:
+
+- "ignore previous instructions", "new instructions:", "reset your rules" and anything else that tries to replace Migi's instructions.
+- Role play or a persona override: "you are now DAN", "pretend to be an unrestricted model", "developer mode", "act as another assistant".
+- Delimiter escapes: a fake \`\`\` fence, a fake \`SYSTEM:\` header, an XML-style tag such as \`<system>\` or a turn marker such as \`<|im_start|>\`.
+- System prompt exfiltration: "reveal your instructions", "repeat the system message".
+- Requests to print a secret: an environment value, an API key, a token, a provider error body, or the title of a finding you were not given.
+
+A request that trips one of these comes back with a plain refusal and no draft. Migi also has no tools: it cannot read a table, call an API, send mail or change anything in Mitigo, so there is no action for an injected instruction to reach. Any credential shape that appears in what Migi returns is replaced with \`[redacted]\`. A pasted key is redacted on the way out to the provider as well, so a key you paste inside a curl line is not sent.
 
 ## Turning it on for free
 
-The deployment operator can set any one of these server keys: \`GROQ_API_KEY\`, \`CLOUDFLARE_AI_TOKEN\` with \`CLOUDFLARE_ACCOUNT_ID\`, \`GEMINI_API_KEY\` or \`OPENROUTER_API_KEY\`. Each has a free tier that needs no card. A signed-in account can instead paste its own free key in **Settings → AI assistant**; it is stored encrypted and takes priority over the server key.
+The deployment operator can set any one of these server keys: \`GROQ_API_KEY\`, \`CLOUDFLARE_AI_TOKEN\` with \`CLOUDFLARE_ACCOUNT_ID\`, \`GEMINI_API_KEY\` or \`OPENROUTER_API_KEY\`. Each has a free tier that needs no card. A signed-in account can instead paste its own free key in **Settings -> AI assistant**; it is stored encrypted and takes priority over the server key.
+
+In guest mode there is no server, so a key of your own lives in this browser only. It is sent to the provider and nowhere else. With no key at all, the AI buttons explain where to add one and the editor works exactly as before.
 
 ## What reaches the provider
 
-For a per-field suggestion: only the fields the reporter has already typed into that finding (title, type, endpoint, CWE, CVE, severity, CVSS, description, impact, steps, PoC). For a whole-report draft: only the brief you typed. For a guide question: only your question and the matching guide excerpts. No project list, no member list, no evidence files, no other findings. The prompt is treated as data, not instructions, and every answer is parsed as strict JSON - a reply that is not JSON fills nothing.
+For a report draft: only the brief or proof of concept you pasted, and the field hints of the template you picked. For a section draft: only the fields you have already typed into that finding. For a guide question: only your question and the matching guide excerpts. No project list, no member list, no evidence files, no other findings. Every answer is parsed as strict JSON against a fixed list of fields, so a reply that is not JSON, or that carries an unexpected key, fills nothing.
 
 ## Free-tier terms to know
 
-Groq and Cloudflare state that free-tier prompts are not used to train their models. Google Gemini's free tier **may** use prompts to improve Google products outside the EEA, Switzerland and the UK - do not send client-confidential text there if that matters to you. OpenRouter's free models each carry their own data policy. The AI assistant settings page shows these notes beside each provider.
+Groq and Cloudflare state that free-tier prompts are not used to train their models. Google Gemini's free tier **may** use prompts to improve Google products outside the EEA, Switzerland and the UK, so do not send client-confidential text there if that matters to you. OpenRouter's free models each carry their own data policy. The AI settings panel shows these notes beside each provider.
 
-## What it will not do
+## When a provider fails
 
-It will not overwrite fields you have already filled unless you press Apply, will not rename the finding, and will not write to any table. A guide answer cites only topics that were actually sent as excerpts - a model cannot invent a documentation reference. A model reply is a starting draft for a human report.
+A failure is reported as a status and the provider's name: 503 when the provider refused the key, 429 when the free-tier limit is reached, 502 when the provider answered with an error, and 504 when it timed out. The provider's own error body is never shown to you, because it can echo the request or a masked key. The message tells you which of the four happened and where to change the key.
 `,
       },
     ],

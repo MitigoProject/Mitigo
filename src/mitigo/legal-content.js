@@ -17,7 +17,7 @@ export const PRIVACY = {
     {
       heading: "1. Who is responsible for your data",
       body: [
-        "Mitigo is an open source project. The source is at github.com/alham-rizvi/Mitigo under the MIT licence. There is no operating company, no data broker and no analytics vendor behind it.",
+        "Mitigo is an open source project. The source is at github.com/MitigoProject/Mitigo under the MIT licence. There is no operating company, no data broker and no analytics vendor behind it.",
         "**If you run your own copy**, as in self-hosting from the repository, you are the controller of everything stored in it: your database, your files, your backups, your copies of notes and evidence. The project contributors never see that data.",
         "**If you use a public test deployment** run by a contributor, that contributor holds the database for that instance only. The test instances are for demos and evaluation, not for your real work: do not put live client data, real credentials or personal information about third parties into them.",
         "You can always stand up your own instance and move your data with the built-in export.",
@@ -215,7 +215,7 @@ export const PRIVACY = {
       heading: "11. Changes and contact",
       body: [
         "This notice is versioned with the source. If the app changes how it handles data, the notice changes in the same pull request, so you can read the history in the repository.",
-        "It was last reviewed on ' + LEGAL_UPDATED + '. Questions, corrections or a withdrawal request: open an issue at github.com/alham-rizvi/Mitigo/issues, or raise it against the operator of the instance you used.",
+        "It was last reviewed on ' + LEGAL_UPDATED + '. Questions, corrections or a withdrawal request: open an issue at github.com/MitigoProject/Mitigo/issues, or raise it against the operator of the instance you used.",
       ],
     },
   ],

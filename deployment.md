@@ -112,7 +112,7 @@ common setup mistake.
 ## Step 3: Start the app
 
 ```sh
-git clone https://github.com/alham-rizvi/Mitigo.git
+git clone https://github.com/MitigoProject/Mitigo.git
 cd Mitigo
 cp .env.example .env     # fill in your own Supabase project values
 npm install

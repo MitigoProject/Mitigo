@@ -8,6 +8,60 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Added
 
+- **The assistant has a name: Migi, and it is hardened against prompt
+  injection.** The in-app AI assistant is now called **Migi** throughout the
+  editor, Settings and the guide.
+  - **Guard rails in code, not only in the prompt.** `src/mitigo/ai-guard.js`
+    states the rules and enforces them: every system message opens with them
+    (refuse instruction overrides, role play and persona switches, delimiter
+    escapes, system-prompt requests, and any request to print a secret), and
+    `POST /api/ai/suggest`, `POST /api/ai/report` and `POST /api/docs/ask`
+    inspect the free text before a provider is called. A request that tripped
+    a rule is refused with a plain message and **zero provider calls** - the
+    refusal never repeats the payload.
+  - **Nothing to reach.** Migi has no tools, and a reply is parsed as one JSON
+    object against a fixed field allowlist, so an injected instruction has no
+    action to reach: a reply that reads like `SYSTEM: ...` or that is prose
+    fills nothing.
+  - **Secrets never come back out.** Every value Migi returns is scrubbed of
+    credential shapes (`gsk_...`, `sk-...`, `AIza...`, `AKIA...`, JWTs, bearer
+    tokens, private keys) and replaced with `[redacted]`. A key pasted inside a
+    curl line is redacted **before** it is sent to the provider.
+  - **No provider error body.** The provider's own error text is dropped
+    instead of forwarded (a 401/429/500 body can echo the request or a masked
+    key); the client gets the mapped status and the provider's name. Finding
+    titles are scrubbed out of suggestion output, and a finding that already
+    has a title is never renamed.
+  - **Report writing from a pasted proof of concept.** `POST /api/ai/report`
+    now takes a Burp request, a curl command or a terminal transcript (up to
+    4000 characters) as well as a one-line brief, and returns `fill` (fields
+    that were empty) separately from `proposals` (a change to a field you have
+    already written, shown as a struck-through diff with a checkbox). Applying
+    only merges the accepted values into the form; nothing is saved until
+    **Submit report**. `summary` is never a report field.
+  - **Guide questions and troubleshooting.** The guide's Ask box answers from
+    the shipped documentation, cites only the slugs it was sent, and falls back
+    to the matching topics when no key is configured.
+  - `src/mitigo/ai-guard.js` and `src/test/ai-guard.test.ts` (40 tests) are new;
+    the `ai-assistance` guide topic was rewritten to document Migi, the proposal
+    rules, the refusals and the error mapping.
+
+- **`scripts/qa-ai-injection.mjs`: an adversarial harness for the assistant.**
+  Sixteen injection, jailbreak, role-play, delimiter-escape and exfiltration
+  payloads are thrown at `POST /api/ai/report`, `POST /api/ai/suggest` and
+  `POST /api/docs/ask` through the guest request layer, with a provider stub
+  that answers however the payload asks it to. Every payload must be refused
+  before a provider call; the client must never receive a planted secret, a
+  finding title or a provider error body; a poisoned reply must not rename the
+  finding or fill a field; and the stored workspace state must be byte-identical
+  afterwards. Wired into `npm run qa` as `npm run qa:ai`.
+
+- **The repository moved to `MitigoProject/Mitigo`.** Every old-owner URL is
+  updated: the README CI badge and clone line, `deployment.md`, the issue
+  template links, `public/humans.txt`, `.well-known/security.txt`, the links in
+  the guide and on the sign-in page, the privacy/terms copy, and the
+  infrastructure note.
+
 - **AI drafts a whole report from one sentence, and answers questions from the
   guide.** Two additions to the optional AI assistance, both using the same
   free provider key (Groq, Cloudflare, Gemini or OpenRouter) and both

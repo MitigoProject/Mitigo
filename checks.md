@@ -10,10 +10,12 @@ npm run build            # production build must succeed
 npm run qa:guest         # guest-mode end-to-end
 npm run qa:collab        # two accounts collaborating
 npm run qa:security      # cross-account confidentiality
+npm run qa:ai            # Migi: prompt injection, jailbreak and exfiltration payloads
 ```
 
 Server for local runs: `npm run dev` (port 5173). The QA scripts in
-`scripts/qa-guest.mjs`, `qa-collab.mjs` and `qa-security.mjs` talk to it.
+`scripts/qa-guest.mjs`, `qa-collab.mjs`, `qa-security.mjs` and `qa-ai-injection.mjs`
+talk to it.
 
 ---
 

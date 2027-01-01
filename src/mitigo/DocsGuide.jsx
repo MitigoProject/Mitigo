@@ -340,21 +340,21 @@ export function DocsGuide() {
               Contribute & support
             </div>
             <a
-              href="https://github.com/alham-rizvi/Mitigo/fork"
+              href="https://github.com/MitigoProject/Mitigo/fork"
               target="_blank"
               rel="noopener noreferrer"
             >
               Contribute: fork on GitHub ↗
             </a>
             <a
-              href="https://github.com/alham-rizvi/Mitigo/issues/new"
+              href="https://github.com/MitigoProject/Mitigo/issues/new"
               target="_blank"
               rel="noopener noreferrer"
             >
               Report an issue ↗
             </a>
             <a
-              href="https://github.com/alham-rizvi/Mitigo/issues"
+              href="https://github.com/MitigoProject/Mitigo/issues"
               target="_blank"
               rel="noopener noreferrer"
             >
@@ -384,6 +384,9 @@ export function DocsGuide() {
           <article className="guide-article" ref={articleRef}>
             {ctx.user && (
               <div className="guide-ask-wrap">
+                <p style={{ fontSize: 12.5, fontWeight: 600, marginBottom: 6 }}>
+                  Ask Migi about the guide
+                </p>
                 <DocsAsk />
               </div>
             )}
@@ -502,7 +505,7 @@ export function DocsGuide() {
             <p className="m guide-editrow" style={{ fontSize: 13, marginTop: 22 }}>
               Guide source lives in the repo (
               <a
-                href="https://github.com/alham-rizvi/Mitigo/tree/main/src/mitigo"
+                href="https://github.com/MitigoProject/Mitigo/tree/main/src/mitigo"
                 target="_blank"
                 rel="noopener noreferrer"
               >

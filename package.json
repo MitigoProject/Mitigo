@@ -15,7 +15,8 @@
     "qa:guest": "node scripts/qa-guest.mjs",
     "qa:collab": "node scripts/qa-collab.mjs",
     "qa:security": "node scripts/qa-security.mjs",
-    "qa": "node scripts/qa-guest.mjs && node scripts/qa-collab.mjs && node scripts/qa-security.mjs"
+    "qa:ai": "node scripts/qa-ai-injection.mjs",
+    "qa": "node scripts/qa-guest.mjs && node scripts/qa-collab.mjs && node scripts/qa-security.mjs && node scripts/qa-ai-injection.mjs"
   },
   "overrides": {
     "rolldown": "1.2.1",
