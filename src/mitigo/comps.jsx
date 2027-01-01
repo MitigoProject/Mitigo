@@ -161,7 +161,7 @@ export const List = ({ items }) => (
     ))}
   </div>
 );
-export const Empty = ({ title, note, cta, go }) => (
+export const Empty = ({ title, note, cta, go, onCta }) => (
   <Card wide title={null} className="">
     <div className="empty-hero">
       <h2 style={{ fontSize: 20, marginBottom: 8 }}>{title}</h2>
@@ -169,7 +169,7 @@ export const Empty = ({ title, note, cta, go }) => (
         {note}
       </p>
       {cta && (
-        <Btn kind="pri" go={go}>
+        <Btn kind="pri" go={go} onClick={onCta}>
           {cta}
         </Btn>
       )}

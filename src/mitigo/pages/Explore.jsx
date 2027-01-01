@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { useApp } from "../store.jsx";
-import { Card, Grid, Btn, Head, Table, SevPill } from "../comps.jsx";
-import { RecentVulnsCard, CveLookup, ConnectorsCard } from "../connectors.jsx";
+import { Card, Btn, Head, Table, SevPill, List } from "../comps.jsx";
+import { RecentVulnsCard, CveLookup } from "../connectors.jsx";
 
 // Which external data sources Mitigo can pull from, what each gives you, and
 // whether it is wired up on this deployment. Everything is fetched server-side,
@@ -171,9 +171,38 @@ function StatusChip({ status }) {
   );
 }
 
+const EXPLORE_SECTIONS = [
+  {
+    id: "posture",
+    label: "Workspace posture",
+    note: "A quick read of what is loaded in this workspace right now.",
+  },
+  {
+    id: "cve",
+    label: "CVE lookup",
+    note: "Look up one CVE across OSV, CISA KEV and EPSS - fetched by the server, no key needed.",
+  },
+  {
+    id: "recent",
+    label: "Recent vulnerabilities",
+    note: "Newly published CVEs straight from the NVD feed, with severity and CVSS.",
+  },
+  {
+    id: "connectors",
+    label: "Connectors",
+    note: "What can be connected to this deployment, and what each source gives you.",
+  },
+  {
+    id: "limits",
+    label: "Rate limiting",
+    note: "The limiter's own policy, read from the server, plus a bounded test burst.",
+  },
+];
+
 export function Explore() {
   const ctx = useApp();
   const [cve, setCve] = useState("");
+  const [tab, setTab] = useState("posture");
 
   // Workspace posture, computed once from the loaded state - no extra requests.
   const posture = useMemo(() => {
@@ -199,47 +228,97 @@ export function Explore() {
     ];
   }, [ctx.projects, ctx.assets, ctx.reports]);
 
+  const current = EXPLORE_SECTIONS.find((s) => s.id === tab) || EXPLORE_SECTIONS[0];
+
   return (
     <>
-      <Head
-        title="Explore"
-        muted="connectors, recent vulnerabilities and the external data this workspace can pull"
-      />
+      <Head title="Explore" muted={current.label} />
+      <nav className="page-tabs" aria-label="Explore sections">
+        {EXPLORE_SECTIONS.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            className={"page-tab" + (s.id === tab ? " on" : "")}
+            aria-current={s.id === tab ? "page" : undefined}
+            onClick={() => setTab(s.id)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </nav>
+      <p className="m set-note">{current.note}</p>
 
-      <Grid>
-        <Card title="Workspace posture" sub="a quick read of what is loaded in this workspace">
-          <Table cols={["Metric", "Count"]} rows={posture.map((p) => [p.label, String(p.value)])} />
-        </Card>
-        <Card title="Look up a CVE" sub="OSV + CISA KEV + EPSS, fetched by the server">
-          <CveLookup value={cve} onChange={setCve} />
-        </Card>
-      </Grid>
+      {tab === "posture" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card title="Workspace posture" className="span8">
+              <Table
+                cols={["Metric", "Count"]}
+                rows={posture.map((p) => [p.label, String(p.value)])}
+              />
+            </Card>
+            <Card title="At a glance" className="span4">
+              <List
+                items={[
+                  `${posture[0].value} project${posture[0].value === 1 ? "" : "s"} visible to you`,
+                  `${posture[1].value} asset${posture[1].value === 1 ? "" : "s"} tracked`,
+                  `${posture[3].value} finding${posture[3].value === 1 ? "" : "s"} still open`,
+                  `Every external source is fetched server-side - no key reaches the browser`,
+                ]}
+              />
+            </Card>
+          </div>
+        </section>
+      )}
 
-      <RateLimitCard />
+      {tab === "cve" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card title="Look up a CVE" sub="OSV + CISA KEV + EPSS, fetched by the server">
+              <CveLookup value={cve} onChange={setCve} />
+            </Card>
+          </div>
+        </section>
+      )}
 
-      <Card
-        title="Connectors"
-        className="wide"
-        sub="what can be connected, and what each source gives you"
-      >
-        <p className="m" style={{ fontSize: 12.5, marginBottom: 12 }}>
-          Every connector is called from the server (relative <code>/api/connectors/…</code>{" "}
-          routes), so no API key or third-party origin is ever exposed to the browser - the
-          Content-Security-Policy only allows this origin plus Supabase.
-        </p>
-        <Table
-          cols={["Source", "Gives you", "Status", "What it does"]}
-          rows={SOURCES.map((s) => [
-            <b key="n">{s.name}</b>,
-            s.kind,
-            <StatusChip key="s" status={s.status} />,
-            s.what,
-          ])}
-        />
-      </Card>
+      {tab === "recent" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <RecentVulnsCard />
+          </div>
+        </section>
+      )}
 
-      <RecentVulnsCard />
-      <ConnectorsCard />
+      {tab === "connectors" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card title="Connectors" sub="what can be connected, and what each source gives you">
+              <p className="m" style={{ fontSize: 12.5, marginBottom: 12 }}>
+                Every connector is called from the server (relative <code>/api/connectors/…</code>{" "}
+                routes), so no API key or third-party origin is ever exposed to the browser - the
+                Content-Security-Policy only allows this origin plus Supabase.
+              </p>
+              <Table
+                cols={["Source", "Gives you", "Status", "What it does"]}
+                rows={SOURCES.map((s) => [
+                  <b key="n">{s.name}</b>,
+                  s.kind,
+                  <StatusChip key="s" status={s.status} />,
+                  s.what,
+                ])}
+              />
+            </Card>
+          </div>
+        </section>
+      )}
+
+      {tab === "limits" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <RateLimitCard />
+          </div>
+        </section>
+      )}
     </>
   );
 }

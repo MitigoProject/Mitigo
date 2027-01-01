@@ -208,9 +208,6 @@ function Header() {
         <Btn go="audit" kind={on("audit")}>
           Audit log
         </Btn>
-        <Btn go="search" kind={on("search")}>
-          Search
-        </Btn>
         <p className="menu-h">Account</p>
         <Btn go="settings" kind={on("settings")}>
           Settings

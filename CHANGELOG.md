@@ -20,6 +20,27 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
+- **UI pass across the app pages.** Projects is now a grid of project tiles with
+  an avatar-like initials badge and a single "New project" button (the form
+  opens in a modal instead of sitting under the list). Assets is a folder-group
+  view with clickable asset tiles and a modal editor instead of a two-box
+  "Folders / Asset information" split. Members and roles, Analytics, Explore and
+  API & health each gained a section strip so one screen holds one section
+  instead of a stack of cards: Members is Team / Invite / How people join /
+  Roles; Analytics is Overview / Trends / Breakdown / Quality & aging; Explore is
+  Workspace posture / CVE lookup / Recent vulnerabilities / Connectors / Rate
+  limiting; API & health is Service health / API keys / Backup destinations /
+  Public API / API playground / Examples.
+- Notifications, Audit log and Search lost their outer cards: notifications are
+  tappable rows with an unread dot, the audit log is a flat timed list, and
+  search results are flat rows grouped under Reports / Assets / People. The
+  duplicate "Search" item in the sections drawer is gone (the top search box is
+  the entry point).
+- Settings grew from six to ten sections: Notifications and Backups were pulled
+  out of Personal and "API, webhooks & backups", and Security & activity out of
+  Account. Old `?tab=integrations` deep links still work.
+- Cards in a grid row now stretch to their content, the grid columns are wider,
+  and long lists no longer sit inside a full-width card.
 - `src/mitigo/api.server.js` shed its attachment surface: the five file routes
   and the storage ceiling helpers now live in `src/mitigo/routes/storage.server.js`
   and register on the router through one call, so route order and behaviour are

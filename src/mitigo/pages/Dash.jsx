@@ -611,6 +611,39 @@ export function Dashboard() {
   );
 }
 
+const ANALYTICS_SECTIONS = [
+  {
+    id: "overview",
+    label: "Overview",
+    note: "Headline numbers: severity mix, time to fix and SLA burndown.",
+  },
+  {
+    id: "trends",
+    label: "Trends",
+    note: "How the backlog moves over time - monthly closes and the cumulative line.",
+  },
+  {
+    id: "breakdown",
+    label: "Breakdown",
+    note: "Where findings sit: by asset, by OWASP/CWE, by person.",
+  },
+  {
+    id: "quality",
+    label: "Quality & aging",
+    note: "Retest outcomes, dormant findings and this month vs last month.",
+  },
+];
+
+function initialAnalyticsSection() {
+  try {
+    const fromUrl = new URLSearchParams(window.location.search).get("tab");
+    if (fromUrl && ANALYTICS_SECTIONS.some((s) => s.id === fromUrl)) return fromUrl;
+  } catch {
+    /* no URL: fall through */
+  }
+  return ANALYTICS_SECTIONS[0].id;
+}
+
 export function Analytics() {
   const ctx = useApp();
   const live = ctx.reports.filter((r) => !r.deletedAt);
@@ -624,6 +657,18 @@ export function Analytics() {
   const dormant = dormantFindings(live, { days: 90 });
   const retest = retestPassRate(live);
   const compare = periodCompare(live, { days: 30 });
+  const [tab, setTab] = useState(initialAnalyticsSection);
+  const pick = (id) => {
+    setTab(id);
+    try {
+      const u = new URL(window.location.href);
+      u.searchParams.set("tab", id);
+      window.history.replaceState(null, "", u.toString());
+    } catch {
+      /* history unavailable: the in-memory selection still applies */
+    }
+  };
+  const current = ANALYTICS_SECTIONS.find((s) => s.id === tab) || ANALYTICS_SECTIONS[0];
   const ttf = (sev) => {
     const rs = closed.filter((r) => r.severity === sev);
     if (!rs.length) return ["-", ctx.rulesFor(ctx.projects[0]?.id || "").sla[sev] + " days"];
@@ -668,133 +713,183 @@ export function Analytics() {
     );
     ctx.say("Analytics CSV downloaded");
   };
+  const sevItems = SEVS.map((s) => ({
+    label: s,
+    value: ctx.reports.filter((r) => r.severity === s).length,
+    color: SEV_COLOR[s],
+  }));
   return (
     <>
-      <Head title="Analytics" actions={<Btn onClick={csv}>Export CSV</Btn>} />
-      <Grid three>
-        <Card title="Time to fix">
-          <Table
-            cols={["Severity", "Average", "SLA"]}
-            rows={SEVS.filter((s) => s !== "Info").map((s) => [s, ...ttf(s)])}
-          />
-        </Card>
-        <Card title="By OWASP category">
-          <List
-            items={Object.entries(owasp)
-              .sort((a, b) => b[1] - a[1])
-              .slice(0, 6)
-              .map(([k, v]) => `${k}: ${v}`)}
-          />
-        </Card>
-        <Card title="Team performance">
-          <Table
-            cols={["Member", "Fixed", "Reopened"]}
-            rows={Object.entries(team).map(([id, t]) => [
-              ctx.userByName(id).name,
-              t.fixed,
-              t.reopened,
-            ])}
-          />
-        </Card>
-        <Card title="Severity distribution" className="wide">
-          <div style={{ maxWidth: 640 }}>
-            <VBars
-              items={SEVS.map((s) => ({
-                label: s,
-                value: ctx.reports.filter((r) => r.severity === s).length,
-                color: SEV_COLOR[s],
-              }))}
-            />
+      <Head title="Analytics" muted={current.label} actions={<Btn onClick={csv}>Export CSV</Btn>} />
+      <nav className="page-tabs" aria-label="Analytics sections">
+        {ANALYTICS_SECTIONS.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            className={"page-tab" + (s.id === tab ? " on" : "")}
+            aria-current={s.id === tab ? "page" : undefined}
+            onClick={() => pick(s.id)}
+          >
+            {s.label}
+          </button>
+        ))}
+      </nav>
+      <p className="m set-note">{current.note}</p>
+
+      {tab === "overview" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card title="Time to fix" className="span6">
+              <Table
+                cols={["Severity", "Average", "SLA"]}
+                rows={SEVS.filter((s) => s !== "Info").map((s) => [s, ...ttf(s)])}
+              />
+            </Card>
+            <Card title="Team performance" className="span6">
+              {Object.keys(team).length ? (
+                <Table
+                  cols={["Member", "Fixed", "Reopened"]}
+                  rows={Object.entries(team).map(([id, t]) => [
+                    ctx.userByName(id).name,
+                    t.fixed,
+                    t.reopened,
+                  ])}
+                />
+              ) : (
+                <p className="m">Nothing closed yet, so there is no team performance to show.</p>
+              )}
+            </Card>
+            <Card title="Severity distribution" className="span8">
+              <VBars items={sevItems} />
+            </Card>
+            <Card title="SLA burndown (last 30 days)" className="span4">
+              <List items={burndown.slice(-7).map((b) => `${b.day}: ${b.overdue} overdue`)} />
+              <p className="m" style={{ fontSize: 12, marginTop: 6 }}>
+                Overdue open findings at each day-end. Falling is good.
+              </p>
+            </Card>
           </div>
-        </Card>
-        <Card title="Mean time to close by month">
-          <Table
-            cols={["Month", ...SEVS]}
-            rows={trends.map((b) => [
-              b.month,
-              ...SEVS.map((s) => (b.by[s] == null ? "-" : b.by[s] + "d")),
-            ])}
-          />
-          <p className="m" style={{ fontSize: 12, marginTop: 6 }}>
-            Average days from report to Closed, per severity. Dash means nothing closed that month.
-          </p>
-        </Card>
-        <Card title="SLA burndown (last 30 days)">
-          <List items={burndown.slice(-7).map((b) => `${b.day}: ${b.overdue} overdue`)} />
-          <p className="m" style={{ fontSize: 12, marginTop: 6 }}>
-            Overdue open findings at each day-end. Falling is good.
-          </p>
-        </Card>
-        <Card title="Findings by asset (heatmap data)">
-          <Table
-            cols={["Asset", "Open", "Crit", "High", "Med"]}
-            rows={heat.map((h) => [
-              h.asset,
-              h.total,
-              h.bySeverity.Critical || 0,
-              h.bySeverity.High || 0,
-              h.bySeverity.Medium || 0,
-            ])}
-          />
-        </Card>
-        <Card title="CWE / OWASP coverage">
-          {cwe.length ? (
-            <List items={cwe.map((c) => `${c.key}: ${c.count}`)} />
-          ) : (
-            <p className="m">No CWE or OWASP tags on findings yet.</p>
-          )}
-        </Card>
-        <Card title="Dormant findings (no activity 90+ days)">
-          {dormant.length ? (
-            <Table
-              cols={["Ref", "Title", "Idle"]}
-              rows={dormant.slice(0, 8).map((r) => [
-                <Btn key="b" onClick={() => ctx.nav("report/" + r.id)}>
-                  {r.refId}
-                </Btn>,
-                r.title,
-                r.idleDays + " days",
-              ])}
-            />
-          ) : (
-            <p className="m">Nothing is dormant. Nice.</p>
-          )}
-        </Card>
-        <Card title="Retest pass rate by assignee">
-          {retest.length ? (
-            <Table
-              cols={["Assignee", "Requested", "Passed", "Failed", "Pass %"]}
-              rows={retest.map((r) => [
-                r.assigneeId ? ctx.userByName(r.assigneeId).name : "Unassigned",
-                r.requested,
-                r.passed,
-                r.failed,
-                r.rate + "%",
-              ])}
-            />
-          ) : (
-            <p className="m">No revalidation outcomes recorded yet.</p>
-          )}
-        </Card>
-        <Card title="This month vs last month">
-          <List
-            items={[
-              `New findings: ${compare.newCur} (was ${compare.newPrev})`,
-              `Closed: ${compare.closedCur} (was ${compare.closedPrev})`,
-              compare.newCur > compare.newPrev
-                ? "Influx is rising - check triage capacity."
-                : "Influx is stable or falling.",
-            ]}
-          />
-        </Card>
-        <Card title="Cumulative timeline - reported vs closed (D3)" className="wide">
-          <CumulativeChart reports={ctx.reports} />
-          <p className="m" style={{ fontSize: 12 }}>
-            Last 180 days across every finding you can see. The widening gap between the lines is
-            the open backlog - open the tracker Timeline for per-finding lifecycles.
-          </p>
-        </Card>
-      </Grid>
+        </section>
+      )}
+
+      {tab === "trends" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card title="Mean time to close by month" className="span6">
+              <Table
+                cols={["Month", ...SEVS]}
+                rows={trends.map((b) => [
+                  b.month,
+                  ...SEVS.map((s) => (b.by[s] == null ? "-" : b.by[s] + "d")),
+                ])}
+              />
+              <p className="m" style={{ fontSize: 12, marginTop: 6 }}>
+                Average days from report to Closed, per severity. Dash means nothing closed that
+                month.
+              </p>
+            </Card>
+            <Card title="This month vs last month" className="span6">
+              <List
+                items={[
+                  `New findings: ${compare.newCur} (was ${compare.newPrev})`,
+                  `Closed: ${compare.closedCur} (was ${compare.closedPrev})`,
+                  compare.newCur > compare.newPrev
+                    ? "Influx is rising - check triage capacity."
+                    : "Influx is stable or falling.",
+                ]}
+              />
+            </Card>
+            <Card title="Cumulative timeline - reported vs closed (D3)">
+              <CumulativeChart reports={ctx.reports} />
+              <p className="m" style={{ fontSize: 12 }}>
+                Last 180 days across every finding you can see. The widening gap between the lines
+                is the open backlog - open the tracker Timeline for per-finding lifecycles.
+              </p>
+            </Card>
+          </div>
+        </section>
+      )}
+
+      {tab === "breakdown" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card title="Findings by asset" className="span6">
+              {heat.length ? (
+                <Table
+                  cols={["Asset", "Open", "Crit", "High", "Med"]}
+                  rows={heat.map((h) => [
+                    h.asset,
+                    h.total,
+                    h.bySeverity.Critical || 0,
+                    h.bySeverity.High || 0,
+                    h.bySeverity.Medium || 0,
+                  ])}
+                />
+              ) : (
+                <p className="m">No findings yet.</p>
+              )}
+            </Card>
+            <Card title="By OWASP category" className="span6">
+              {Object.keys(owasp).length ? (
+                <List
+                  items={Object.entries(owasp)
+                    .sort((a, b) => b[1] - a[1])
+                    .slice(0, 6)
+                    .map(([k, v]) => `${k}: ${v}`)}
+                />
+              ) : (
+                <p className="m">No OWASP categories tagged yet.</p>
+              )}
+            </Card>
+            <Card title="CWE / OWASP coverage" className="span6">
+              {cwe.length ? (
+                <List items={cwe.map((c) => `${c.key}: ${c.count}`)} />
+              ) : (
+                <p className="m">No CWE or OWASP tags on findings yet.</p>
+              )}
+            </Card>
+          </div>
+        </section>
+      )}
+
+      {tab === "quality" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card title="Retest pass rate by assignee" className="span6">
+              {retest.length ? (
+                <Table
+                  cols={["Assignee", "Requested", "Passed", "Failed", "Pass %"]}
+                  rows={retest.map((r) => [
+                    r.assigneeId ? ctx.userByName(r.assigneeId).name : "Unassigned",
+                    r.requested,
+                    r.passed,
+                    r.failed,
+                    r.rate + "%",
+                  ])}
+                />
+              ) : (
+                <p className="m">No revalidation outcomes recorded yet.</p>
+              )}
+            </Card>
+            <Card title="Dormant findings (no activity 90+ days)" className="span6">
+              {dormant.length ? (
+                <Table
+                  cols={["Ref", "Title", "Idle"]}
+                  rows={dormant.slice(0, 8).map((r) => [
+                    <Btn key="b" onClick={() => ctx.nav("report/" + r.id)}>
+                      {r.refId}
+                    </Btn>,
+                    r.title,
+                    r.idleDays + " days",
+                  ])}
+                />
+              ) : (
+                <p className="m">Nothing is dormant. Nice.</p>
+              )}
+            </Card>
+          </div>
+        </section>
+      )}
     </>
   );
 }

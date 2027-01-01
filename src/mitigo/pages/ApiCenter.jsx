@@ -57,6 +57,7 @@ export function ApiCenter() {
   const [pgOut, setPgOut] = useState("");
   const [pgBusy, setPgBusy] = useState(false);
   const [newKey, setNewKey] = useState("");
+  const [tab, setTab] = useState("health");
   const copy = (t) =>
     navigator.clipboard?.writeText(t).then(
       () => ctx.say("Copied"),
@@ -159,11 +160,45 @@ export function ApiCenter() {
     `curl -X POST ${origin}/api/me/connections/DESTINATION_ID/run -H "Authorization: Bearer YOUR_SESSION_TOKEN" -H "Content-Type: application/json" -d '{}'`,
   ].join("\n");
 
+  const API_SECTIONS = [
+    {
+      id: "health",
+      label: "Service health",
+      note: "Live probes of the database and the CVE feeds, refreshed every 30 seconds.",
+    },
+    {
+      id: "keys",
+      label: "API keys",
+      note: "mtg_ keys act as their creator and only inside their own project.",
+    },
+    {
+      id: "backups",
+      label: "Backup destinations",
+      note: "Delivery status of every saved backup destination.",
+    },
+    {
+      id: "public",
+      label: "Public API",
+      note: "No key required, rate limited per IP - safe to point a monitor at.",
+    },
+    {
+      id: "playground",
+      label: "API playground",
+      note: "Try a GET endpoint straight from the OpenAPI document.",
+    },
+    {
+      id: "examples",
+      label: "Examples",
+      note: "Copy-paste curl commands for the authenticated API.",
+    },
+  ];
+  const current = API_SECTIONS.find((s) => s.id === tab) || API_SECTIONS[0];
+
   return (
     <>
       <Head
         title="API & health"
-        muted="keys, probes, public endpoints, backups"
+        muted={current.label}
         actions={
           <>
             <Btn onClick={loadHealth}>Probe now</Btn>
@@ -178,350 +213,325 @@ export function ApiCenter() {
           {healthErr}
         </p>
       )}
+      <nav className="page-tabs" aria-label="API & health sections">
+        {API_SECTIONS.map((sec) => (
+          <button
+            key={sec.id}
+            type="button"
+            className={"page-tab" + (sec.id === tab ? " on" : "")}
+            aria-current={sec.id === tab ? "page" : undefined}
+            onClick={() => setTab(sec.id)}
+          >
+            {sec.label}
+          </button>
+        ))}
+      </nav>
+      <p className="m set-note">{current.note}</p>
 
-      <Grid>
-        <Card
-          title="Service health"
-          wide
-          sub={
-            health?.at ? `last probe ${new Date(health.at).toLocaleString("en-GB")}` : "probing…"
-          }
-        >
-          {health ? (
-            <>
-              <div className="row" style={{ marginBottom: 12 }}>
-                <StatusPill
-                  ok={health.status === "operational"}
-                  okText="All systems operational"
-                  badText="Some services degraded"
-                />
-                {health.guest && (
-                  <span className="m" style={{ fontSize: 12 }}>
-                    Guest mode: probes run locally in this browser (storage write test + CVE feeds).
-                  </span>
-                )}
-              </div>
-              {SERVICE_ORDER.map((name) => {
-                const s = health.services[name];
-                if (!s) return null;
-                return (
-                  <div key={name} style={{ marginBottom: 14 }}>
-                    <div
-                      className="row"
-                      style={{ justifyContent: "space-between", marginBottom: 4 }}
-                    >
-                      <span>
-                        <b>{SERVICE_LABELS[name] || name}</b>{" "}
-                        <StatusPill ok={s.ok} okText="Operational" badText="Unreachable" />
-                      </span>
+      {tab === "health" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card
+              title="Service health"
+              sub={
+                health?.at
+                  ? `last probe ${new Date(health.at).toLocaleString("en-GB")}`
+                  : "probing…"
+              }
+            >
+              {health ? (
+                <>
+                  <div className="row" style={{ marginBottom: 12 }}>
+                    <StatusPill
+                      ok={health.status === "operational"}
+                      okText="All systems operational"
+                      badText="Some services degraded"
+                    />
+                    {health.guest && (
                       <span className="m" style={{ fontSize: 12 }}>
-                        last {s.ms} ms
-                        {s.uptimePct !== null ? ` · ${s.uptimePct}% of checks OK` : ""}
+                        Guest mode: probes run locally in this browser (storage write test + CVE
+                        feeds).
                       </span>
-                    </div>
-                    <HealthBars samples={s.samples} />
+                    )}
                   </div>
-                );
-              })}
-              <p className="m" style={{ fontSize: 12 }}>
-                Bars show the last 30 probes: taller means slower, red means the probe failed.
-                Probes run when this page opens and every 30 seconds while it stays open. External
-                monitors can use the public endpoint <code>GET /api/public/health</code> without any
-                key.
-              </p>
-            </>
-          ) : (
-            <p className="m">Probing services…</p>
-          )}
-        </Card>
-      </Grid>
-
-      <Grid>
-        <RecentVulnsCard />
-      </Grid>
-
-      <Grid>
-        <Card
-          title="API keys"
-          wide
-          sub="mtg_ keys act as their creator, only inside their own project"
-        >
-          {ctx.projects.length === 0 ? (
-            <p className="m">Create a project first, then mint keys for it here.</p>
-          ) : (
-            <>
-              <div className="row" style={{ alignItems: "flex-end", marginBottom: 12 }}>
-                <Sel
-                  label="Project"
-                  value={pid}
-                  onChange={setKeyPid}
-                  options={ctx.projects.map((p) => p.id + "|" + p.name)}
-                />
-                <F
-                  label="Key name"
-                  value={keyName}
-                  onChange={setKeyName}
-                  placeholder="CI pipeline"
-                />
-                <F
-                  label="Expires (optional)"
-                  type="date"
-                  value={keyExpires}
-                  onChange={setKeyExpires}
-                />
-                <Sel
-                  label="Scope"
-                  value={keyScope}
-                  onChange={setKeyScope}
-                  options={["full|Full", "read|Read only", "comment|Read + comment"]}
-                />
-                <F
-                  label="Allowed IPs (comma separated)"
-                  value={keyIps}
-                  onChange={setKeyIps}
-                  placeholder="203.0.113.10"
-                />
-                <Btn
-                  kind="pri"
-                  disabled={!pid}
-                  onClick={async () => {
-                    const t = await ctx.createApiKey(pid, keyName, {
-                      expiresAt: keyExpires ? new Date(keyExpires + "T23:59:59").toISOString() : "",
-                      scopes: keyScope,
-                      allowedIps: keyIps,
-                    });
-                    if (t) {
-                      setNewKey(t);
-                      setKeyName("");
-                    }
-                  }}
-                >
-                  Create key
-                </Btn>
-              </div>
-              {newKey && (
-                <p
-                  style={{
-                    color: "var(--lime)",
-                    fontSize: 13,
-                    marginBottom: 10,
-                    wordBreak: "break-all",
-                  }}
-                >
-                  Copy now, shown once: <code>{newKey}</code>{" "}
-                  <Btn onClick={() => copy(newKey)}>Copy key</Btn>
-                </p>
+                  {SERVICE_ORDER.map((name) => {
+                    const s = health.services[name];
+                    if (!s) return null;
+                    return (
+                      <div key={name} style={{ marginBottom: 14 }}>
+                        <div
+                          className="row"
+                          style={{ justifyContent: "space-between", marginBottom: 4 }}
+                        >
+                          <span>
+                            <b>{SERVICE_LABELS[name] || name}</b>{" "}
+                            <StatusPill ok={s.ok} okText="Operational" badText="Unreachable" />
+                          </span>
+                          <span className="m" style={{ fontSize: 12 }}>
+                            last {s.ms} ms
+                            {s.uptimePct !== null ? ` · ${s.uptimePct}% of checks OK` : ""}
+                          </span>
+                        </div>
+                        <HealthBars samples={s.samples} />
+                      </div>
+                    );
+                  })}
+                  <p className="m" style={{ fontSize: 12 }}>
+                    Bars show the last 30 probes: taller means slower, red means the probe failed.
+                    External monitors can use the public endpoint{" "}
+                    <code>GET /api/public/health</code> without any key.
+                  </p>
+                </>
+              ) : (
+                <p className="m">Probing services…</p>
               )}
-              <p className="m" style={{ fontSize: 12, marginBottom: 10 }}>
-                Keys can expire, carry a scope (full / read-only / read + comment) and an IP
-                allowlist. The server allows each scope a fixed list of routes: read serves the
-                project data reads, comment adds the two comment routes, and full covers the report,
-                asset and file routes. No key can manage keys, members, roles, invitations,
-                transfers, share links, webhooks or project rules. Expired or out-of-scope calls get
-                a 403. Only managers of the selected project can create or revoke its keys, and only
-                while the project allows API keys (Project settings). Keys cannot call account
-                endpoints such as /api/state. Every normal permission and workflow rule still
-                applies to key calls.
-              </p>
-              {myKeys.length ? (
-                <Table
-                  cols={[
-                    "Name",
-                    "Key",
-                    "Project",
-                    "Scope",
-                    "Expires",
-                    "Created by",
-                    "Created",
-                    "Last used",
-                    "",
-                  ]}
-                  rows={myKeys.map((k) => [
-                    k.name,
-                    <code key="c">{k.prefix}…</code>,
-                    ctx.projectOf(k.project_id)?.name || "",
-                    k.scopes || "full",
-                    k.expiresAt ? new Date(k.expiresAt).toLocaleDateString("en-GB") : "Never",
-                    ctx.userByName(k.createdBy || k.created_by || "").name,
-                    new Date(k.createdAt).toLocaleDateString("en-GB"),
-                    k.lastUsedAt ? new Date(k.lastUsedAt).toLocaleString("en-GB") : "Never",
+            </Card>
+          </div>
+        </section>
+      )}
+
+      {tab === "keys" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card
+              title="API keys"
+              sub="mtg_ keys act as their creator, only inside their own project"
+            >
+              {ctx.projects.length === 0 ? (
+                <p className="m">Create a project first, then mint keys for it here.</p>
+              ) : (
+                <>
+                  <div className="row" style={{ alignItems: "flex-end", marginBottom: 12 }}>
+                    <Sel
+                      label="Project"
+                      value={pid}
+                      onChange={setKeyPid}
+                      options={ctx.projects.map((p) => p.id + "|" + p.name)}
+                    />
+                    <F
+                      label="Key name"
+                      value={keyName}
+                      onChange={setKeyName}
+                      placeholder="CI pipeline"
+                    />
+                    <F
+                      label="Expires (optional)"
+                      type="date"
+                      value={keyExpires}
+                      onChange={setKeyExpires}
+                    />
+                    <Sel
+                      label="Scope"
+                      value={keyScope}
+                      onChange={setKeyScope}
+                      options={["full|Full", "read|Read only", "comment|Read + comment"]}
+                    />
+                    <F
+                      label="Allowed IPs (comma separated)"
+                      value={keyIps}
+                      onChange={setKeyIps}
+                      placeholder="203.0.113.10"
+                    />
                     <Btn
-                      key="b"
-                      className="danger"
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            "Revoke this key? Integrations using it will stop working.",
-                          )
-                        )
-                          ctx.revokeApiKey(k.id);
+                      kind="pri"
+                      disabled={!pid}
+                      onClick={async () => {
+                        const t = await ctx.createApiKey(pid, keyName, {
+                          expiresAt: keyExpires
+                            ? new Date(keyExpires + "T23:59:59").toISOString()
+                            : "",
+                          scopes: keyScope,
+                          allowedIps: keyIps,
+                        });
+                        if (t) {
+                          setNewKey(t);
+                          setKeyName("");
+                        }
                       }}
                     >
-                      Revoke
-                    </Btn>,
+                      Create key
+                    </Btn>
+                  </div>
+                  {newKey && (
+                    <p style={{ color: "var(--lime)", fontSize: 13, marginBottom: 10 }}>
+                      Copy now, shown once: <code>{newKey}</code>{" "}
+                      <Btn onClick={() => copy(newKey)}>Copy</Btn>
+                    </p>
+                  )}
+                  {myKeys.length ? (
+                    <Table
+                      cols={["Name", "Key", "Scope", "Expires", "Last used", ""]}
+                      rows={myKeys.map((k) => [
+                        k.name,
+                        <code key="c">{k.prefix}…</code>,
+                        k.scopes || "full",
+                        k.expires_at ? new Date(k.expires_at).toLocaleDateString("en-GB") : "Never",
+                        k.last_used_at
+                          ? new Date(k.last_used_at).toLocaleDateString("en-GB")
+                          : "Never",
+                        <Btn key="b" className="danger" onClick={() => ctx.revokeApiKey(k.id)}>
+                          Revoke
+                        </Btn>,
+                      ])}
+                    />
+                  ) : (
+                    <p className="m">No keys for this project yet.</p>
+                  )}
+                </>
+              )}
+            </Card>
+          </div>
+        </section>
+      )}
+
+      {tab === "backups" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card title="Backup destinations" sub="delivery status of every saved destination">
+              {conns.length === 0 ? (
+                <p className="m">
+                  No backup destinations saved yet. Add a VPS HTTPS endpoint, S3-compatible bucket
+                  or WebDAV folder in <Btn go="settings">Settings</Btn> and backups will land there.
+                </p>
+              ) : (
+                <Table
+                  cols={["Destination", "Type", "Status", "Last run", ""]}
+                  rows={conns.map((c) => [
+                    c.name || c.type,
+                    { s3: "S3 bucket", https: "HTTPS endpoint", webdav: "WebDAV" }[c.type] ||
+                      c.type,
+                    c.lastStatus === "OK" ? (
+                      <span
+                        key="s"
+                        className="p"
+                        style={{ color: "var(--lime)", borderColor: "currentColor" }}
+                      >
+                        OK
+                      </span>
+                    ) : c.lastStatus === "Failed" ? (
+                      <span
+                        key="s"
+                        className="p"
+                        style={{ color: "var(--red)", borderColor: "currentColor" }}
+                      >
+                        Failed
+                      </span>
+                    ) : (
+                      <span key="s" className="p">
+                        Never run
+                      </span>
+                    ),
+                    c.lastRunAt ? (
+                      <span key="t">
+                        <TimeAgo iso={c.lastRunAt} />
+                        <br />
+                        <span className="m">{new Date(c.lastRunAt).toLocaleString("en-GB")}</span>
+                      </span>
+                    ) : (
+                      "Never"
+                    ),
+                    c.lastError ? (
+                      <span key="e" style={{ color: "var(--red)", fontSize: 12 }}>
+                        {c.lastError}
+                      </span>
+                    ) : (
+                      ""
+                    ),
                   ])}
                 />
-              ) : (
-                <p className="m">No keys for this project yet.</p>
               )}
-            </>
-          )}
-        </Card>
-      </Grid>
-
-      <Grid>
-        <Card title="Backup destinations" wide sub="delivery status of every saved destination">
-          {conns.length === 0 ? (
-            <p className="m">
-              No backup destinations saved yet. Add a VPS HTTPS endpoint, S3-compatible bucket or
-              WebDAV folder in <Btn go="settings">Settings</Btn> and backups will land there.
-            </p>
-          ) : (
-            <Table
-              cols={["Destination", "Type", "Status", "Last run", ""]}
-              rows={conns.map((c) => [
-                c.name || c.type,
-                { s3: "S3 bucket", https: "HTTPS endpoint", webdav: "WebDAV" }[c.type] || c.type,
-                c.lastStatus === "OK" ? (
-                  <span
-                    key="s"
-                    className="p"
-                    style={{ color: "var(--lime)", borderColor: "currentColor" }}
-                  >
-                    OK
-                  </span>
-                ) : c.lastStatus === "Failed" ? (
-                  <span
-                    key="s"
-                    className="p"
-                    style={{ color: "var(--red)", borderColor: "currentColor" }}
-                  >
-                    Failed
-                  </span>
-                ) : (
-                  <span key="s" className="p">
-                    Never run
-                  </span>
-                ),
-                c.lastRunAt ? (
-                  <span key="t">
-                    <TimeAgo iso={c.lastRunAt} />
-                    <br />
-                    <span className="m">{new Date(c.lastRunAt).toLocaleString("en-GB")}</span>
-                  </span>
-                ) : (
-                  "Never"
-                ),
-                c.lastError ? (
-                  <span key="e" style={{ color: "var(--red)", fontSize: 12 }}>
-                    {c.lastError}
-                  </span>
-                ) : (
-                  ""
-                ),
-              ])}
-            />
-          )}
-          <div className="row" style={{ marginTop: 10 }}>
-            <Btn go="settings">Manage destinations</Btn>
-            <Btn go="export">Export everything</Btn>
+              <div className="row" style={{ marginTop: 10 }}>
+                <Btn go="settings">Manage destinations</Btn>
+                <Btn go="export">Export everything</Btn>
+              </div>
+            </Card>
           </div>
-        </Card>
-      </Grid>
+        </section>
+      )}
 
-      <Grid>
-        <Card title="Public API" wide sub="no key required, rate limited per IP">
-          <Table
-            cols={["Endpoint", "What it gives", ""]}
-            rows={publicEndpoints.map(([path, desc, curl]) => [
-              <code key="p">{path}</code>,
-              desc,
-              <Btn key="b" onClick={() => copy(curl)}>
-                Copy curl
-              </Btn>,
-            ])}
-          />
-          <p className="m" style={{ fontSize: 12, marginTop: 10 }}>
-            Public endpoints only ever expose projects whose access allows public viewing, and only
-            the sanitized fields: titles, severities, statuses, types, CVE ids, dates, member names
-            and roles. Finding bodies, comments, files, asset URLs and credentials are never
-            included.
-          </p>
-        </Card>
-      </Grid>
+      {tab === "public" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card title="Public API" sub="no key required, rate limited per IP">
+              <Table
+                cols={["Endpoint", "What it gives", ""]}
+                rows={publicEndpoints.map(([path, desc, curl]) => [
+                  <code key="p">{path}</code>,
+                  desc,
+                  <Btn key="b" onClick={() => copy(curl)}>
+                    Copy curl
+                  </Btn>,
+                ])}
+              />
+              <p className="m" style={{ fontSize: 12, marginTop: 10 }}>
+                Public endpoints only ever expose projects whose access allows public viewing, and
+                only the sanitized fields: titles, severities, statuses, types, CVE ids, dates,
+                member names and roles. Finding bodies, comments, files, asset URLs and credentials
+                are never included.
+              </p>
+            </Card>
+          </div>
+        </section>
+      )}
 
-      <Grid>
-        <Card
-          title="API playground (OpenAPI)"
-          wide
-          sub={
-            spec
-              ? `${spec.info?.title || "Mitigo API"} v${spec.info?.version || ""}`
-              : "loading spec…"
-          }
-        >
-          {spec ? (
-            <>
-              <div className="row" style={{ alignItems: "flex-end" }}>
-                <Sel
-                  label="GET endpoint"
-                  value={pgPath}
-                  onChange={setPgPath}
-                  options={Object.entries(spec.paths || {})
-                    .filter(([, v]) => v.get)
-                    .map(([pp]) => pp)}
-                />
-                <F
-                  label="…or type a path"
-                  value={pgPath}
-                  onChange={setPgPath}
-                  placeholder="/api/public/health"
-                />
-                <Btn kind="pri" disabled={pgBusy} onClick={runPlayground}>
-                  {pgBusy ? "Running…" : "Run with my session"}
-                </Btn>
-                <a className="btnlink" href="/api/openapi.json" target="_blank" rel="noreferrer">
-                  OpenAPI JSON
+      {tab === "playground" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card
+              title="API playground (OpenAPI)"
+              sub={
+                spec
+                  ? `${spec.info?.title || "Mitigo API"} v${spec.info?.version || ""}`
+                  : "loading spec…"
+              }
+            >
+              {spec ? (
+                <>
+                  <div className="row" style={{ alignItems: "flex-end" }}>
+                    <Sel
+                      label="GET endpoint"
+                      value={pgPath}
+                      onChange={setPgPath}
+                      options={Object.entries(spec.paths || {})
+                        .filter(([, ops]) => ops && ops.get)
+                        .map(([path]) => path + "|" + path)}
+                    />
+                    <Btn kind="pri" disabled={pgBusy} onClick={runPlayground}>
+                      {pgBusy ? "Calling…" : "Call endpoint"}
+                    </Btn>
+                  </div>
+                  {pgOut && <pre className="snippet">{pgOut}</pre>}
+                </>
+              ) : (
+                <p className="m">Loading the OpenAPI document from /api/openapi.json…</p>
+              )}
+            </Card>
+          </div>
+        </section>
+      )}
+
+      {tab === "examples" && (
+        <section className="dsec">
+          <div className="dgrid">
+            <Card title="Authenticated API examples">
+              <div className="row" style={{ marginBottom: 10 }}>
+                <Btn onClick={() => copy(authSnippet)}>Copy curl examples</Btn>
+                <a className="btnlink" href="/docs">
+                  Open the guide
                 </a>
               </div>
-              <p className="m" style={{ fontSize: 12, marginTop: 8 }}>
-                Playground calls run with your signed-in session (browser token). For automation use
-                a project API key instead. Replace path parameters (like :id) with real values
-                before running.
+              <pre className="snippet">{authSnippet}</pre>
+              <p className="m" style={{ fontSize: 12, marginTop: 10 }}>
+                Endpoints: GET /api/state · /api/me · /api/audit · /api/health · POST/PATCH
+                /api/projects/:id (+ /transfer, /rules, /roles, /reports, /assets, /keys, /invite) ·
+                /api/reports/:ref/* (comments, files, fix, closure, revalidation, approve, assign,
+                severity, DELETE) · /api/me/connections (+ /test, /run) · /api/webhooks (+ /test) ·
+                /api/connectors/cve/:id · /api/connectors/latest.
               </p>
-              {pgOut && (
-                <pre
-                  className="snippet"
-                  style={{ marginTop: 10, maxHeight: 360, overflow: "auto" }}
-                >
-                  {pgOut}
-                </pre>
-              )}
-            </>
-          ) : (
-            <p className="m">Loading the OpenAPI document from /api/openapi.json…</p>
-          )}
-        </Card>
-      </Grid>
-
-      <Grid>
-        <Card title="Authenticated API examples" wide>
-          <div className="row" style={{ marginBottom: 10 }}>
-            <Btn onClick={() => copy(authSnippet)}>Copy curl examples</Btn>
-            <a className="btnlink" href="/docs">
-              Open the guide
-            </a>
+            </Card>
           </div>
-          <pre className="snippet">{authSnippet}</pre>
-          <p className="m" style={{ fontSize: 12, marginTop: 10 }}>
-            Endpoints: GET /api/state · /api/me · /api/audit · /api/health · POST/PATCH
-            /api/projects/:id (+ /transfer, /rules, /roles, /reports, /assets, /keys, /invite) ·
-            /api/reports/:ref/* (comments, files, fix, closure, revalidation, approve, assign,
-            severity, DELETE) · /api/me/connections (+ /test, /run) · /api/webhooks (+ /test) ·
-            /api/connectors/cve/:id · /api/connectors/latest.
-          </p>
-        </Card>
-      </Grid>
+        </section>
+      )}
     </>
   );
 }

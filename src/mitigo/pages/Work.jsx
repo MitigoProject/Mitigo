@@ -21,6 +21,7 @@ import {
   Empty,
   refCell,
   NoProject,
+  Modal,
 } from "../comps.jsx";
 import { ReportLifecycle } from "../tracker-viz.jsx";
 import { workloadByAssignee } from "../tracker-data.js";
@@ -86,27 +87,40 @@ export function Projects() {
   const [desc, setDesc] = useState("");
   const [orgId, setOrgId] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showNew, setShowNew] = useState(false);
   const exportable = ctx.projects.filter((p) => ctx.can("export", p.id)).map((p) => p.id);
+  const create = async () => {
+    if (!name.trim()) return ctx.say("Give the project a name first", true);
+    setBusy(true);
+    await ctx.createProject({ name, description: desc, orgId });
+    setBusy(false);
+    setName("");
+    setDesc("");
+    setOrgId("");
+    setShowNew(false);
+  };
   return (
     <>
       <Head
         title="Projects"
         actions={
-          exportable.length > 0 && (
-            <>
-              <span className="m">All projects:</span>
-              <DownloadBar projectIds={exportable} />
-            </>
-          )
+          <>
+            <Btn kind="pri" onClick={() => setShowNew(true)}>
+              New project
+            </Btn>
+            {exportable.length > 0 && <DownloadBar projectIds={exportable} />}
+          </>
         }
       />
       {ctx.projects.length === 0 ? (
         <Empty
           title="No projects yet"
           note="Create your first project - you become its Project Manager. Or open an invite link you received."
+          cta="New project"
+          onCta={() => setShowNew(true)}
         />
       ) : (
-        <Grid>
+        <div className="proj-grid">
           {ctx.projects.map((p) => {
             const open = ctx
               .reportsIn(p.id)
@@ -119,62 +133,78 @@ export function Projects() {
             const members = ctx.projectMembers(p.id).length;
             const acc = accessOf(ctx.rulesFor(p.id));
             return (
-              <Card key={p.id} title={p.name}>
-                <p className="m">
-                  {members} members, {open} open findings
-                </p>
-                <p style={{ display: "flex", gap: 6, flexWrap: "wrap", margin: "8px 0 2px" }}>
-                  <span className="p">{VISIBILITY_LABELS[acc.visibility]}</span>
-                  <span className="p">{CONFIDENTIALITY_LABELS[acc.confidentiality]}</span>
-                  {p.orgId && (
-                    <span className="p">
-                      {(ctx.organizations || []).find((o) => o.id === p.orgId)?.name ||
-                        "Organisation"}
-                    </span>
-                  )}
-                  {p.deletedAt && <span className="p on">Trashed</span>}
-                </p>
-                <p className="m" style={{ margin: "6px 0 12px", fontSize: 12.5 }}>
-                  {p.description || "No description."}
-                </p>
-                <Btn kind="pri" onClick={() => ctx.openProject(p.id)}>
-                  Open
-                </Btn>
-              </Card>
+              <div className="proj-card" key={p.id}>
+                <span className="proj-tile" aria-hidden="true">
+                  {(p.name || "?")
+                    .split(/\s+/)
+                    .map((w) => w[0])
+                    .join("")
+                    .slice(0, 2)
+                    .toUpperCase()}
+                </span>
+                <div className="proj-body">
+                  <h3 title={p.name}>{p.name}</h3>
+                  <p className="m">
+                    {members} member{members === 1 ? "" : "s"} · {open} open finding
+                    {open === 1 ? "" : "s"}
+                  </p>
+                  <div className="pills">
+                    <span className="p">{VISIBILITY_LABELS[acc.visibility]}</span>
+                    <span className="p">{CONFIDENTIALITY_LABELS[acc.confidentiality]}</span>
+                    {p.orgId && (
+                      <span className="p">
+                        {(ctx.organizations || []).find((o) => o.id === p.orgId)?.name ||
+                          "Organisation"}
+                      </span>
+                    )}
+                    {p.deletedAt && <span className="p on">Trashed</span>}
+                  </div>
+                  {p.description ? (
+                    <p className="m" style={{ fontSize: 12.5 }}>
+                      {p.description}
+                    </p>
+                  ) : null}
+                  <div className="proj-actions">
+                    <Btn kind="pri" onClick={() => ctx.openProject(p.id)}>
+                      Open
+                    </Btn>
+                  </div>
+                </div>
+              </div>
             );
           })}
-        </Grid>
+        </div>
       )}
-      <Card title="Create project">
-        <F label="Name" value={name} onChange={setName} />
-        <TA label="Description" value={desc} onChange={setDesc} />
-        {(ctx.organizations || []).length > 0 && (
-          <Sel
-            label="Organisation"
-            value={orgId}
-            onChange={setOrgId}
-            options={[
-              "|No organisation",
-              ...(ctx.organizations || [])
-                .filter((o) => !o.archived)
-                .map((o) => o.id + "|" + o.name),
-            ]}
+      {showNew && (
+        <Modal title="New project" onClose={() => setShowNew(false)}>
+          <F label="Name" value={name} onChange={setName} placeholder="Acme web app" />
+          <TA
+            label="Description"
+            value={desc}
+            onChange={setDesc}
+            placeholder="What are we testing?"
           />
-        )}
-        <Btn
-          kind="pri"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            await ctx.createProject({ name, description: desc, orgId });
-            setBusy(false);
-            setName("");
-            setDesc("");
-          }}
-        >
-          Create project
-        </Btn>
-      </Card>
+          {(ctx.organizations || []).length > 0 && (
+            <Sel
+              label="Organisation"
+              value={orgId}
+              onChange={setOrgId}
+              options={[
+                "|No organisation",
+                ...(ctx.organizations || [])
+                  .filter((o) => !o.archived)
+                  .map((o) => o.id + "|" + o.name),
+              ]}
+            />
+          )}
+          <div className="row">
+            <Btn kind="pri" disabled={busy} onClick={create}>
+              {busy ? "Creating…" : "Create project"}
+            </Btn>
+            <Btn onClick={() => setShowNew(false)}>Cancel</Btn>
+          </div>
+        </Modal>
+      )}
     </>
   );
 }
@@ -351,6 +381,30 @@ export function Assets({ param }) {
   return <AssetsView key={param || ""} param={param} />;
 }
 
+function AssetTile({ a, parent, selected, onClick }) {
+  const initials = (a.name || "?")
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
+  return (
+    <button type="button" className={"asset-tile" + (selected ? " on" : "")} onClick={onClick}>
+      <span className="asset-tile-badge" aria-hidden="true">
+        {initials}
+      </span>
+      <span className="asset-tile-body">
+        <b title={a.name}>{a.name}</b>
+        <span className="m">
+          {a.type}
+          {parent ? ` · in ${parent.name}` : ""}
+        </span>
+        <span className="p">{a.criticality}</span>
+      </span>
+    </button>
+  );
+}
+
 function AssetsView({ param }) {
   const ctx = useApp();
   const pid = param || ctx.projects[0]?.id;
@@ -358,7 +412,7 @@ function AssetsView({ param }) {
   const assets = ctx.assetsIn(pid);
   const [selId, setSelId] = useState(null);
   const [form, setForm] = useState(null);
-  const [openFolders, setOpenFolders] = useState({});
+  const [showEditor, setShowEditor] = useState(false);
 
   const sel = assets.find((a) => a.id === selId) || null;
   const blankForm = {
@@ -394,7 +448,8 @@ function AssetsView({ param }) {
     );
   }, [selId]);
 
-  const tree = assets.filter((a) => !a.parentId);
+  const top = assets.filter((a) => !a.parentId);
+  const childrenOf = (id) => assets.filter((a) => a.parentId === id);
   const reportsFor = sel ? ctx.reports.filter((r) => r.assetId === sel.id) : [];
   const counts = sel
     ? SEVS.map((s) => reportsFor.filter((r) => r.severity === s && r.status !== "Closed").length)
@@ -402,19 +457,24 @@ function AssetsView({ param }) {
   const set = (k) => (v) => setForm((f) => ({ ...f, [k]: v }));
   const canManage = ctx.can("manage_assets", pid);
 
+  const openNew = () => {
+    setSelId("new");
+    setForm({ ...blankForm });
+    setShowEditor(true);
+  };
+  const openAsset = (a) => {
+    setSelId(a.id);
+    setShowEditor(true);
+  };
+
   return (
     <>
       <Head
         title={proj.name + " assets"}
+        muted={`${assets.length} asset${assets.length === 1 ? "" : "s"}`}
         actions={
           <>
-            <Btn
-              disabled={!canManage}
-              onClick={() => {
-                setSelId("new");
-                setForm({ ...blankForm });
-              }}
-            >
+            <Btn kind="pri" disabled={!canManage} onClick={openNew}>
               New folder
             </Btn>
             <Btn onClick={() => ctx.nav("members/" + pid)}>Members</Btn>
@@ -422,157 +482,148 @@ function AssetsView({ param }) {
           </>
         }
       />
-      <Grid>
-        <Card title="Folders">
-          <div className="tree">
-            {tree.map((t) => (
-              <React.Fragment key={t.id}>
-                <p>
-                  <span
-                    className="tw"
-                    onClick={() => setOpenFolders((o) => ({ ...o, [t.id]: !o[t.id] }))}
-                  >
-                    {openFolders[t.id] === false ? "▸" : "▾"}
-                  </span>{" "}
-                  <b onClick={() => setSelId(t.id)} style={{ cursor: "pointer" }}>
-                    {t.name}
-                  </b>
-                </p>
-                {openFolders[t.id] !== false &&
-                  assets
-                    .filter((a) => a.parentId === t.id)
-                    .map((c) => (
-                      <p key={c.id} style={{ paddingLeft: 22 }}>
-                        <span className="m">·</span>{" "}
-                        <span
-                          style={{
-                            cursor: "pointer",
-                            color: selId === c.id ? "var(--lime)" : undefined,
-                          }}
-                          onClick={() => setSelId(c.id)}
-                        >
-                          {c.name}
-                        </span>
-                        <span className="m" style={{ fontSize: 12 }}>
-                          {" "}
-                          {c.type}
-                        </span>
-                      </p>
-                    ))}
-              </React.Fragment>
-            ))}
-            {tree.length === 0 && (
-              <p className="m">No folders yet - create your first asset folder.</p>
+      {assets.length === 0 ? (
+        <Empty
+          title="No assets yet"
+          note="Add a folder and an asset inside it - an API, a web app, a host - so findings have somewhere to live."
+        />
+      ) : (
+        <div className="asset-grid">
+          {top.map((t) => (
+            <div key={t.id} className="asset-group">
+              <div className="asset-group-head">
+                <button type="button" className="asset-folder" onClick={() => openAsset(t)}>
+                  <span className="asset-folder-icon" aria-hidden="true">
+                    ▸
+                  </span>
+                  <b>{t.name}</b>
+                  <span className="m">
+                    {childrenOf(t.id).length} asset{childrenOf(t.id).length === 1 ? "" : "s"}
+                  </span>
+                </button>
+                <Btn onClick={() => openAsset(t)}>Edit</Btn>
+              </div>
+              {childrenOf(t.id).length > 0 && (
+                <div className="asset-tiles">
+                  {childrenOf(t.id).map((c) => (
+                    <AssetTile
+                      key={c.id}
+                      a={c}
+                      parent={t}
+                      selected={selId === c.id}
+                      onClick={() => openAsset(c)}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+      {sel && (
+        <Card
+          title={sel.name}
+          sub={
+            reportsFor.length
+              ? `Open by severity: ${SEVS.map((s, i) => `${s} ${counts[i]}`).join(" · ")}`
+              : "No findings yet"
+          }
+          className="wide"
+        >
+          {reportsFor.length === 0 ? (
+            <p className="m">No reports for this asset yet.</p>
+          ) : (
+            <Table
+              cols={["ID", "Title", "Severity", "Status", "Assignee"]}
+              rows={reportsFor.map((r) => [
+                refCell(r),
+                r.title,
+                <SevPill key="s" sev={r.severity} />,
+                <StPill key="st" status={r.status} />,
+                ctx.userByName(r.assigneeId || "u0").name,
+              ])}
+              onRow={(row) => ctx.nav("report/" + row[0].props["data-id"])}
+            />
+          )}
+        </Card>
+      )}
+      {showEditor && form && (
+        <Modal
+          title={selId === "new" ? "New asset folder" : "Asset: " + form.name}
+          onClose={() => {
+            setShowEditor(false);
+            if (selId === "new") setSelId(null);
+          }}
+        >
+          <F label="Name" value={form.name} onChange={set("name")} />
+          <Sel
+            label="Type"
+            value={form.type}
+            onChange={set("type")}
+            options={["API", "Web app", "Mobile", "Network", "Cloud", "Other"]}
+          />
+          <F label="URL or IP" value={form.url || ""} onChange={set("url")} />
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            <Sel
+              label="Environment"
+              value={form.env}
+              onChange={set("env")}
+              options={["Production", "Staging"]}
+            />
+            <Sel
+              label="Criticality"
+              value={form.criticality}
+              onChange={set("criticality")}
+              options={["Critical", "High", "Medium", "Low"]}
+            />
+          </div>
+          <Sel
+            label="Owner"
+            value={form.ownerId || ""}
+            onChange={set("ownerId")}
+            options={[
+              "",
+              ...ctx.projectMembers(pid).map((m) => m.userId + "|" + ctx.userByName(m.userId).name),
+            ]}
+          />
+          <F label="Tech stack" value={form.stack || ""} onChange={set("stack")} />
+          <TA label="Scope notes" value={form.scope || ""} onChange={set("scope")} />
+          <TA
+            label="Credentials notes (encrypted at rest with AES-256-GCM)"
+            value={form.creds || ""}
+            onChange={set("creds")}
+          />
+          <div className="row" style={{ marginTop: 12 }}>
+            <Btn
+              kind="pri"
+              disabled={!canManage}
+              onClick={async () => {
+                await ctx.saveAsset(pid, form);
+                setShowEditor(false);
+                setSelId(null);
+              }}
+            >
+              Save asset
+            </Btn>
+            <Btn onClick={() => setShowEditor(false)}>Cancel</Btn>
+            {sel && (
+              <Btn
+                className="danger"
+                disabled={!canManage}
+                onClick={() => {
+                  if (confirm("Delete folder and its children?")) {
+                    ctx.deleteAsset(pid, sel.id);
+                    setShowEditor(false);
+                    setSelId(null);
+                  }
+                }}
+              >
+                Delete
+              </Btn>
             )}
           </div>
-        </Card>
-        <Card
-          title={
-            sel
-              ? "Asset information: " + sel.name
-              : selId === "new"
-                ? "New asset folder"
-                : "Asset information"
-          }
-        >
-          {!form ? (
-            <p className="m">Select an asset on the left.</p>
-          ) : (
-            <>
-              <F label="Name" value={form.name} onChange={set("name")} />
-              <Sel
-                label="Type"
-                value={form.type}
-                onChange={set("type")}
-                options={["API", "Web app", "Mobile", "Network", "Cloud", "Other"]}
-              />
-              <F label="URL or IP" value={form.url || ""} onChange={set("url")} />
-              <Sel
-                label="Environment"
-                value={form.env}
-                onChange={set("env")}
-                options={["Production", "Staging"]}
-              />
-              <Sel
-                label="Criticality"
-                value={form.criticality}
-                onChange={set("criticality")}
-                options={["Critical", "High", "Medium", "Low"]}
-              />
-              <Sel
-                label="Owner"
-                value={form.ownerId || ""}
-                onChange={set("ownerId")}
-                options={[
-                  "",
-                  ...ctx
-                    .projectMembers(pid)
-                    .map((m) => m.userId + "|" + ctx.userByName(m.userId).name),
-                ]}
-              />
-              <F label="Tech stack" value={form.stack || ""} onChange={set("stack")} />
-              <TA label="Scope notes" value={form.scope || ""} onChange={set("scope")} />
-              <TA
-                label="Credentials notes (encrypted at rest with AES-256-GCM)"
-                value={form.creds || ""}
-                onChange={set("creds")}
-              />
-              <div className="row" style={{ marginTop: 12 }}>
-                <Btn
-                  kind="pri"
-                  disabled={!canManage}
-                  onClick={async () => {
-                    await ctx.saveAsset(pid, form);
-                    setSelId(null);
-                  }}
-                >
-                  Save asset
-                </Btn>
-                {sel && (
-                  <Btn
-                    className="danger"
-                    disabled={!canManage}
-                    onClick={() => {
-                      if (confirm("Delete folder and its children?")) {
-                        ctx.deleteAsset(pid, sel.id);
-                        setSelId(null);
-                      }
-                    }}
-                  >
-                    Delete
-                  </Btn>
-                )}
-              </div>
-            </>
-          )}
-        </Card>
-        <Card title="Reports for this asset" className="wide">
-          {!sel ? (
-            <p className="m">Pick an asset to see its findings.</p>
-          ) : (
-            <>
-              <p className="m" style={{ marginBottom: 8 }}>
-                Open by severity: {SEVS.map((s, i) => `${s} ${counts[i]}`).join(" · ")}
-              </p>
-              {reportsFor.length === 0 ? (
-                <p className="m">No reports for this asset yet.</p>
-              ) : (
-                <Table
-                  cols={["ID", "Title", "Severity", "Status", "Assignee"]}
-                  rows={reportsFor.map((r) => [
-                    refCell(r),
-                    r.title,
-                    <SevPill key="s" sev={r.severity} />,
-                    <StPill key="st" status={r.status} />,
-                    ctx.userByName(r.assigneeId || "u0").name,
-                  ])}
-                  onRow={(row) => ctx.nav("report/" + row[0].props["data-id"])}
-                />
-              )}
-            </>
-          )}
-        </Card>
-      </Grid>
+        </Modal>
+      )}
     </>
   );
 }
