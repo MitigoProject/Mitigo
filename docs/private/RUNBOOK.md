@@ -147,15 +147,16 @@ backup.
   `MITIGO_STORAGE_TOTAL_MB` only if the underlying buckets really have room.
 - There is no rebalancing between B2 and Tigris. Deleting a file frees its
   bucket's allowance by the size of that row (`files.size`).
-- IDrive e2 is the third bucket and is **wired in code already**
-  (`src/mitigo/idrive.server.js`, driver name `idrive`, 10000 MB allowance).
-  To switch it on: add the four `IDRIVE_E2_*` vars to the Vercel project
-  (Production + Preview) and redeploy; the stack becomes
-  `["b2", "tigris", "idrive"]` and the ceiling 24120 MB.
+- IDrive e2 is the third bucket (`src/mitigo/idrive.server.js`, driver name
+  `idrive`, 10000 MB allowance). The five `IDRIVE_E2_*` vars are set in the
+  Vercel project (Production + Preview): `ACCESS_KEY_ID`, `SECRET_ACCESS_KEY`,
+  `BUCKET=mitigo-attachments`, `ENDPOINT=https://s3.us-west-4.idrivee2.com`,
+  `REGION=us-west-4`. Once the bucket CORS rule is saved (`docs/IDRIVE-CORS.md`)
+  and a deploy runs, the stack is `["b2", "tigris", "idrive"]` and the ceiling
+  24120 MB.
   - `IDRIVE_E2_ENDPOINT` is the cluster host from the e2 console
-    (Access Keys -> Endpoint), for example `https://<cluster>.idrivee2-31.com`.
-  - Add a bucket CORS rule for the app origin (`GET`/`PUT`/`HEAD`/`DELETE`,
-    headers `*`, expose `ETag`) before the first upload spills there.
+    (Access Keys -> Endpoint); `IDRIVE_E2_REGION` must be the bucket's own
+    region (`us-west-4` here) — SigV4 is scoped by it.
   - Remove the vars to go back to two buckets; nothing needs migrating because
     each row already records which bucket holds it.
 - To add a fourth bucket later: copy `idrive.server.js`, register it in
@@ -175,32 +176,32 @@ backup.
 
 ## 6. Incident quick reference
 
-| Symptom | First check | Likely cause |
-| --- | --- | --- |
-| `/api/public/health` shows `degraded`, database probe down | Supabase dashboard project status | free-tier pause after 7 days idle, or platform incident |
-| Health shows `misconfigured` / `missing` | Vercel env vars for the named variable | a secret was deleted or a deploy lost an env |
-| Sign-in loops back to login | Supabase Auth -> URL Configuration | site URL / redirect URLs do not match `https://mitigo-seven.vercel.app` |
-| Attachment upload fails with CORS text | B2 CORS rule, Tigris bucket CORS | rule removed or app origin changed |
-| Attachment download 404 | `files.storage_driver` of the row, bucket contents | object deleted in the bucket, or the wrong driver recorded |
-| Database backup red | the job's failing step | missing GitHub secret, wrong connection string (6543 or direct host), Filebase 403/404 |
-| Database backup green but no object in Filebase | bucket name in `FILEBASE_BUCKET` | wrong bucket, or the key belongs to a different account |
-| `npm run build` fails on Vercel only | Vercel build log | Node version drift, or an env var referenced at build time that only exists locally |
+| Symptom                                                    | First check                                        | Likely cause                                                                           |
+| ---------------------------------------------------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `/api/public/health` shows `degraded`, database probe down | Supabase dashboard project status                  | free-tier pause after 7 days idle, or platform incident                                |
+| Health shows `misconfigured` / `missing`                   | Vercel env vars for the named variable             | a secret was deleted or a deploy lost an env                                           |
+| Sign-in loops back to login                                | Supabase Auth -> URL Configuration                 | site URL / redirect URLs do not match `https://mitigo-seven.vercel.app`                |
+| Attachment upload fails with CORS text                     | B2 CORS rule, Tigris bucket CORS                   | rule removed or app origin changed                                                     |
+| Attachment download 404                                    | `files.storage_driver` of the row, bucket contents | object deleted in the bucket, or the wrong driver recorded                             |
+| Database backup red                                        | the job's failing step                             | missing GitHub secret, wrong connection string (6543 or direct host), Filebase 403/404 |
+| Database backup green but no object in Filebase            | bucket name in `FILEBASE_BUCKET`                   | wrong bucket, or the key belongs to a different account                                |
+| `npm run build` fails on Vercel only                       | Vercel build log                                   | Node version drift, or an env var referenced at build time that only exists locally    |
 
 ## 7. Secrets inventory (names only)
 
-| Where | Names |
-| --- | --- |
+| Where                                     | Names                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Vercel project env (Production + Preview) | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `MITIGO_ENCRYPTION_KEY`, `MITIGO_STORAGE_DRIVER`, `B2_KEY_ID`, `B2_APP_KEY`, `B2_BUCKET`, `B2_ENDPOINT`, `B2_REGION`, `TIGRIS_ACCESS_KEY_ID`, `TIGRIS_SECRET_ACCESS_KEY`, `TIGRIS_BUCKET`, `TIGRIS_ENDPOINT` (+ optional caps/mail/auth names from `.env.example`) |
-| GitHub repository secrets | `SUPABASE_DB_URL`, `FILEBASE_KEY_ID`, `FILEBASE_SECRET_KEY`, `FILEBASE_BUCKET`, `BACKUP_PASSPHRASE`, optionally `FILEBASE_PREFIX`, `FILEBASE_ENDPOINT`; variable `DB_BACKUP_KEEP` |
-| Password manager only | `MITIGO_ENCRYPTION_KEY` offline copy, `BACKUP_PASSPHRASE`, Supabase database password, provider console logins, B2/Tigris/Filebase key pairs |
+| GitHub repository secrets                 | `SUPABASE_DB_URL`, `FILEBASE_KEY_ID`, `FILEBASE_SECRET_KEY`, `FILEBASE_BUCKET`, `BACKUP_PASSPHRASE`, optionally `FILEBASE_PREFIX`, `FILEBASE_ENDPOINT`; variable `DB_BACKUP_KEEP`                                                                                                                                                                                                                 |
+| Password manager only                     | `MITIGO_ENCRYPTION_KEY` offline copy, `BACKUP_PASSPHRASE`, Supabase database password, provider console logins, B2/Tigris/Filebase key pairs                                                                                                                                                                                                                                                      |
 
 ## 8. Who does what
 
-| Role | Who | Can |
-| --- | --- | --- |
-| Owner | `alham-rizvi` | everything: Vercel, Supabase, B2, Tigris, Filebase, GitHub, this folder |
-| Collaborator (added by the owner) | named GitHub collaborators | read the repo and this folder; deploy rights only if added to Vercel |
-| Application users | the organisation's members | use the app; they have no access to any of the infrastructure above |
+| Role                              | Who                        | Can                                                                     |
+| --------------------------------- | -------------------------- | ----------------------------------------------------------------------- |
+| Owner                             | `alham-rizvi`              | everything: Vercel, Supabase, B2, Tigris, Filebase, GitHub, this folder |
+| Collaborator (added by the owner) | named GitHub collaborators | read the repo and this folder; deploy rights only if added to Vercel    |
+| Application users                 | the organisation's members | use the app; they have no access to any of the infrastructure above     |
 
 Nothing in the application grants access to this folder, to the buckets, or to
 the database: users only reach the app through `/api/*` with a session or an
