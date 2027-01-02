@@ -86,7 +86,10 @@ export function DocsGuide() {
 
   const [activeSlug, setActiveSlug] = useState(FLAT[0].slug);
   const [query, setQuery] = useState("");
-  const [expanded, setExpanded] = useState(() => ({ [FLAT[0].sectionId]: true }));
+  // The sidebar shows the sections only. A section opens its own topic
+  // dropdown when it is the section being read, so the list of 170 titles is
+  // no longer spilling down the left column.
+  const [openSec, setOpenSec] = useState(FLAT[0].sectionId);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [activeHeading, setActiveHeading] = useState("");
   const [copied, setCopied] = useState(false);
@@ -107,14 +110,14 @@ export function DocsGuide() {
     setMobileOpen(false);
     setCopied(false);
     setActiveSlug(slug);
-    setExpanded((prevExp) => ({ ...prevExp, [BY_SLUG[slug].sectionId]: true }));
+    setOpenSec(BY_SLUG[slug].sectionId);
   };
 
   useEffect(() => {
     const onHash = () => {
       const slug = slugFromHash();
       setActiveSlug(slug);
-      setExpanded((prevExp) => ({ ...prevExp, [BY_SLUG[slug].sectionId]: true }));
+      setOpenSec(BY_SLUG[slug].sectionId);
     };
     onHash();
     window.addEventListener("hashchange", onHash);
@@ -289,33 +292,48 @@ export function DocsGuide() {
                 ⌂ Guide home
               </a>
               {DOC_SECTIONS.map((section) => {
-                const open = !!expanded[section.id] || section.id === active.sectionId;
+                const reading = section.id === active.sectionId;
+                const open = reading || openSec === section.id;
+                const pick = (slug) => {
+                  selectTopic(slug);
+                  setOpenSec(section.id);
+                };
                 return (
-                  <div className="guide-sec" key={section.id}>
+                  <div className={"guide-sec" + (reading ? " on" : "")} key={section.id}>
                     <button
                       type="button"
                       className="guide-sec-head"
                       aria-expanded={open}
-                      onClick={() =>
-                        setExpanded((prevExp) => ({ ...prevExp, [section.id]: !open }))
-                      }
+                      aria-controls={"guide-topics-" + section.id}
+                      onClick={() => setOpenSec(open && reading ? "" : section.id)}
                     >
                       <span className="guide-sec-caret">{open ? "▾" : "▸"}</span>
-                      <span>{section.title}</span>
+                      <span className="guide-sec-name">{section.title}</span>
                       <span className="pillnum">{section.topics.length}</span>
                     </button>
-                    {open &&
-                      section.topics.map((topic) => (
-                        <a
-                          key={topic.slug}
-                          href={"#" + topic.slug}
-                          className={"guide-topic" + (topic.slug === active.slug ? " on" : "")}
-                          aria-current={topic.slug === active.slug ? "page" : undefined}
-                          onClick={() => selectTopic(topic.slug)}
+                    {open && (
+                      <label className="guide-topic-pick">
+                        <span className="sr-only">Topic in {section.title}</span>
+                        <select
+                          id={"guide-topics-" + section.id}
+                          aria-label={"Topics in " + section.title}
+                          value={reading ? active.slug : ""}
+                          onChange={(e) => pick(e.target.value)}
                         >
-                          {topic.title}
-                        </a>
-                      ))}
+                          {!reading && (
+                            <option value="">{section.topics.length} topics - pick one</option>
+                          )}
+                          {section.topics.map((topic) => (
+                            <option key={topic.slug} value={topic.slug}>
+                              {topic.title}
+                            </option>
+                          ))}
+                        </select>
+                        <span className="guide-topic-chev" aria-hidden="true">
+                          ▾
+                        </span>
+                      </label>
+                    )}
                   </div>
                 );
               })}

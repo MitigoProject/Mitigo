@@ -243,6 +243,62 @@ Prefer passwords? Nothing changes: email + password and the provider buttons kee
 `,
       },
       {
+        slug: "self-host-private-network",
+        title: "Run it yourself on your own network, with no public internet",
+        body: `
+Mitigo is a local-first app: the server, the database and the findings live where you put them. That makes it a fit for internal engagements - an office LAN, a lab, a VPN-only subnet, an air-gapped range - where the tracker itself must never be reachable from the internet.
+
+## The shape of a private deployment
+
+| Piece | Where it runs | What it talks to |
+| --- | --- | --- |
+| Mitigo server (SSR + /api/*) | Any machine on your network, port 5173 (or a reverse proxy) | Your database, and nothing else unless you connect it |
+| Postgres, Auth, Storage | Your own Supabase project, or a self-hosted Supabase stack on the same network | Only the Mitigo server and your browser |
+| Your browser | A machine on the same network or VPN | The Mitigo server, and the database for realtime |
+
+Nothing in the request path is hard-coded to a public host. The Supabase URLs come from \`VITE_SUPABASE_URL\` / \`SUPABASE_URL\`, so pointing them at an internal address (\`http://10.0.0.20:8000\`, \`https://db.lab.internal\`) is a configuration change, not a code change.
+
+## Steps
+
+1. Build and run the server on a machine inside the network: \`npm ci\`, then \`npm run dev\` (development) or \`npm run build\` and \`npm run preview\` (the built server).
+2. Point it at your own database by setting \`SUPABASE_URL\`, \`SUPABASE_PUBLISHABLE_KEY\`, \`SUPABASE_SERVICE_ROLE_KEY\` and \`MITIGO_ENCRYPTION_KEY\` in \`.env\`. Apply \`supabase/schema.sql\` to that database once.
+3. Set your identity provider's **Site URL** and redirect URL to the internal address you will use, for example \`https://mitigo.lab.internal\` - not to localhost, or sign-in will bounce back to the wrong host.
+4. Give the machine a private DNS name or a static LAN address so invitations and file links point somewhere your team can reach.
+5. Confirm it from a machine on the network: open the app, create a project, file a finding, upload a small file.
+
+## What stays on your network
+
+- Every finding, comment, file and audit entry
+- The credential notes, which are encrypted with your own \`MITIGO_ENCRYPTION_KEY\`
+- The evidence files, which go to the storage bucket you configured (Supabase Storage, or an S3-compatible store on your network)
+
+## What can still reach out, and how to stop it
+
+These are the only outbound calls the server makes, and each is optional:
+
+| Call | When | How to stop it |
+| --- | --- | --- |
+| CVE / advisory lookups (OSV, NVD) | When you press **Look up CVE** or open the CVE lookup page | Leave the fields empty and do not use the lookup; nothing is fetched in the background |
+| CISA KEV and EPSS | Same: only on the Recent vulnerabilities and CVE lookup pages | Do not open those pages |
+| An AI provider | Only when a provider key is configured and someone asks Migi something | Leave all provider keys unset: Migi stays off and the guide's own answers still work |
+| Your SMTP server | Only when invitations or notification mail is enabled | Leave \`MITIGO_SMTP_*\` unset |
+
+Outbound calls to private or reserved IP ranges are refused by the SSRF guard, so if you self-host the advisory sources internally (an OSV mirror on your LAN), point the connector at it - a private address you configure is treated as the target, not blocked.
+
+## Internal-network and air-gapped notes
+
+- **No telemetry, no phone-home, no licence check.** There is no analytics beacon and no request to the repository, so the app runs with the internet unplugged.
+- **Fonts and assets are bundled**, not fetched from a CDN, so a private deployment renders correctly with no egress.
+- **Guest mode works offline from the server**, but a guest workspace lives in that browser only - use real accounts for work you need to keep.
+- **TLS**: terminate it at your reverse proxy with an internal certificate. If users see a certificate warning, fix the trust chain on the client rather than clicking through, because the session cookie travels on that connection.
+- **Time**: sign-in links and session expiry depend on the clock, so keep the server on NTP if the network has one.
+
+## Turning it on
+
+Nothing to enable: this is how the app already behaves. The only thing to remember is that the deployment needs a reachable database, and that a self-hosted deployment with no provider key is a complete, working tracker with the assistant switched off.
+`,
+      },
+      {
         slug: "install-app",
         title: "Install Mitigo as an app",
         body: `

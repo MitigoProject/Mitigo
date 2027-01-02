@@ -624,6 +624,50 @@ export function looksLikeQuestion(text) {
   );
 }
 
+// Answering a guide question is the slowest thing Migi does when a provider is
+// configured: the question is matched against the shipped docs, the excerpts go
+// to the model, and the reply has to be parsed before anything appears. Two
+// things keep that off the critical path:
+//
+//   * the matching topics are already in the bundle, so a repeated question is
+//     answered from the cache rather than the provider again;
+//   * when the provider is slow or unreachable the guide answer still arrives,
+//     so the call is raced against a deadline instead of left hanging.
+let MIGI_STATUS_CACHE = null;
+const ANSWER_CACHE = new Map();
+const CACHE_MAX = 40;
+/** How long a provider answer may take before the guide answer is shown. */
+const MIGI_ASK_SEC = 9;
+
+/** The docs-only answer for a question, computed locally with the same
+ *  function the route uses, so a slow provider never leaves the reporter
+ *  watching three dots. */
+async function docsAnswerNow(question) {
+  try {
+    const m = await import("./ai-whole.js");
+    return m.answerFromDocs(question);
+  } catch {
+    return null;
+  }
+}
+
+const answerKey = (question) =>
+  String(question || "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+function cacheAnswer(question, out) {
+  const k = answerKey(question);
+  if (!k) return;
+  ANSWER_CACHE.set(k, out);
+  if (ANSWER_CACHE.size > CACHE_MAX) ANSWER_CACHE.delete(ANSWER_CACHE.keys().next().value);
+}
+
+function cachedAnswer(question) {
+  return ANSWER_CACHE.get(answerKey(question)) || null;
+}
+
 /** Copy text, with a fallback for a browser that refuses the async clipboard. */
 async function copyText(text) {
   try {
@@ -653,7 +697,7 @@ async function copyText(text) {
  */
 export function MigiPanel({ open, onToggle, page }) {
   const ctx = useApp();
-  const [status, setStatus] = useState(null);
+  const [status, setStatus] = useState(() => MIGI_STATUS_CACHE);
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -668,7 +712,11 @@ export function MigiPanel({ open, onToggle, page }) {
     let live = true;
     api
       .get("/api/ai/status")
-      .then((s) => live && setStatus(s))
+      .then((s) => {
+        if (!live) return;
+        MIGI_STATUS_CACHE = s;
+        setStatus(s);
+      })
       .catch(() => live && setStatus({ configured: false, providers: [] }));
     return () => {
       live = false;
@@ -700,17 +748,39 @@ export function MigiPanel({ open, onToggle, page }) {
     const question = looksLikeQuestion(text);
     try {
       if (question) {
-        const out = await api.post("/api/docs/ask", { question: text });
+        const hit = cachedAnswer(text);
+        const out =
+          hit ||
+          (await Promise.race([
+            api.post("/api/docs/ask", { question: text }).catch((e) => ({ __error: e })),
+            new Promise((resolve) =>
+              setTimeout(async () => {
+                const local = await docsAnswerNow(text);
+                resolve(local ? { ...local, slow: true } : null);
+              }, MIGI_ASK_SEC * 1000),
+            ),
+          ]));
+        if (out && out.__error) throw out.__error;
+        if (out && out.slow) {
+          // Show the guide answer now; keep the provider's reply for next time.
+          api
+            .post("/api/docs/ask", { question: text })
+            .then((later) => {
+              if (later && (later.answer || later.docsOnly)) cacheAnswer(text, later);
+            })
+            .catch(() => {});
+        } else if (out) cacheAnswer(text, out);
         push({
           role: "migi",
           kind: "answer",
-          answer: out.answer || "",
-          excerpts: out.excerpts || [],
-          sources: out.sources || [],
-          docsOnly: !!out.docsOnly,
-          noMatch: !!out.noMatch,
-          provider: out.provider || "",
-          model: out.model || "",
+          answer: out?.answer || "",
+          excerpts: out?.excerpts || [],
+          sources: out?.sources || [],
+          docsOnly: !!out?.docsOnly || !!out?.slow,
+          noMatch: !!out?.noMatch,
+          slow: !!out?.slow,
+          provider: out?.provider || "",
+          model: out?.model || "",
         });
       } else {
         const out = await api.post("/api/ai/report", { brief: text });
@@ -879,8 +949,10 @@ export function MigiPanel({ open, onToggle, page }) {
                       <p className="m" style={{ fontSize: 12, marginTop: 6 }}>
                         {msg.noMatch
                           ? "No guide topic matched that wording. Try a word from the guide sidebar."
-                          : MIGI_NAME +
-                            " is not configured, so this is the matching guide topics rather than a written answer."}
+                          : msg.slow
+                            ? "The model took too long, so this is the matching guide topics straight away."
+                            : MIGI_NAME +
+                              " is not configured, so this is the matching guide topics rather than a written answer."}
                       </p>
                     )}
                     {!!(msg.sources || []).length && (

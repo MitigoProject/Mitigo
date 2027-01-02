@@ -23,7 +23,13 @@ const CSP_HEADER =
   // origin, Tigris under the virtual-hosted bucket, IDrive e2 under its cluster
   // host. The runtime policy in src/server.ts narrows these to the exact
   // origins that are configured.
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.backblazeb2.com https://*.t3.storage.dev https://*.idrivee2-*.com " +
+  // IDrive e2 buckets live under a per-region cluster host
+  // (e2-<region>.idrivee2-<n>.com), so the wildcard is https://*.idrivee2-*.com -
+  // which is NOT a valid CSP source expression (a host may carry one "*"), and
+  // browsers drop it. The runtime policy in src/server.ts interpolates the exact
+  // configured origin, so that is what actually authorises an upload; this
+  // static policy only has to stop breaking the console.
+  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://*.backblazeb2.com https://*.t3.storage.dev " +
   // Guest mode calls a free AI provider straight from the browser with the
   // guest's own key; signed-in users go through /api/ai/* server-side.
   "https://api.groq.com https://api.cloudflare.com https://generativelanguage.googleapis.com https://openrouter.ai";

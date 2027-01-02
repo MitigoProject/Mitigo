@@ -81,7 +81,7 @@ settings decide who may move a finding at each step.
 - **Guest mode**: try a workspace with no account at all. Everything stays in
   your browser.
 
-The app ships with a **170 topic guide** at `/docs`.
+The app ships with a **171 topic guide** at `/docs`.
 
 ## Quick start
 

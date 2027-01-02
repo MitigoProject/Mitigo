@@ -98,7 +98,7 @@ export function buildReportRequest(brief, provider, { template = "" } = {}) {
   return {
     model: provider?.model || "",
     temperature: 0.3,
-    max_tokens: 1600,
+    max_tokens: 1200,
     response_format: { type: "json_object" },
     messages: [
       { role: "system", content: REPORT_SYSTEM },
@@ -326,7 +326,7 @@ export function buildGuidanceRequest(question, topics, provider) {
   return {
     model: provider?.model || "",
     temperature: 0.1,
-    max_tokens: 700,
+    max_tokens: 420,
     response_format: { type: "json_object" },
     messages: [
       { role: "system", content: GUIDANCE_SYSTEM },

@@ -5894,3 +5894,70 @@ body[data-theme="light"] .migi-msg.migi {
     font-size: 15px;
   }
 }
+
+/* Guide sidebar: sections only, each with its own topic dropdown.
+   The list of 170 topic titles used to hang under every section in the left
+   column, which made the sections themselves hard to scan. Now a section shows
+   its topics as one native <select> - searchable by typing, keyboard-friendly,
+   and one line tall no matter how many topics the section holds. */
+.guide-sec.on > .guide-sec-head {
+  color: var(--txt);
+  border-left: 2px solid var(--pur);
+  padding-left: 8px;
+}
+.guide-sec-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.guide-topic-pick {
+  position: relative;
+  display: block;
+  margin: 4px 0 8px 14px;
+  padding: 0;
+  font-size: 12.5px;
+  color: var(--mut);
+}
+.guide-topic-pick select {
+  width: 100%;
+  height: 32px;
+  margin: 0;
+  padding: 0 26px 0 9px;
+  border: 1px solid var(--line2);
+  border-radius: 8px;
+  background: var(--chip);
+  color: var(--txt);
+  font: inherit;
+  font-size: 12.5px;
+  appearance: none;
+  -webkit-appearance: none;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.guide-topic-pick select:hover,
+.guide-topic-pick select:focus {
+  border-color: var(--pur);
+  outline: none;
+}
+.guide-topic-pick select option {
+  color: #111;
+  background: #fff;
+}
+.guide-topic-chev {
+  position: absolute;
+  right: 9px;
+  top: 7px;
+  pointer-events: none;
+  color: var(--mut);
+  font-size: 12px;
+}
+@media (max-width: 900px) {
+  .guide-topic-pick {
+    margin-left: 10px;
+  }
+  .guide-topic-pick select {
+    height: 38px;
+    font-size: 16px;
+  }
+}

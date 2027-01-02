@@ -263,7 +263,7 @@ Mitigo is software you can run yourself. That is the point of an open source tra
 
 ## The project provides
 
-- The source under the MIT licence, with no warranty
+- The source under its own licence, with no warranty
 - The export formats and the audit trail so you can get data out and prove what happened
 - Documentation for the migration steps that must be run once and carefully
 
