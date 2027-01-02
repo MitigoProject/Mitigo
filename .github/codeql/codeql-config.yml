@@ -12,3 +12,7 @@
 # Everything else the app writes is sealed with a per-message scrypt key
 # (N=32768), and a row still holding a pre-v2 blob is re-sealed as v2 the first
 # time it is read (sealLegacy + the reseal writes in api.server.js).
+#
+# `version: 2` must stay: a file of comments alone parses as an empty document
+# and CodeQL's init step rejects it.
+version: 2
