@@ -3189,7 +3189,7 @@ export async function guestRequest(method, url, body = {}) {
     });
     if (!provider) fail("Unknown AI provider");
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 25000);
+    const timer = setTimeout(() => ctl.abort(), 14000);
     let reply = "";
     try {
       const r = await fetch(provider.url, {
@@ -3293,7 +3293,7 @@ export async function guestRequest(method, url, body = {}) {
     const body = m.buildReportRequest(brief, provider, { template });
     if (!body) fail("Describe the finding in a sentence or two first");
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 25000);
+    const timer = setTimeout(() => ctl.abort(), 14000);
     let reply = "";
     try {
       const r = await fetch(provider.url, {
@@ -3362,7 +3362,7 @@ export async function guestRequest(method, url, body = {}) {
     const body = m.buildGuidanceRequest(question, topics, provider);
     if (!body) return { ok: true, ...m.answerFromDocs(question) };
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 25000);
+    const timer = setTimeout(() => ctl.abort(), 14000);
     let reply = "";
     try {
       const r = await fetch(provider.url, {

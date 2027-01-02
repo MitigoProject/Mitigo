@@ -81,7 +81,11 @@ export function registerAiRoutes(ctx) {
   const providerText = async (provider, body) => {
     await assertProviderUrl(provider);
     const ctl = new AbortController();
-    const timer = setTimeout(() => ctl.abort(), 25000);
+    // A free provider answers a short draft in 1-4 seconds. Waiting 25s only
+    // makes a dead endpoint look like a slow assistant: the reporter sits
+    // watching three dots. 14s is long enough for a real answer on a busy
+    // free tier and short enough to fail into the plain 504 message instead.
+    const timer = setTimeout(() => ctl.abort(), 14000);
     try {
       const res = await fetch(provider.url, {
         method: "POST",
