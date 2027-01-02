@@ -1,4 +1,4 @@
-import { readdir, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { open, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { join, relative, resolve } from "node:path";
 import * as JO from "javascript-obfuscator";
@@ -90,8 +90,13 @@ if (!jsFiles.length) {
 let totalBefore = 0;
 let totalAfter = 0;
 for (const file of jsFiles) {
+  // One read, one write, one number. The size and the code come out of the
+  // same buffer, so there is no separate check-then-use: nothing between
+  // reading the file and rewriting it can disagree with what was read, and a
+  // file that changed mid-build can only ever be replaced by the obfuscated
+  // form of the bytes we actually transformed.
   const code = await readFile(file, "utf8");
-  const size = (await stat(file)).size;
+  const size = Buffer.byteLength(code);
   const large = size > 500_000;
   const result = obfuscate(code, large ? largeOptions : baseOptions);
   const out = result.getObfuscatedCode();
@@ -183,14 +188,23 @@ async function syncPublicAssetManifest() {
       if (!asset || typeof asset !== "object" || typeof asset.path !== "string") continue;
       const fullPath = resolve(SERVER_DIR, asset.path);
       let buf;
+      let realMtime;
       try {
-        buf = await readFile(fullPath);
+        // Size, etag and mtime all come from one open handle, so the three
+        // values describe the same bytes even if the file is rewritten while
+        // the manifest is being synced.
+        const handle = await open(fullPath, "r");
+        try {
+          buf = await handle.readFile();
+          realMtime = (await handle.stat()).mtime.toJSON();
+        } finally {
+          await handle.close();
+        }
       } catch {
         continue;
       }
       const realSize = buf.length;
       const realEtag = assetEtag(buf);
-      const realMtime = (await stat(fullPath)).mtime.toJSON();
       if (asset.size !== realSize || asset.etag !== realEtag || asset.mtime !== realMtime) {
         asset.size = realSize;
         asset.etag = realEtag;

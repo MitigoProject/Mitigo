@@ -1,13 +1,18 @@
 # CodeQL configuration.
 #
-# The only exclusion is the legacy (pre-v2) decryption path in
-# src/mitigo/crypto.server.js. It hashes the encryption passphrase with bare
-# SHA-256 because that is the historical ciphertext format older rows were
-# written with; every new value is sealed with scrypt (deriveKeyV2). Removing
-# the rule globally would hide real problems, so it is scoped to that one rule
-# on that one file.
-query-filters:
-  - exclude:
-      id: js/insufficient-password-hash
-      paths:
-        - src/mitigo/crypto.server.js
+# No exclusions on purpose. A `query-filters` exclusion for
+# js/insufficient-password-hash in src/mitigo/crypto.server.js was tried and
+# measured: with it in place, analysis of PR #109 still reported the finding in
+# that file, so the filter does not suppress per file. Keeping a filter that
+# does nothing only creates false confidence (and would hide a real finding in
+# that file later), so the rule stays fully enabled and the one intentional
+# finding is dismissed per alert instead, with the reason recorded in
+# SECURITY.md under "Code scanning".
+#
+# Everything else the app writes is sealed with a per-message scrypt key
+# (N=32768), and a row still holding a pre-v2 blob is re-sealed as v2 the first
+# time it is read (sealLegacy + the reseal writes in api.server.js).
+#
+# `version: 2` must stay: a file of comments alone parses as an empty document
+# and CodeQL's init step rejects it.
+version: 2

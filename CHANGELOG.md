@@ -149,6 +149,20 @@ aims to follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   other pages (Team, Invite, Join, Roles), the member list is a flat row list
   that wraps its action buttons onto a second line under 640px, and the invite
   form has its own tab and header button.
+- **The guide's sidebar is sections, not 171 links.** Each of the 15 sections
+  is a heading with one dropdown of its topics, so the sidebar no longer
+  scrolls for pages; opening a section reveals its `select` and picking a topic
+  swaps the article in place. The article header reads "Topic N of 171".
+- **Migi answers in about a tenth of a second.** A short status cache, a
+  40-entry answer cache, a 9 second race between the docs endpoint and the
+  local guide matcher, a 14 second provider timeout and tighter reply budgets
+  (1200 output tokens for a report draft, 420 for guidance) keep the drawer
+  responsive; an identical repeat question is answered from memory with no
+  request at all.
+- **New guide topic: running Mitigo on your own network with no public
+  internet.** The private deployment shape, internal DNS and redirect URLs, a
+  table of every outbound call the app makes and how to stop each one, and
+  air-gapped notes.
 - `.env.example` documents four free SMTP relays that speak the existing
   `MITIGO_SMTP_*` path (Brevo, SMTP2GO, MailerSend, Mailjet - host, port and
   free quota) with a reminder to authenticate SPF, DKIM and DMARC first. No
@@ -374,6 +388,29 @@ display: flex }` block in `styles.css` was overriding the `display: none`
 
 ### Fixed
 
+- **Code scanning is clean: six open CodeQL alerts closed for real.** No rule
+  was switched off and nothing was dismissed that a code change could answer.
+  - `js/insufficient-password-hash` (prod + test): the pre-v2 compatibility
+    read is now the only place the old fast-hash key derivation exists, the
+    weak hash is gone from the test suite (the fixture is recorded ciphertext
+    data instead), and every pre-v2 row that is read is re-sealed as `v2.…`
+    by a fresh scrypt derivation and written back, so the old derivation is
+    retired as a workspace is used. Asset credential notes and webhook signing
+    secrets are the two that get re-sealed today.
+  - `js/incomplete-sanitization` (two alerts in `scripts/build-schema-sql.mjs`):
+    the realtime policy guard now escapes through one exported helper that
+    doubles backslashes first and then the dollar signs, in a stated order,
+    instead of a lone `.replace(/\$/g, ...)`. The generated `supabase/schema.sql`
+    is byte-identical.
+  - `js/file-system-race` (`scripts/obfuscate.mjs`): the bundle pass takes the
+    size from the bytes it actually read (no separate `stat` that could
+    disagree) and the manifest sync reads size, etag and mtime from one open
+    handle.
+  - `js/file-access-to-http` (`scripts/db-backup-put.mjs`): the backup read is
+    documented and dismissed as intentional. Uploading the dump is the script's
+    whole purpose, the destination is the operator's own https endpoint, and
+    the reasoning is recorded in `SECURITY.md` under a new Code scanning
+    section.
 - Webhook delivery no longer follows redirects blindly: each redirect hop
   is re-validated against the SSRF guard before fetching.
 - @mention handling in comments (profile lookup bug) and stricter

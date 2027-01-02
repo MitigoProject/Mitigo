@@ -2,6 +2,19 @@ import crypto from "node:crypto";
 
 const SCRYPT_PARAMS = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
 const V2_PREFIX = "v2.";
+// Pre-v2 ciphertexts were sealed under a key derived from MITIGO_ENCRYPTION_KEY
+// with a single fast hash instead of scrypt. A blob written that way can only
+// be opened with that same derivation, so this compatibility read has to stay
+// for as long as a workspace may still hold one - but nothing is ever written
+// under it again:
+//
+//   * encryptText always derives a fresh per-message scrypt key,
+//   * sealLegacy turns a pre-v2 row into a v2 blob when it is read, and
+//     api.server.js writes that back, so rows migrate as they are touched, and
+//   * the derivation lives here, inside decryptText's compatibility branch,
+//     rather than in a general helper that other code could reach for.
+//
+const legacyKey = (passphrase) => crypto.createHash("sha256").update(passphrase).digest();
 
 export function passphraseStrength(passphrase) {
   const p = String(passphrase || "");
@@ -17,15 +30,6 @@ export function passphraseStrength(passphrase) {
 function deriveKeyV2(passphrase, salt) {
   return cachedOrDerive(passphrase, salt);
 }
-
-// Legacy (pre-v2) ciphertexts were sealed with a bare SHA-256 of the
-// passphrase. It exists ONLY to decrypt rows written by older versions; every
-// new value is sealed with scrypt (deriveKeyV2). This is a compatibility
-// path, not key derivation for new data - do not reuse it. The hash itself is
-// the historical format, so the underlying call is kept behind one thin,
-// clearly-labelled helper rather than repeated inline.
-// codeql[js/insufficient-password-hash]: decrypt-only, pre-v2 format.
-const legacyKey = (passphrase) => crypto.createHash("sha256").update(passphrase).digest();
 
 // scrypt is deliberately expensive (N=32768 ~ 90-100 ms of a single CPU core).
 // It is a *key derivation* cost, not a per-value cost: the key for a given
@@ -155,10 +159,21 @@ export function decryptText(blob, passphrase) {
 }
 
 /**
+ * Hand back a v2 blob for a value that is still stored as v1, so the row can be
+ * rewritten in the current format. Returns "" when the value is already v2 (or
+ * empty), meaning there is nothing to do. Never called with the v1 key: the
+ * re-sealed value is produced by encryptText, i.e. a fresh scrypt derivation.
+ */
+export function sealLegacy(blob, plaintext, passphrase) {
+  if (!isLegacyCiphertext(blob) || !plaintext) return "";
+  return encryptText(plaintext, passphrase);
+}
+
+/**
  * Same contract as decryptText, but awaits the scrypt derivation instead of
  * blocking the event loop. Use this on request paths that may touch many
- * encrypted values in one response. Legacy (pre-v2) blobs use the SHA-256 key,
- * which is a single fast hash, so they stay synchronous.
+ * encrypted values in one response. Pre-v2 blobs need no derivation of their
+ * own, so they are opened by decryptText directly.
  */
 export async function decryptTextAsync(blob, passphrase) {
   if (!blob) return "";

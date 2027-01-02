@@ -30,7 +30,7 @@
 // plain-language line naming the setting to check.
 
 import { createHash, createHmac } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { open } from "node:fs/promises";
 import { resolve } from "node:path";
 
 const KEY_SEGMENT = (s) =>
@@ -200,9 +200,32 @@ async function request(args, method, url, { body = "", headers = {}, fetchImpl =
   }
 }
 
+/**
+ * Read the backup file through one open handle.
+ *
+ * The bytes that get uploaded come from a single read of a single descriptor,
+ * so what is signed and sent is exactly what was on disk when the read began;
+ * there is no second look at the path in between. The file is opened for
+ * reading only and is never written by this script.
+ *
+ * Accepted by design (codeql js/file-access-to-http): the file is the database
+ * dump this command was asked to upload, and it goes only to the S3-compatible
+ * endpoint named in FILEBASE_ENDPOINT, which checkArgs forces to https. There
+ * is no second destination and no request-derived URL.
+ */
+// codeql[js/file-access-to-http]: local dump to the configured https bucket.
+async function readBackupBytes(path) {
+  const handle = await open(path, "r");
+  try {
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
+}
+
 /** PUT the file. Returns status, ETag, byte count and stored key. */
 export async function putFile(args, { fetchImpl = fetch } = {}) {
-  const body = await readFile(resolve(args.file));
+  const body = await readBackupBytes(resolve(args.file));
   const key = (args.prefix ? args.prefix + "/" : "") + args.key.replace(/^\/+/, "");
   const url = objectUrl(args.endpoint, args.bucket, key);
   const res = await request(args, "PUT", url, {

@@ -29,6 +29,22 @@ export const HEADER = [
   "-- is missing RLS or has not had the browser roles revoked.",
 ];
 
+/**
+ * Escape a SQL text literal for the `$p$...$p$` dollar-quoted block the
+ * realtime guard builds.
+ *
+ * Two characters matter, and they are handled in one fixed order. First every
+ * backslash already in the text is doubled: a lone backslash would otherwise
+ * start an escape (`\n`, `\x41`) when `execute` parses the block. Only then is
+ * each `$` turned into `\$`, so a dollar-quote terminator can never appear in
+ * the body. Because the backslash pass runs first, the backslashes that the
+ * dollar pass adds are never doubled again, and no combination of the two
+ * characters can undo the other.
+ */
+export function dollarQuoteSafe(text) {
+  return String(text).replace(/\\/g, "\\\\").replace(/\$/g, "\\$");
+}
+
 /** Stable, Postgres-safe index name for an unnamed `create index on t (cols)`. */
 function indexName(table, cols) {
   const parts = cols
@@ -82,8 +98,8 @@ export function makeIdempotent(sql) {
     /create policy ("[^"]+") on ([\w.]+) ([\s\S]*?);(?=\s*\n|\s*$)/gi,
     (m, name, target, body) => {
       if (target === "realtime.messages") {
-        const sqlText = `create policy ${name} on ${target} ${body.trim()}`.replace(/\$/g, "\\$");
-        const dropText = `drop policy if exists ${name} on ${target}`.replace(/\$/g, "\\$");
+        const sqlText = dollarQuoteSafe(`create policy ${name} on ${target} ${body.trim()}`);
+        const dropText = dollarQuoteSafe(`drop policy if exists ${name} on ${target}`);
         return (
           `do $$\nbegin\n  if to_regclass('realtime.messages') is not null then\n` +
           `    execute $p$${dropText}$p$;\n` +
