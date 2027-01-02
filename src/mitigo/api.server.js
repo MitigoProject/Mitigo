@@ -22,6 +22,8 @@ import {
   encryptText,
   decryptText,
   decryptTextAsync,
+  isLegacyCiphertext,
+  sealLegacy,
   passphraseStrength,
   hmacSha256Hex,
 } from "./crypto.server.js";
@@ -78,6 +80,30 @@ const decrypt = (blob) => {
     return decryptText(blob, encPass());
   } catch {
     return "";
+  }
+};
+// Write the current format back over a row that still holds a pre-v2 blob. The
+// value is unchanged; only the way it is sealed changes, so the workspace stops
+// depending on the old key derivation as rows get read. A failure here is not
+// the caller's problem (the plaintext was already read successfully), so it is
+// swallowed rather than failing a GET.
+const RESEALED = new Set(); // "table:id" already rewritten this process
+const reseal = async (table, column, id, blob, plaintext) => {
+  const stamp = table + ":" + id;
+  if (RESEALED.has(stamp)) return;
+  const sealed = sealLegacy(blob, plaintext, encPass());
+  if (!sealed) return;
+  if (RESEALED.size > 512) RESEALED.clear();
+  RESEALED.add(stamp);
+  try {
+    await q(
+      T(table)
+        .update({ [column]: sealed })
+        .eq("id", id),
+    );
+  } catch {
+    RESEALED.delete(stamp);
+    /* the old blob still decrypts; the next read tries again */
   }
 };
 // Non-blocking variant for request paths that may decrypt many values at once.
@@ -3495,9 +3521,11 @@ const httpJson = async (url, payload, headers = {}, method = "POST", _depth = 0)
 const webhookSigHeaders = (h, payload) => {
   if (!h.signing_secret_enc) return {};
   try {
+    const secret = decrypt(h.signing_secret_enc);
+    if (isLegacyCiphertext(h.signing_secret_enc))
+      void reseal("webhooks", "signing_secret_enc", h.id, h.signing_secret_enc, secret);
     return {
-      "X-Mitigo-Signature":
-        "sha256=" + hmacSha256Hex(decrypt(h.signing_secret_enc), JSON.stringify(payload)),
+      "X-Mitigo-Signature": "sha256=" + hmacSha256Hex(secret, JSON.stringify(payload)),
     };
   } catch {
     return {};
@@ -5301,9 +5329,13 @@ on("GET", "/api/state", async ({ user, profile }) => {
         criticality: a.criticality,
         stack: a.stack,
         scope: a.scope,
-        creds: permsByPid[a.project_id]?.includes("manage_assets")
-          ? await decryptAsync(a.creds)
-          : "",
+        creds: await (async () => {
+          if (!permsByPid[a.project_id]?.includes("manage_assets")) return "";
+          const plain = await decryptAsync(a.creds);
+          if (isLegacyCiphertext(a.creds) && plain)
+            await reseal("assets", "creds", a.id, a.creds, plain);
+          return plain;
+        })(),
       })),
     ),
     reports: reports.map((r) => {

@@ -79,8 +79,10 @@ Out of scope:
   encryption is AES-256-GCM with scrypt-derived keys (N=32768) from
   `MITIGO_ENCRYPTION_KEY` (use a long random key, e.g. `openssl rand -hex
 32`; short keys trigger a loud boot warning). Ciphertexts are versioned
-  (`v2.…`); legacy rows remain readable so key derivation can be upgraded
-  without data loss. Rotate by re-saving secrets under the new key (steps
+  (`v2.…`). Rows written before v2 remain readable so key derivation could
+  be upgraded without data loss, and each one is re-sealed as `v2.…` the
+  first time it is read, so the old derivation is retired row by row rather
+  than carried forward. Rotate by re-saving secrets under the new key (steps
   in `.env.example`).
 - SSRF guard (`src/mitigo/netguard.js`) on all outbound URLs: HTTPS only,
   credentials in URLs rejected, private/reserved/link-local/metadata
@@ -97,6 +99,26 @@ Out of scope:
   bundle previously broke hydration on the deployed site.
   Note: obfuscation slows down copying; it is not encryption and not a
   substitute for the controls above.
+
+## Code scanning
+
+CodeQL runs on every push to `main`, on pull requests and weekly, with
+`security-extended`. Genuine findings are fixed in code. A finding that is
+true but intentional is dismissed **individually** in the Security tab with a
+comment naming the reason; the rule stays enabled everywhere else. In-source
+`// codeql[rule-id]` comments are kept next to such code as documentation, but
+they do not dismiss anything on their own (GitHub code scanning ignores SARIF
+suppressions unless a separate action is wired up), so a comment is never a
+substitute for fixing or for a recorded dismissal.
+
+Recorded dismissals, so the decision survives a reader who never opens the
+Security tab:
+
+**`js/file-access-to-http` - `scripts/db-backup-put.mjs` (accepted).** The
+script exists to upload a database dump to the backup bucket. The destination
+is the operator's own https `FILEBASE_ENDPOINT`, enforced by `checkArgs` before
+any request is made; nothing about the URL comes from the file, and there is
+no second destination.
 
 ## Secure deployment checklist
 
